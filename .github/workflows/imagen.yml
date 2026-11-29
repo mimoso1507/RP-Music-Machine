@@ -1,0 +1,63 @@
+name: Imagen RP MIDI Studio
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.13' }
+      - name: Pruebas del servicio y la web
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fluidsynth
+          pip install flask pytest pillow numpy
+          python -m pytest -q tests
+      - name: Revisar scripts de la imagen
+        run: |
+          bash -n build/build-image.sh
+          bash -n build/setup-in-chroot.sh
+          shellcheck -S warning build/*.sh
+
+  imagen:
+    # La imagen tarda ~30-60 min: se genera con etiquetas vX.Y.Z o a mano desde la pestaña Actions.
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: pruebas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Liberar espacio en disco
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: Instalar herramientas
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-user-static binfmt-support xz-utils parted e2fsprogs
+          sudo update-binfmts --enable qemu-aarch64 || true
+      - name: Generar imagen
+        run: sudo build/build-image.sh
+      # Se publica directo en Releases (los artefactos de Actions tienen poco espacio).
+      # Crea la versión vX.Y.Z de VERSION; si ya existe, publica una de prueba "prueba-<número>".
+      - name: Publicar en Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER="$(cat VERSION)"
+          awk -v v="## $VER" '$0==v{f=1;next} /^## /{f=0} f' docs/CAMBIOS.md > notas.md
+          cat docs/RELEASE.md >> notas.md
+          if ! gh release view "v$VER" >/dev/null 2>&1; then
+            gh release create "v$VER" out/* --target "$GITHUB_SHA" --title "RP MIDI Studio $VER" --notes-file notas.md
+          else
+            gh release create "prueba-$GITHUB_RUN_NUMBER" out/* --prerelease --target "$GITHUB_SHA" \
+              --title "RP MIDI Studio $VER (prueba $GITHUB_RUN_NUMBER)" --notes-file notas.md
+          fi

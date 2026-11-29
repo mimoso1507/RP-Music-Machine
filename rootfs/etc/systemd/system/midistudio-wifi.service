@@ -1,0 +1,12 @@
+[Unit]
+Description=RP MIDI Studio: punto de acceso Wi-Fi
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/midistudio-wifi
+
+[Install]
+WantedBy=multi-user.target

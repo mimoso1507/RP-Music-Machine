@@ -1,0 +1,18 @@
+[Unit]
+Description=RP MIDI Studio (FluidSynth, MIDI automático, web y modos CONFIG/LIVE)
+After=sound.target bluetooth.service NetworkManager.service
+Wants=bluetooth.service NetworkManager.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/midistudio
+Environment=PYTHONPATH=/opt/midistudio PYTHONUNBUFFERED=1 TMPDIR=/var/lib/midistudio/tmp
+ExecStart=/usr/bin/python3 -m midistudio
+Restart=always
+RestartSec=2
+Nice=-5
+LimitRTPRIO=95
+LimitMEMLOCK=infinity
+
+[Install]
+WantedBy=multi-user.target

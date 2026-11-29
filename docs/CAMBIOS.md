@@ -1,0 +1,162 @@
+# Cambios
+
+## 0.10.0
+Teclado reducido a **30 teclas** (6 columnas x 5 filas, notas 60 a 89) y firmware `PICO_MIDI_v8.1.ino`. **Sin probar en el hardware real.**
+- **Pico 1**: teclas 0 a 14 (GP0-GP14), ALT GP19, CTRL GP20, UNIFICAR GP21, UART igual que antes. **Pico 2**: teclas 15 a 29 (GP0-GP14), UART igual. Las ranuras guardadas por la v8.0 se descartan (versión 4).
+- **Capa ALT**: 0-10 f1-f11; 11/12 octava; 13/14 transposición; 15/16 sustain 70/127; 17 pánico; 18 grabar acorde; 19-22 pantallas guardar/cargar/modo/efectos; 23 navegación; 24 CONFIG/LIVE; 25 GUARDAR; 26 CARGAR; 27 metrónomo visual; 28 girar el teclado; 29 mantenida 3 s reinicia ajustes y 15 s borra las 16 ranuras.
+- **Capa CTRL**: 0-10 segunda capa f1-f11; 11-26 escalas 1-16 (la 11 es la cromática); 27/28/29 split 1/2/3. ALT+CTRL y una tecla 0-14 elige canal.
+- **LEDs**: un LED por tecla (30) en serpentina desde abajo a la izquierda, posiciones 24 a 53; la cadena queda en **54 LEDs**. Las configuraciones viejas migran solas.
+
+## 0.9.0
+Teclado de 42 teclas mecánicas (6 columnas x 7 filas, tecla 0 abajo a la izquierda = nota 60, hasta la 101) y firmware `PICO_MIDI_v8.0.ino`. **Sin probar en el hardware real.**
+- **Pico 1**: teclas 0 a 18, ALT (GP19), CTRL (GP20), UNIFICAR (GP21), UART a la RP (TX GP22, RX GP26), UART a la Pico 2 (TX GP27, RX GP28). **Pico 2**: teclas 19 a 41 (GP0 a GP22), UART TX GP26 / RX GP27. Cruce: Pico1 GP27 -> Pico2 GP27 y Pico2 GP26 -> Pico1 GP28.
+- **Capa ALT**: teclas 0-10 = f1-f11 del modo; 11/12 octava; 13/14 transposición; 15-18 sustain; 19 pánico; 20-22 split; 23 grabar acorde; 24 cromática; 25-28 pantallas guardar/cargar/modo/efectos; 29 navegación; 30 CONFIG/LIVE; 31 GUARDAR y 32 CARGAR (luego una tecla 0-15 elige la ranura); 33 metrónomo visual; 34 (3 s) reinicia ajustes; 35 (15 s) borra las 16 ranuras; 36 gira el teclado.
+- **Capa CTRL**: teclas 0-10 = segunda capa f1-f11; 11-26 = escalas 1-16. ALT+CTRL y una tecla 0-15 elige el canal.
+- **Apagado seguro**: ALT+CTRL+UNIFICAR 5 s, aviso en pantalla, MODO, segundo aviso, MODO otra vez. Cualquier otra cosa lo cancela (10 s).
+- **Giro del teclado 90 horario** (ALT+tecla 36 o casilla en la web): solo cambia el orden cromático.
+- **Matriz 8x8** = LEDs de las teclas (42 de 64), las pulsadas brillan más. **88 LEDs** en total: modos 0-4, metrónomo 5-8, estado 9, uniones 10-11, encendido de los 4 botones grises 12-15, pistas 16-23, matriz 24-87. Se quitan los 11 LEDs de botones; las configs viejas migran solas.
+- Mapas de batería de 42 notas, ranuras versión 3 (hasta 23 acordes locales).
+
+## 0.8.1
+- **Bluetooth interno apagado de fábrica**: el dongle USB es el Bluetooth definitivo. La imagen trae `dtoverlay=disable-bt` y `enable_uart=1`, y el enlace UART con las Pico viene activo por defecto (sin reiniciar para activarlo). Para volver al Bluetooth interno: Panel → hardware → desmarcar "Enlace UART con las Pico" y reiniciar.
+
+## 0.8.0
+Enlace UART con las dos Pico y firmware `PICO_MIDI_v7.0.ino`. **Sin probar en el hardware real.**
+- **UART**: Pico 2 → Pico 1 → RP por GPIO14 (TX) y GPIO15 (RX) a 230400 baudios, con tramas con comprobación de errores. Se activa en la web (Panel → "Las dos Pico por UART"); eso agrega `dtoverlay=disable-bt` a `config.txt` (el Bluetooth pasa al dongle USB) y pide reiniciar la RP.
+- **Pads de función**: por defecto los 11 primeros pads de la Pico 1 (botones rojos de abajo y el primero de la fila 4) son los botones f1 a f11 del modo actual y no suenan; los demás pads suenan y entran a los modos como cualquier teclado. `panel.pico_fn` en `false` los deja a todos como teclas.
+- **Avisos de las Pico** (pitidos y destellos) los hace la RP con su zumbador y LEDs.
+- **2 LEDs de unión** al final de la cadena (posiciones 60 y 61, 62 en total): izquierdo = Pico 1, derecho = Pico 2, los dos = unidas.
+- Firmware de las Pico v7.0: un solo `.ino` con `ROL_PICO`, unir o separar con GP21, teclado cromático continuo 60 a 91, parámetros comunes sincronizados, acordes de hasta 4 notas, respaldo por USB. Ver `docs/pico/NOTAS_PICO_v7.0.md`.
+
+
+## 0.7.1
+- **Miniatura en serpentina**: la tira de 30 LEDs de la miniatura se cablea sin saltos largos: fila 1 de izquierda a derecha, fila 2 de derecha a izquierda, y así hasta la fila 6. Los colores del panel quedan en su lugar (antes se leía fila por fila). Si cableas por filas normales, cambia `panel.leds.matrix` a `[22..51]`.
+
+## 0.7.0
+Un LED por pista del Looper. **Sin probar en el hardware real.**
+- **8 LEDs más** al final de la cadena de GPIO13 (60 en total, posiciones 52 a 59), uno por cada pista de las 8.
+- **Color = estado**: grabando rojo, sobregrabando naranja, armada amarillo parpadeante, sonando verde, silenciada o en pausa azul, vacía apagada.
+- **Late con el metrónomo visual**: destella en cada tiempo, más fuerte en el primer tiempo del compás, igual que los 4 LED del metrónomo (mismo reloj). Al volver el bucle al principio destella en blanco.
+- **Avance del bucle**: el brillo de fondo sube poco a poco a lo largo de todo el bucle (sirve para hasta 8 compases).
+- En el Sampler los mismos LED muestran los 8 primeros pads: con audio en azul tenue y sonando en verde.
+- La posición de cada LED se puede cambiar en `panel.leds.tracks`.
+
+## 0.6.4
+- **Colores de la interfaz web**: ahora usa los mismos de la app Midi Fluido Synth (fondo azul marino, tarjetas casi negras con borde lavanda, acento cian). Se ve igual en el navegador, la app Android y la de Windows.
+
+## APK 0.2.1
+- **Registro de errores**: si la app se cierra sola, al reabrirla muestra el motivo en pantalla (se puede copiar o capturar). Además el Wi-Fi, el Bluetooth y los modos de pantalla completa ya no pueden cerrar la app si fallan.
+
+## APK 0.2.0
+- **Pantalla de inicio**: se elige Vertical u Horizontal y cómo conectarse (Wi-Fi, Bluetooth o ambos), con la casilla "Recordar mi elección y no preguntar al abrir". Se cambia después en ⋮ → Pantalla y ⋮ → Conexión.
+- **Pantalla completa**: sin barra de notificaciones ni de navegación (se asoman al deslizar desde el borde).
+- Colores como la app Midi Fluido Synth.
+
+## EXE 0.1.0
+App para Windows (`RP-MIDI-Studio-0.1.0.exe`, portátil, no se instala). Sin probar en una PC real.
+- Pantalla de inicio igual que la de Android: Vertical u Horizontal, Wi-Fi, Bluetooth o ambos, y "Recordar mi elección". Se vuelve a ella con Alt → Pantalla de inicio.
+- **Wi-Fi**: crea el perfil de `RP-MIDI-STUDIO` y se conecta solo, y abre la interfaz completa de la RP.
+- **Controladores MIDI de la PC** (USB o Bluetooth emparejados en Windows): lo que tocan viaja a la RP como un dispositivo más. Requiere la imagen 0.4.1 o posterior.
+- F11 pantalla completa, F5 recarga.
+
+## 0.6.3
+Arreglo de la conexión al Wi‑Fi (la red aparecía pero los equipos no lograban entrar).
+- El programa ya no reinicia el punto de acceso unos segundos después de que el servicio del arranque lo levantó (cortaba a quien se estaba conectando).
+- Sin WPA3/PMF en el punto de acceso (el chip del Pi Zero 2 W no lo maneja y el celular quedaba en "conectando"), sin ahorro de energía del Wi‑Fi y sin el dispositivo P2P de NetworkManager, que provocaba escaneos fallidos constantes.
+
+## 0.6.2
+Arreglo del Wi‑Fi que no aparecía (causa encontrada con el diagnóstico de la v0.6.1).
+- **Dueño de los archivos**: la imagen copiaba los archivos con el dueño de la máquina que compila (UID 1001) y NetworkManager rechazaba el perfil `RP-MIDI-STUDIO` ("File owner is insecure"), por eso nunca se creaba la red. Ahora todo queda de root y la construcción falla si no es así.
+- **MIDI**: se cargan los módulos `snd-seq`, `snd-seq-midi` y `snd-rawmidi` al arrancar; sin ellos FluidSynth no podía abrir el secuenciador y no entraba MIDI.
+- **Botón de apagado seguro**: el lector de teclados ya no captura el botón GPIO ni el CEC del HDMI (si lo capturaba, el apagado seguro dejaba de funcionar).
+
+## 0.6.1
+- **Arreglo del diagnóstico**: el servicio que escribe `diagnostico.txt` en la partición de arranque tenía una dependencia circular con `multi-user.target` y systemd lo descartaba, así que el archivo nunca aparecía. Ahora se escribe a los 25 s, 100 s y 240 s, e incluye modelo, tareas pendientes, servicios fallidos, estado del Wi‑Fi y avisos del arranque.
+
+## 0.6.0
+Miniatura de luces, botones fijos de la RP y sin sliders por defecto. **Sin probar en el hardware real.**
+- **Miniatura de luces 6 x 5** (30 WS2812B más en la misma cadena de la GPIO13, 52 en total, posiciones 22 a 51, por filas) con los colores del panel arcade: fila 1 amarillo x4 y verde, fila 2 blanco x4 y verde, fila 3 azul x2 y blanco x3, fila 4 azul x5, filas 5 y 6 rojo.
+- **Botones fijos de la RP**: GPIO 2 apaga o enciende la miniatura, 4 el zumbador, 6 los LEDs principales, 16 la pantalla (luz de fondo), 23 y 24 son los pedales 1 y 2 (se asignan a cualquier acción en la web o la APK). MODO sigue en 17 y el sustain en 22. Se activan con "Botones fijos de la RP" en el Panel.
+- **Brillo de los LEDs** (30 % por defecto) y encendido de los LEDs principales y de la miniatura, desde la web o la APK (tarjeta "Luces").
+- **Sliders y potenciómetros**: ya no vienen asignados por defecto; un ESP32 con MIDI se asigna en la web como antes. Todas las funciones, acordes y notas de los 5 modos se tocan desde las Pico.
+- Pico: `PICO_MIDI_20PAD_v6.0.ino` (20 pads, guardado de 16 ranuras corregido, ALT + CTRL sin límite de rapidez).
+
+## 0.5.1
+Un solo botón de modo, LEDs junto a los botones y audio con salida I2S y entrada USB. **Sin probar en el hardware real.**
+- **Botón MODO único (GPIO17)**: un toque pasa al modo siguiente (su LED parpadea en verde); mantenerlo 2,5 s entra a ese modo (`panel.mode_hold_ms`). Ya no hay botón ENTER físico; `enter_btn` sigue existiendo como acción asignable a una tecla o MIDI.
+- **LEDs junto a los botones f1 a f11** (cadena de 22 LED: se agregan 11 al final, posiciones 11 a 21): Sintetizador (reverb, coro, arpegiador, metrónomo, grabando), Estilos (reproduciendo, sincronía, main activo fijo o esperando parpadeando), Looper (estado de cada pista: grabando rojo, overdub naranja, armado amarillo parpadeante, sonando verde, silenciada azul), Sampler (pad con audio azul, sonando verde), Grabador (grabando, reproduciendo, clic, audio).
+- **Audio**: la salida automática prefiere el DAC I2S; la tarjeta USB se usa solo como entrada (mono por defecto) para Looper de audio, Sampler y grabación de audio. Sin el DAC conectado no hay sonido hasta que se elija la tarjeta USB en Ajustes, Tarjeta.
+
+## 0.5.0
+Montaje con DAC I2S, pantalla, LEDs, zumbador y botones MODO/ENTER. **Sin probar en el hardware real.** Todo viene apagado por defecto y se enciende en la web (Panel, "Qué hardware tiene tu RP"), después "Guardar y reiniciar el programa".
+- **DAC I2S PCM5102A** (sin tarjeta USB): BCK a GPIO18 (pin 12), LRCK a GPIO19 (pin 35), DIN a GPIO21 (pin 40), SCK, FLT, DEMP y FMT a GND, XSMT a 3,3 V. La tarjeta aparece como "sndrpihifiberry"; si hay una tarjeta USB, esa tiene prioridad (cámbialo en Ajustes, Tarjeta). Sin DAC no hay entrada de audio: Looper de audio, captura del Sampler y grabación de audio necesitan una tarjeta USB (puede ser solo de entrada).
+- **Botones MODO (GPIO17) y ENTER (GPIO4)**: cada toque de MODO pasa al modo siguiente y su LED parpadea en verde; ENTER lo elige. Sin ENTER en 6 s se cancela. También se pueden asignar a una tecla o a MIDI (se llaman "mode_btn" y "enter_btn").
+- **Cadena de LEDs por defecto**: 5 de modo (solo el activo, verde al 30 %), 4 de metrónomo y 2 de estado (11 en total, datos en GPIO13). El anillo del Looper es opcional.
+- **Colores del metrónomo** por tiempo, elegibles en la web (Panel).
+- **Pitidos distintos** por función: CONFIG/LIVE, conectar/desconectar dispositivo, parar grabación, pánico, elegir modo (un toque por número).
+- Web: tarjeta "Qué hardware tiene tu RP" y botón para reiniciar el programa.
+
+## 0.4.2
+Arreglo: la RP no levantaba el Wi-Fi en una prueba real.
+- El punto de acceso ahora lo levanta un servicio aparte (`midistudio-wifi`), antes que el programa; aunque el programa falle, la red RP-MIDI-STUDIO aparece y se puede entrar por SSH (`pi@192.168.4.1`, clave `midistudio`).
+- Si un componente opcional falla al arrancar (pantalla, LEDs, zumbador, Bluetooth, teclado HID), se anota en el registro y el resto sigue: ya no tumba el Wi-Fi ni la web.
+- Sin pantalla, LEDs, zumbador ni botones por defecto (solo teclado HID, MIDI USB y tarjeta de sonido). Si los conectas, se activan en la web, pestaña Panel.
+- Si FluidSynth no logra abrir la tarjeta de sonido, prueba solo con buffers más grandes (64, 128, 256, 512) en vez de reintentar igual cada 3 s.
+- **Diagnóstico automático**: a los 90 y 150 s del arranque se escribe `diagnostico.txt` en la partición de arranque (unidad "bootfs" al poner la SD en Windows) con el estado de Wi-Fi, USB, audio y el registro del programa.
+
+## 0.4.1
+Nueva ruta `POST /api/inject`: la app Android reenvía a la RP lo que tocan los controladores Bluetooth/USB conectados al teléfono; la RP los trata como un dispositivo más (suenan y se pueden asignar a cada modo).
+
+## APK 0.1.0
+App Android (`RP-MIDI-Studio-0.1.0.apk`). Sin probar en un teléfono real.
+- **Wi-Fi**: botón "Wi-Fi" se conecta solo a `RP-MIDI-STUDIO` (clave `midistudio`) y abre la interfaz completa de la RP: todos los modos, el mapeo por modo, estilos, SoundFonts, grabaciones (subir y bajar archivos funciona). Si la RP está en tu red, cambia la dirección en ⋮.
+- **Bluetooth**: botón "Bluetooth" busca controladores BLE-MIDI y los conecta al teléfono (también abre los USB por OTG). Lo que tocan viaja por Wi-Fi a la RP, que los trata como un dispositivo más: suenan y se pueden asignar a cada función de cada modo ("Teclas y botones por modo", aprender con MIDI). Se reconectan solos.
+- Ambas conexiones conviven en la misma pantalla de estado.
+- Requiere la imagen 0.4.1 (`/api/inject`).
+
+## 0.4.0
+Los cinco modos completos. **Sin probar en el hardware real**; pruebas automáticas y con FluidSynth de verdad en la PC.
+- **Estilos Yamaha .sty (SFF1/SFF2)**: se suben en la web (pestaña Estilos) o se copian a la tarjeta. Intro A/B/C, Main A–D, rellenos, Break, Ending A/B/C, Sync Start, cambio de acorde con transposición como Yamaha (tipos de acorde, notas de acorde, límites, retrigger), ritmo solo hasta el primer acorde, un dedo / dedos, tempo, tono, volumen y mute por canal, lista con favoritos. Parte del reloj común (`Transport`), así que estilo, looper, grabador y metrónomo van sincronizados.
+- **Looper**: 8 pistas de audio (tarjeta de sonido) o MIDI, sobregrabar, deshacer, silenciar, velocidad con la palanca, cuantización, anillo de LEDs con el punto del bucle, guardar/cargar 8 espacios, exportar WAV.
+- **Sampler**: 11 pads (golpe, mantener o bucle, grupos de corte, afinación, filtro), importar WAV, tomar una pista del looper, captura por umbral, kits guardables, joystick = pitch bend y filtro.
+- **Grabador**: MIDI multipista con cuenta previa, sobregrabar, marcadores, cuantizar, mapa de tempo, pre-grabación, punch, audio por la tarjeta y WAV de cada toma.
+- **Sintetizador**: arpegiador (patrón, velocidad, octavas), metrónomo, sustain enganchado, layer, split, octava, favoritos, siguiente/anterior SoundFont.
+- **Teclas y botones por modo**: cada tecla HID, nota/CC MIDI USB o botón Pico se asigna a una función distinta en cada modo (Controles → "Teclas y botones por modo"), con capa CTRL aparte. Acciones al soltar (pads).
+- **LED de estado de la RP** (indicador 38/39): verde = acción hecha, rojo = tecla sin función, azul = aprendiendo, celeste/naranja = dispositivo conectado/desconectado.
+- Pantalla: inicio de cada modo, lista de estilos, mezclador, información del sistema.
+- Imagen: `python3-numpy`. Se retira el reloj antiguo.
+- Límites conocidos: la latencia del audio del looper hay que afinarla en el hardware real; no hay monitoreo de entrada por FluidSynth (usa el monitor directo de la tarjeta); el WAV de una toma MIDI se vuelve a renderizar; hay estilos que no sonarán igual que en un Yamaha; Bluetooth HID sin probar.
+
+## 0.3.0
+Todo el panel sin botones soldados: se maneja con teclados HID USB y dispositivos MIDI USB (tus Pico incluidas). Sin probar en el hardware real.
+- Los botones de GPIO vienen **apagados** por defecto (`panel.hardware.buttons`); se activan en la web, pestaña Panel, si algún día los sueldas. Ya no hay botón de GPIO17 ni pedal de GPIO22 por defecto.
+- **Teclado HID**: Shift = SHIFT, Ctrl = CTRL, teclas 1 a 9 = botones 1 a 9, 0 = botón 10, - = botón 11, flechas = joystick, barra espaciadora = sustain. Las teclas se sueltan y se mantienen (SHIFT + tecla funciona).
+- **MIDI USB**: cualquier nota, CC o cambio de programa de cualquier dispositivo se asigna a un botón del panel (también las Pico, cuyos 46 botones además se asignan por modo).
+- **Web, pestaña Panel**: tarjeta "Entradas" con "Tecla" y "MIDI" para aprender cada botón, y casillas de qué hardware hay conectado.
+- Los atajos de la v0.1 que no chocan se conservan (F12 CONFIG/LIVE, R, C, +, -, Esc). Las flechas ahora son el joystick.
+- `docs/API.md`: lista de la interfaz que usarán la app Android y la copia HTML.
+
+## 0.2.0
+Primera versión del "todo en uno": panel físico, pantalla, LEDs, modos y firmware de las Pico. **Sin probar en el hardware real**: es la primera prueba de esta parte.
+- **5 modos**: Sintetizador, Estilos, Looper, Sampler y Grabador. Cada uno tiene su LED WS2812B (solo el activo, verde al 30 %).
+- **13 botones directos** en los GPIO 17 (SHIFT), 4 (CTRL), 2, 6, 14, 15, 16, 18, 19, 20, 21, 23, 24 (botones 1 a 11). SHIFT y CTRL no hacen nada solos. SHIFT + botón 8/9/10/11 = Guardar / Cargar / Modo / Efecto. SHIFT sostenido 1,5 s = navegar la pantalla con el joystick (LED SHIFT azul parpadeando). SHIFT + CTRL sostenidos 1 s = CONFIG / LIVE. El botón único de GPIO17 de la v0.1 se retira (ahora es SHIFT).
+- **Pantalla TFT 2.8" con táctil** (ILI9341 + XPT2046 por SPI): inicio de cada modo, guardar (16 espacios, nombre con teclado en pantalla), cargar, elegir modo (los 5 LEDs parpadean), efectos con sliders y calibración del táctil (se pide sola la primera vez). La misma pantalla se ve en la web (Panel).
+- **Presets**: ahora 16 espacios; guardan también el modo y los datos de Estilos.
+- **Sliders y joystick de las Pico** (MIDI USB): Reverb, Chorus, Release (CC72) y Volumen general; reasignables en la web. Joystick: Sintetizador = pitch bend (eje Y) y wah-wah (eje X); Estilos = tempo ±1 (Y) y tono ±1 (X), con repetición lenta al mantener; en pantallas = navegar. CTRL = aceptar mientras se navega.
+- **Estilos** (lógica y pantalla): Play/Stop, Sync Start (espera un acorde), Main A/B/C con relleno, Intro A/B, Ending A/B, cuantización instantánea / siguiente beat (por defecto) / siguiente compás, reconocimiento de acordes del teclado, metrónomo visual de 4 u 8 LEDs (rojo = primer tiempo). **Todavía no suenan los archivos .sty**: eso viene después.
+- **Grabador**: graba en cualquier modo lo que toques a un archivo `.mid` (botón 10 en Sintetizador y Estilos, botón 1 en Grabador). Se bajan desde la web.
+- Looper y Sampler: pantalla "Próximamente"; el anillo de LEDs y el metrónomo ya están listos.
+- **Zumbador activo** (GPIO27): avisos de clic, modo, grabación, error.
+- **Botón de apagado seguro** en GPIO3 (pin 5): apaga bien y, al apretarlo de nuevo, enciende.
+- **Web, pestaña Panel**: vista previa de la pantalla, botones virtuales, función de cada botón por modo (incluidos los 46 de las Pico), sliders, cuantización, LEDs del metrónomo, grabaciones.
+- **Firmware de las dos Pico** en `docs/pico` (Pico A: 3 sliders; Pico B: 1 slider y joystick; 23 botones cada una). También queda en la partición de arranque, en `pico-firmware`.
+- Imagen: SPI activado, consola serie desactivada (GPIO14/15 libres), librería de LEDs WS2812B, tipografía y Pillow.
+
+## 0.1.0
+Primera versión de prueba.
+- Imagen basada en Raspberry Pi OS Lite 64 bits para Raspberry Pi Zero 2 W.
+- FluidSynth directo a la tarjeta de sonido USB por ALSA (buffer de 4 ms por defecto), CPU en modo performance, prioridad de tiempo real e interrupciones con hilos.
+- Cualquier teclado MIDI USB o BLE-MIDI se conecta solo al sintetizador en menos de medio segundo.
+- Modo CONFIG (punto de acceso Wi-Fi `RP-MIDI-STUDIO` con interfaz web) y modo LIVE (Wi-Fi apagado, prioridad a Bluetooth). Cambio con botón GPIO17, combinación de notas o atajo de teclado.
+- Interfaz web: SoundFonts, instrumento por canal, zonas (split/layer), transposición, ganancia, reverb, chorus, presets, Bluetooth, botones MIDI aprendibles, atajos de teclado y ajustes de audio.
+- Atajos con teclados HID USB, Bluetooth o hechos con RP Pico (ejemplo en `docs/pico-hid/code.py`).

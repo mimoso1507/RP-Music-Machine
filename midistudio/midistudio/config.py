@@ -1,0 +1,283 @@
+"""Configuración persistente de MIDI Studio (JSON en /var/lib/midistudio)."""
+import copy
+import json
+import os
+import threading
+
+DATA_DIR = os.environ.get("MIDISTUDIO_DATA", "/var/lib/midistudio")
+SF_DIR = os.path.join(DATA_DIR, "soundfonts")
+CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
+DEFAULT_SF = "GeneralUser-GS.sf2"
+PRESET_SLOTS = 16
+REC_DIR = os.path.join(DATA_DIR, "recordings")
+STYLE_DIR = os.path.join(DATA_DIR, "styles")
+LOOP_DIR = os.path.join(DATA_DIR, "loops")
+KIT_DIR = os.path.join(DATA_DIR, "kits")
+SAMPLE_DIR = os.path.join(DATA_DIR, "samples")
+
+
+def _default_channels():
+    chans = []
+    for i in range(16):
+        chans.append({
+            "sf": DEFAULT_SF,
+            "bank": 128 if i == 9 else 0,   # canal 10 = batería
+            "prog": 0,
+            "vol": 100,
+            "pan": 64,
+            "rev": 40,
+            "cho": 0,
+            "lock_prog": False,
+        })
+    return chans
+
+
+# Teclas del panel: 6 columnas por 5 filas (30), la tecla 0 abajo a la izquierda y se sube por filas de 6.
+KEY_COLS, KEY_ROWS, N_KEYS = 6, 5, 30
+KEYCAP_WHITE, KEYCAP_BLACK = [255, 255, 255], [110, 100, 255]
+# Un LED por tecla, en los huecos entre filas, encadenados en serpiente desde abajo a la izquierda
+# (fila 0 de izq. a der., fila 1 de der. a izq., y así).
+MATRIX_FIRST = 24
+
+
+def keycap_color(g):
+    """Los keycaps están puestos como un piano (vertical): las notas naturales blancas y los sostenidos negros."""
+    return KEYCAP_BLACK if (g % 12) in (1, 3, 6, 8, 10) else KEYCAP_WHITE
+
+
+def matrix_cells():
+    cells = []
+    for g in range(N_KEYS):
+        r, c = divmod(g, KEY_COLS)
+        cells.append(MATRIX_FIRST + r * KEY_COLS + (c if r % 2 == 0 else KEY_COLS - 1 - c))
+    return cells
+
+
+MATRIX_COLORS = [keycap_color(g) for g in range(N_KEYS)]
+# Posiciones de la cadena de LEDs que cambian con la versión de la caja (se renuevan al actualizar)
+LED_LAYOUT_KEYS = ("count", "modes", "metro", "ring", "buttons", "matrix", "matrix_colors", "status", "link", "onoff", "tracks")
+LED_LAYOUT_VERSION = 4
+
+DEFAULTS = {
+    "boot_mode": "last",          # config | live | last
+    "last_mode": "config",
+    "audio": {
+        "device": "auto",         # auto = primera tarjeta USB con salida
+        "rate": 48000,
+        "period": 64,             # 64 muestras x 3 periodos = 4 ms a 48 kHz
+        "periods": 3,
+        "polyphony": 64,
+        "cpu_cores": 2,
+        "card_volume": 90,
+    },
+    "gain": 0.6,
+    "transpose": 0,
+    "reverb": {"on": True, "room": 0.4, "damp": 0.3, "width": 0.8, "level": 0.6},
+    "chorus": {"on": False, "nr": 3, "level": 1.2, "speed": 0.3, "depth": 4.0},
+    "channels": _default_channels(),
+    # Zonas: cada una manda un canal de entrada (0 = todos) a un canal de salida
+    # (0 = el mismo), en un rango de notas y con transposición. Sirve para split y layer.
+    "zones": [{"in": 0, "out": 0, "lo": 0, "hi": 127, "tr": 0, "on": True}],
+    "midi": {"ignored": [], "controllers_only": []},
+    "bluetooth": {"devices": {}},
+    "mappings": [],
+    "combo": {"enabled": True, "notes": [36, 96], "hold_ms": 1000, "action": "mode_toggle"},
+    "gpio": {"enabled": True, "pin": 17, "long_ms": 1000,
+             "short_action": "none", "long_action": "mode_toggle"},
+    # Entradas que se comportan como botones del panel (mantener apretado vale: SHIFT, CTRL).
+    # Botones: shift, ctrl, f1..f11, sustain, pa1..pa23, pb1..pb23, joy_up/down/left/right.
+    "inputs": {
+        "keys": {"KEY_LEFTSHIFT": "shift", "KEY_RIGHTSHIFT": "shift",
+                 "KEY_LEFTCTRL": "ctrl", "KEY_RIGHTCTRL": "ctrl",
+                 "KEY_1": "f1", "KEY_2": "f2", "KEY_3": "f3", "KEY_4": "f4", "KEY_5": "f5",
+                 "KEY_6": "f6", "KEY_7": "f7", "KEY_8": "f8", "KEY_9": "f9", "KEY_0": "f10",
+                 "KEY_MINUS": "f11", "KEY_SPACE": "sustain",
+                 "KEY_UP": "joy_up", "KEY_DOWN": "joy_down", "KEY_LEFT": "joy_left", "KEY_RIGHT": "joy_right"},
+        # {"device": "", "type": "note|cc|pc", "ch": 0 (todos), "num": 36, "button": "f1"}
+        "midi": [],
+    },
+    "hid": {"enabled": True, "keys": {
+        "KEY_F12": {"action": "mode_toggle", "arg": 0},
+        "KEY_F1": {"action": "preset", "arg": 1},
+        "KEY_F2": {"action": "preset", "arg": 2},
+        "KEY_F3": {"action": "preset", "arg": 3},
+        "KEY_F4": {"action": "preset", "arg": 4},
+        "KEY_R": {"action": "reverb_toggle", "arg": 0},
+        "KEY_C": {"action": "chorus_toggle", "arg": 0},
+        "KEY_KPPLUS": {"action": "gain_up", "arg": 0},
+        "KEY_KPMINUS": {"action": "gain_down", "arg": 0},
+        "KEY_ESC": {"action": "panic", "arg": 0},
+    }},
+    "presets": [None] * PRESET_SLOTS,
+    "release": 64,                # CC72 (tiempo de release) de todos los canales
+    # --- Panel del todo en uno (v0.2) ---
+    "panel": {
+        "enabled": True,
+        # Qué hardware hay conectado a la Pi. Sin botones soldados: teclado HID y MIDI USB.
+        "hardware": {"buttons": False, "leds": False, "picolink": True},   # sin LEDs ni botones: se activan en la web si los conectas
+        "mode": "synth",          # synth | styles | looper | sampler | recorder
+        # Pines GPIO (numeración BCM) de los 13 botones directos
+        "pins": {"shift": 17, "ctrl": 4, "f1": 2, "f2": 6, "f3": 14, "f4": 15, "f5": 16, "f6": 18,
+                 "f7": 19, "f8": 20, "f9": 21, "f10": 23, "f11": 24,
+                 "sustain": 22},
+        # Con los dos botones soldados (MODO y ENTER): MODO recorre los 5 modos, ENTER confirma
+        "mode_pins": {"mode_btn": 17, "sustain": 22, "matrix_btn": 2, "buzzer_btn": 4, "leds_btn": 6,
+                      "screen_btn": 16, "pedal1": 23, "pedal2": 24},
+        # ALT + tecla (de la 19 a la 24 y la 27) para las funciones de la RP; las teclas 0 a 10 son f1 a f11 del modo
+        "alt_keys": {"19": "screen_save", "20": "screen_load", "21": "screen_mode", "22": "screen_effects",
+                     "23": "nav_toggle", "24": "mode_toggle", "27": "metro_visual_toggle"},
+        "keys_rot": False,            # teclado girado 90º en sentido horario (solo cambia el orden de las notas)
+        "picolink": {"port": "/dev/serial0", "baud": 230400},
+        "mode_pick_ms": 6000,     # sin confirmar en este tiempo, se cancela la elección
+        "mode_hold_ms": 2500,     # mantener el botón MODO este tiempo = entrar al modo elegido
+        "nav_hold_ms": 1500,      # SHIFT sostenido = navegar la pantalla con el joystick
+        "wifi_hold_ms": 1000,     # SHIFT + CTRL sostenidos = cambiar CONFIG / LIVE
+        # Con SHIFT, estos botones abren las pantallas (SALVAR, CARGAR, MODO, EFECTO)
+        "shift_map": {"f8": "screen_save", "f9": "screen_load", "f10": "screen_mode", "f11": "screen_effects"},
+        # Acción de cada botón sin SHIFT, por modo. "*" vale para todos los modos.
+        # Los botones de las Pico se llaman pa1..pa23 y pb1..pb23.
+        "buttons": {
+            "synth": {"f1": "prog_prev", "f2": "prog_next", "f3": "transpose_down", "f4": "transpose_up",
+                      "f5": "reverb_toggle", "f6": "chorus_toggle", "f7": "panic", "f8": "arp_toggle",
+                      "f9": "metro_toggle", "f10": "rec_toggle", "f11": "fav_toggle"},
+            "styles": {"f1": "style_play", "f2": "style_sync", "f3": "style_main_a", "f4": "style_main_b",
+                       "f5": "style_main_c", "f6": "style_intro_a", "f7": "style_intro_b",
+                       "f8": "style_end_a", "f9": "style_end_b", "f10": "rec_toggle", "f11": "panic"},
+            "looper": {"f1": "loop_1", "f2": "loop_2", "f3": "loop_3", "f4": "loop_4", "f5": "loop_5",
+                       "f6": "loop_6", "f7": "loop_7", "f8": "loop_8", "f9": "loop_undo",
+                       "f10": "loop_stop_all", "f11": "panic"},
+            "sampler": {f"f{i}": f"pad_{i}" for i in range(1, 12)},
+            "recorder": {"f1": "rec_toggle", "f2": "rec_play", "f3": "rec_overdub", "f4": "rec_marker",
+                         "f5": "rec_count_in", "f6": "rec_click", "f7": "rec_audio", "f8": "rec_quantize",
+                         "f9": "rec_punch", "f10": "rec_stop_play", "f11": "panic"},
+            "*": {},
+        },
+        # CTRL + botón: segunda capa de cada modo
+        "ctrl_buttons": {
+            "synth": {"f1": "sf_prev", "f2": "sf_next", "f3": "octave_down", "f4": "octave_up",
+                      "f5": "split_toggle", "f6": "layer_toggle", "f7": "sustain_latch",
+                      "f8": "arp_pattern", "f9": "arp_rate", "f10": "tap_tempo", "f11": "fav_next"},
+            "styles": {"f1": "style_break", "f2": "style_main_d", "f3": "style_prev", "f4": "style_next",
+                       "f5": "style_fav", "f6": "style_chord_mode", "f7": "style_intro_c",
+                       "f8": "style_end_c", "f9": "tap_tempo", "f10": "style_quantize", "f11": "style_stop"},
+            "looper": {"f1": "loop_mute:1", "f2": "loop_mute:2", "f3": "loop_mute:3", "f4": "loop_mute:4",
+                       "f5": "loop_mute:5", "f6": "loop_mute:6", "f7": "loop_mute:7", "f8": "loop_mute:8",
+                       "f9": "loop_redo", "f10": "loop_clear_all", "f11": "loop_double"},
+            "sampler": {"f1": "pad_rec", "f2": "pad_rec_level", "f3": "pad_mode", "f4": "pad_reverse",
+                        "f5": "pad_normalize", "f6": "pad_loop_xfade", "f7": "pad_chromatic",
+                        "f8": "pad_undo", "f9": "kit_prev", "f10": "kit_next", "f11": "pad_stop_all"},
+            "recorder": {"f1": "rec_stop_play", "f2": "rec_prev", "f3": "rec_next", "f4": "rec_track_mute",
+                         "f5": "rec_quantize_now", "f6": "rec_render", "f7": "rec_delete", "f8": "rec_new"},
+            "*": {},
+        },
+        "leds": {                     # posición de cada LED dentro de la cadena WS2812B
+            # Cadena de 54 LED: 5 de modo, 4 de metrónomo, 1 de estado general, 2 del enlace de las Pico (junto a UNIFICAR),
+            # 4 de encendido (miniatura, zumbador, LEDs, pantalla), 8 de pistas del Looper y 30 LED de las teclas (uno por tecla).
+            "layout": LED_LAYOUT_VERSION,
+            "count": 54, "brightness": 0.3, "main_on": True, "matrix_on": True, "metro_visual": True,
+            "modes": [0, 1, 2, 3, 4], "shift": None,
+            "metro": [5, 6, 7, 8],
+            "metro_colors": [[255, 0, 0], [0, 255, 0], [0, 255, 0], [0, 255, 0]],   # color de cada tiempo
+            "ring": [],
+            "buttons": [],
+            "status": [9],               # estado general: acciones, avisos de las Pico, errores y aprender
+            "link": [10, 11],            # izquierdo = Pico 1, derecho = Pico 2, los dos = unidas
+            "onoff": [12, 13, 14, 15],   # miniatura, zumbador, LEDs principales y pantalla: encendido si la función está activa
+            "tracks": list(range(16, 24)),   # 1 LED por pista (Looper y Sampler): estado en color, avance del bucle y pulso del tiempo
+            "matrix": matrix_cells(),
+            "matrix_colors": MATRIX_COLORS,
+        },
+        "metro_leds": 4,              # 4 u 8
+        "buzzer": {"enabled": False, "pin": 27},
+        "led_pin": 13,
+        "backlight_pin": 12,
+    },
+    # Sliders y potenciómetros (MIDI de un ESP32 u otro). Clave "dispositivo:cc". Vacío por defecto.
+    "sliders": {},
+    "joystick": {"x_cc": 25, "y_cc": 26, "center": 64, "dead": 12, "invert_x": False,
+                 "invert_y": False, "repeat_first_ms": 500, "repeat_ms": 250},
+    "styles": {"tempo": 120, "key": 0, "quantize": "beat", "split": 59, "file": "", "sf": "",
+               "chord_mode": "fingered", "favorites": [], "volume": 1.0, "mutes": [], "vols": {},
+               "last": ""},
+    "recorder": {"count_in": 0, "click": True, "quant": "instant", "preroll_s": 0.0, "audio_in": False,
+                 "auto_render": True, "grid": "1/16", "style_track": True},
+    "looper": {"bars": 0, "count_in": 0, "kind": "audio", "quant": "bar", "latency_ms": 12, "mem_mb": 100},
+    "sampler": {"quant": "instant", "threshold": 0.08, "auto_trim": True, "auto_norm": True, "kit": ""},
+    "audio_in": {"device": "", "channels": 1, "latency_ms": 12},
+    "arp": {"on": False, "pattern": "up", "rate": "1/8", "octaves": 1, "gate": 0.6, "hold": False, "ch": 0},
+    "metronome": {"on": False, "volume": 100, "accent": True},
+    "favorites": [],
+    # Asignaciones directas por modo: una tecla HID o un evento MIDI a una acción, solo en un modo
+    # {"id", "kind": "key|midi", "key", "device", "type", "ch", "num", "mode": "*|synth|styles|...", "action", "arg"}
+    "direct": [],
+    "sustain_latch": False,
+    "display": {"enabled": False, "rotation": 0x28, "dc": 25, "rst": 26, "touch_cs": 1,
+                "touch_irq": 5, "mhz": 32,
+                "touch": {"calibrated": False, "swap_xy": True, "inv_x": False, "inv_y": False,
+                          "x_min": 200, "x_max": 3900, "y_min": 200, "y_max": 3900}},
+    "wifi": {"country": "MX", "ssid": "RP-MIDI-STUDIO", "password": "midistudio"},
+}
+
+
+def _merge(base, extra):
+    """Mezcla lo guardado sobre los valores por defecto (para versiones nuevas)."""
+    out = copy.deepcopy(base)
+    for k, v in extra.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict) and k not in ("devices", "keys", "midi", "sliders", "buttons", "ctrl_buttons", "shift_map", "alt_keys"):
+            out[k] = _merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+class Config:
+    def __init__(self, path=CONFIG_PATH):
+        self.path = path
+        self.lock = threading.RLock()
+        self.data = copy.deepcopy(DEFAULTS)
+        self._timer = None
+        try:
+            with open(path) as f:
+                saved = json.load(f)
+            old_leds = saved.get("panel", {}).get("leds") if isinstance(saved.get("panel"), dict) else None
+            if isinstance(old_leds, dict) and old_leds.get("layout") != LED_LAYOUT_VERSION:
+                for k in LED_LAYOUT_KEYS:                   # cadena de LEDs de una caja anterior: se usa la nueva
+                    old_leds.pop(k, None)
+            self.data = _merge(DEFAULTS, saved)
+        except FileNotFoundError:
+            pass
+        except (ValueError, OSError):
+            # Archivo dañado: se guarda una copia y se empieza de cero.
+            try:
+                os.replace(path, path + ".roto")
+            except OSError:
+                pass
+        while len(self.data["channels"]) < 16:
+            self.data["channels"].append(_default_channels()[len(self.data["channels"])])
+        while len(self.data["presets"]) < PRESET_SLOTS:
+            self.data["presets"].append(None)
+
+    def __getitem__(self, key):
+        return self.data[key]
+
+    def save_now(self):
+        with self.lock:
+            if self._timer:
+                self._timer.cancel()
+                self._timer = None
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            tmp = self.path + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump(self.data, f, indent=1)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.path)
+
+    def save(self, delay=3.0):
+        """Guarda con retraso para no gastar la microSD con cada movimiento de un slider."""
+        with self.lock:
+            if self._timer:
+                self._timer.cancel()
+            self._timer = threading.Timer(delay, self.save_now)
+            self._timer.daemon = True
+            self._timer.start()

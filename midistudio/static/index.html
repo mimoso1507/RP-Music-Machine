@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RP MIDI Studio</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">RP MIDI Studio</div>
+  <div class="status">
+    <span id="audio-badge" class="badge">Audio…</span>
+    <span id="mode-badge" class="badge">…</span>
+  </div>
+</header>
+
+<nav id="tabs">
+  <button data-tab="inicio" class="on">Inicio</button>
+  <button data-tab="sonidos">Sonidos</button>
+  <button data-tab="canales">Canales</button>
+  <button data-tab="efectos">Efectos</button>
+  <button data-tab="bluetooth">Bluetooth</button>
+  <button data-tab="estilos">Estilos</button>
+  <button data-tab="looper">Looper</button>
+  <button data-tab="sampler">Sampler</button>
+  <button data-tab="grabador">Grabador</button>
+  <button data-tab="extras">Extras</button>
+  <button data-tab="panel">Panel</button>
+  <button data-tab="controles">Controles</button>
+  <button data-tab="ajustes">Ajustes</button>
+</nav>
+
+<main>
+  <!-- INICIO -->
+  <section id="inicio" class="tab on">
+    <div class="card">
+      <h2>Tocar en vivo</h2>
+      <p class="hint">En modo LIVE se apaga el Wi-Fi para que el Bluetooth (BLE-MIDI) tenga toda la antena.
+        Esta página dejará de responder. Para volver a CONFIG usa el botón GPIO, la combinación de teclas o un atajo.</p>
+      <div class="row">
+        <button class="big danger" id="go-live">Pasar a modo LIVE</button>
+        <button class="big" id="test-note">Nota de prueba</button>
+        <button class="big" id="panic">Pánico</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Dispositivos MIDI</h2>
+      <div id="midi-list" class="list"></div>
+      <p class="hint">Cualquier teclado MIDI USB o BLE-MIDI se conecta solo al sintetizador al momento de enchufarlo.</p>
+    </div>
+    <div class="card">
+      <h2>Presets</h2>
+      <div id="preset-list" class="presets"></div>
+    </div>
+    <div class="card">
+      <h2>Sistema</h2>
+      <div id="sys-info" class="kv"></div>
+      <h3>Actividad</h3>
+      <div id="events" class="events"></div>
+    </div>
+  </section>
+
+  <!-- SONIDOS -->
+  <section id="sonidos" class="tab">
+    <div class="card">
+      <h2>SoundFonts</h2>
+      <div id="sf-list" class="list"></div>
+      <label class="upload">
+        <input type="file" id="sf-file" accept=".sf2,.sf3">
+        <span>Subir SoundFont (.sf2 / .sf3)</span>
+      </label>
+      <div id="upload-progress" class="progress hidden"><div></div></div>
+      <p class="hint">Con 512 MB de RAM conviene usar SoundFonts de menos de 150 MB. Los .sf3 (comprimidos) cargan más lento.</p>
+    </div>
+  </section>
+
+  <!-- CANALES -->
+  <section id="canales" class="tab">
+    <div class="card">
+      <h2>Instrumento por canal</h2>
+      <p class="hint">Tu PSR-E363 manda por el canal 1. El canal 10 es batería.</p>
+      <div id="channel-list"></div>
+    </div>
+    <div class="card">
+      <h2>Zonas (split / layer)</h2>
+      <p class="hint">Cada zona manda las notas de un canal de entrada a un canal de salida, en un rango de notas.
+        Ejemplo de split: notas 0–59 al canal 2 (bajo) y 60–127 al canal 1 (piano). Para layer, dos zonas con el mismo rango.
+        Se procesan dentro de FluidSynth, sin agregar latencia.</p>
+      <div id="zone-list"></div>
+      <div class="row">
+        <button id="zone-add">Agregar zona</button>
+        <button id="zone-save" class="primary">Guardar zonas</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Transposición general</h2>
+      <div class="row">
+        <button data-act="transpose_down">−1</button>
+        <span id="transpose-val" class="value">0</span>
+        <button data-act="transpose_up">+1</button>
+        <button data-act="transpose_reset">0</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- EFECTOS -->
+  <section id="efectos" class="tab">
+    <div class="card">
+      <h2>Volumen general</h2>
+      <div class="slider"><input type="range" id="gain" min="0" max="2" step="0.01"><span></span></div>
+      <h3>Volumen de la tarjeta de sonido</h3>
+      <div class="slider"><input type="range" id="card-volume" min="0" max="100" step="1"><span></span></div>
+    </div>
+    <div class="card">
+      <h2>Reverb <label class="switch"><input type="checkbox" id="rev-on"><span></span></label></h2>
+      <div class="slider"><label>Tamaño de sala</label><input type="range" id="rev-room" min="0" max="1" step="0.01"><span></span></div>
+      <div class="slider"><label>Amortiguación</label><input type="range" id="rev-damp" min="0" max="1" step="0.01"><span></span></div>
+      <div class="slider"><label>Amplitud</label><input type="range" id="rev-width" min="0" max="1" step="0.01"><span></span></div>
+      <div class="slider"><label>Nivel</label><input type="range" id="rev-level" min="0" max="1" step="0.01"><span></span></div>
+    </div>
+    <div class="card">
+      <h2>Chorus <label class="switch"><input type="checkbox" id="cho-on"><span></span></label></h2>
+      <div class="slider"><label>Voces</label><input type="range" id="cho-nr" min="0" max="10" step="1"><span></span></div>
+      <div class="slider"><label>Nivel</label><input type="range" id="cho-level" min="0" max="10" step="0.1"><span></span></div>
+      <div class="slider"><label>Velocidad (Hz)</label><input type="range" id="cho-speed" min="0.1" max="5" step="0.05"><span></span></div>
+      <div class="slider"><label>Profundidad (ms)</label><input type="range" id="cho-depth" min="0" max="20" step="0.5"><span></span></div>
+    </div>
+  </section>
+
+  <!-- BLUETOOTH -->
+  <section id="bluetooth" class="tab">
+    <div class="card">
+      <h2>Bluetooth</h2>
+      <p class="hint">Enciende tu ESP32 BLE-MIDI o pon tu teclado Bluetooth en modo de emparejamiento y pulsa Buscar.
+        Los dispositivos guardados se reconectan solos al encenderlos, también en modo LIVE.</p>
+      <div id="passkey" class="passkey hidden"></div>
+      <div class="row"><button id="bt-scan" class="primary">Buscar dispositivos</button></div>
+      <div id="bt-list" class="list"></div>
+    </div>
+  </section>
+
+  <!-- PANEL -->
+  <section id="panel" class="tab">
+    <div class="card">
+      <h2>Pantalla y modos</h2>
+      <img id="screen-img" class="screen" alt="Pantalla de la RP" width="320" height="240">
+      <div id="panel-modes" class="row"></div>
+      <h3>Botones virtuales (para probar sin soldar)</h3>
+      <div id="panel-virtual" class="row"></div>
+      <p class="hint">SHIFT y CTRL no hacen nada solos. SHIFT + SALVAR / CARGAR / MODO / EFECTO abren las pantallas.
+        SHIFT sostenido 1,5 s mueve la pantalla con el joystick. SHIFT + CTRL sostenidos cambian CONFIG / LIVE.</p>
+    </div>
+    <div class="card">
+      <h2>Entradas: teclado HID y MIDI USB</h2>
+      <p class="hint">Cada botón del panel se puede mover con una tecla de un teclado USB o con una nota, CC o cambio de programa
+        de cualquier dispositivo MIDI USB (por ejemplo tus Pico). SHIFT y CTRL funcionan manteniendo apretada la tecla o la nota.
+        Si usas un dispositivo MIDI solo para controlar, márcalo "Solo control" en Inicio para que no suene.</p>
+      <div id="inp-list" class="list"></div>
+    </div>
+    <div class="card">
+      <h2>Qué hardware tiene tu RP</h2>
+      <p class="hint">Marca solo lo que conectaste. Los cambios se aplican al reiniciar el programa (botón de abajo).</p>
+      <label class="chk"><input type="checkbox" id="hw-display"> Pantalla TFT con táctil</label>
+      <label class="chk"><input type="checkbox" id="hw-leds"> Tira de LEDs WS2812B (modos, metrónomo, avisos)</label>
+      <label class="chk"><input type="checkbox" id="hw-buzzer"> Zumbador activo</label>
+      <label class="chk"><input type="checkbox" id="hw-modebtn"> Botones fijos de la RP: MODO (toque = siguiente, 2,5 s = entrar), miniatura, zumbador, LEDs, pantalla y 2 pedales</label>
+      <label class="chk"><input type="checkbox" id="hw-buttons"> Los 13 botones del panel completo (GPIO)</label>
+      <label class="chk"><input type="checkbox" id="hw-picolink"> Enlace UART con las Pico (GPIO14 y GPIO15) y Bluetooth interno apagado; el Bluetooth va por el dongle USB. Desmárcalo solo si quieres el Bluetooth interno (pide reiniciar la RP)</label>
+      <p class="hint" id="picolink-state"></p>
+      <label class="chk"><input type="checkbox" id="keys-rot"> Teclado horizontal (giro de 90º en sentido horario): solo cambia el orden de las notas, también con ALT + tecla 28</label>
+      <div class="row"><button id="hw-save" class="primary">Guardar</button><button id="hw-restart">Guardar y reiniciar el programa</button></div>
+    </div>
+    <div class="card">
+      <h2>Luces</h2>
+      <label class="chk"><input type="checkbox" id="led-main"> LEDs principales (modos, metrónomo, botones, avisos)</label>
+      <label class="chk"><input type="checkbox" id="led-matrix"> Miniatura de luces (6 x 5, colores del panel)</label>
+      <div class="row"><label>Brillo <input type="range" id="led-bright" min="2" max="100" step="1"> <span id="led-bright-v"></span> %</label></div>
+    </div>
+    <div class="card">
+      <h2>Colores del metrónomo visual</h2>
+      <p class="hint">Un color por tiempo del compás (los 4 LEDs).</p>
+      <div class="row" id="metro-colors"></div>
+      <div class="row"><button id="metro-save" class="primary">Guardar colores</button></div>
+    </div>
+    <div class="card">
+      <h2>Botones por modo</h2>
+      <div class="row"><label>Modo <select id="pm-edit"></select></label></div>
+      <div id="pm-buttons" class="list"></div>
+      <details><summary>Botones de la Pico A (23) y Pico B (23)</summary><div id="pm-pico" class="list"></div></details>
+      <h3>Con CTRL apretado (segunda capa del modo)</h3>
+      <div id="pm-ctrl" class="list"></div>
+      <details><summary>CTRL + botones de las Pico</summary><div id="pm-ctrl-pico" class="list"></div></details>
+      <h3>Con SHIFT apretado</h3>
+      <div id="pm-shift" class="list"></div>
+      <div class="row"><button id="pm-save" class="primary">Guardar botones</button></div>
+    </div>
+    <div class="card">
+      <h2>Sliders y joystick</h2>
+      <p class="hint">Cada slider de las Pico manda un CC. Cambia aquí qué mueve cada uno.</p>
+      <div id="pm-sliders" class="list"></div>
+      <div class="row"><button id="pm-slider-add">Agregar slider</button><button id="pm-slider-save" class="primary">Guardar sliders</button></div>
+      <div class="form">
+        <label>Cambios de parte en Estilos <select id="pm-quant">
+          <option value="instant">Instantáneo</option><option value="beat">Siguiente beat</option><option value="bar">Siguiente compás</option></select></label>
+        <label>LEDs del metrónomo <select id="pm-metro"><option value="4">4</option><option value="8">8</option></select></label>
+        <label class="chk"><input type="checkbox" id="pm-buzzer"> Zumbador activo</label>
+        <label>Invertir eje X del joystick <input type="checkbox" id="pm-invx"></label>
+        <label>Invertir eje Y del joystick <input type="checkbox" id="pm-invy"></label>
+        <button id="pm-opts-save" class="primary">Guardar opciones</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Grabaciones</h2>
+      <div id="rec-list" class="list"></div>
+    </div>
+  </section>
+
+  <!-- ESTILOS -->
+  <section id="estilos" class="tab">
+    <div class="card"><h2>Estilo</h2><div id="st-now"></div><div id="st-btns" class="row"></div></div>
+    <div class="card"><h2>Biblioteca</h2>
+      <p class="hint">Sube archivos .sty (Yamaha SFF1 / SFF2). Las voces suenan con el SoundFont del canal 1.</p>
+      <label class="upload"><span>Subir estilo .sty</span><input type="file" id="st-file" accept=".sty,.prs,.sst" multiple></label>
+      <div id="st-list" class="list"></div></div>
+    <div class="card"><h2>Mezcla</h2><div id="st-mix"></div></div>
+    <div class="card"><h2>Ajustes</h2><div id="st-set" class="form"></div></div>
+  </section>
+
+  <!-- LOOPER -->
+  <section id="looper" class="tab">
+    <div class="card"><h2>Looper <span id="lp-info" class="hint"></span></h2><div id="lp-tracks" class="list"></div>
+      <div class="row"><button id="lp-bounce">Mezclar pistas de audio</button><button data-act="loop_clear_all" class="danger">Borrar todo</button>
+        <button data-act="loop_stop_all">Parar todo</button></div></div>
+    <div class="card"><h2>Ajustes</h2><div id="lp-set" class="form"></div></div>
+    <div class="card"><h2>Guardar / cargar loops</h2><div id="lp-slots" class="row"></div></div>
+  </section>
+
+  <!-- SAMPLER -->
+  <section id="sampler" class="tab">
+    <div class="card"><h2>Kit <span id="sp-kit" class="hint"></span></h2><div id="sp-kits" class="row"></div></div>
+    <div class="card"><h2>Pads</h2><div id="sp-pads" class="padgrid"></div></div>
+    <div class="card"><h2>Pad <span id="sp-sel"></span></h2><canvas id="sp-wave" width="600" height="90" class="wave"></canvas>
+      <div id="sp-edit" class="form"></div></div>
+    <div class="card"><h2>Ajustes</h2><div id="sp-set" class="form"></div></div>
+  </section>
+
+  <!-- GRABADOR -->
+  <section id="grabador" class="tab">
+    <div class="card"><h2>Grabador <span id="rc-info" class="hint"></span></h2><div id="rc-btns" class="row"></div>
+      <div id="rc-level" class="progress hidden"><div></div></div><div id="rc-tracks" class="list"></div></div>
+    <div class="card"><h2>Tomas</h2><div id="rc-files" class="list"></div></div>
+    <div class="card"><h2>Ajustes</h2><div id="rc-set" class="form"></div></div>
+  </section>
+
+  <!-- EXTRAS DEL SINTETIZADOR -->
+  <section id="extras" class="tab">
+    <div class="card"><h2>Arpegiador</h2><div id="ex-arp" class="form"></div></div>
+    <div class="card"><h2>Metrónomo y tempo</h2><div id="ex-metro" class="form"></div></div>
+    <div class="card"><h2>Instrumentos favoritos</h2><div id="ex-favs" class="list"></div></div>
+    <div class="card"><h2>Entrada de audio</h2><div id="ex-audio" class="form"></div></div>
+  </section>
+
+  <!-- CONTROLES -->
+  <section id="controles" class="tab">
+    <div class="card">
+      <h2>Botones MIDI (BLE-MIDI, pedales, pads)</h2>
+      <p class="hint">Pulsa "Aprender" y luego el botón de tu ESP32 o del teclado. Si el dispositivo solo tiene botones,
+        márcalo como "Solo control" en Inicio para que no suene.</p>
+      <div id="map-list" class="list"></div>
+      <div class="row"><button id="map-learn" class="primary">Aprender botón MIDI</button></div>
+      <div id="map-new" class="newmap hidden"></div>
+    </div>
+    <div class="card">
+      <h2>Teclas y botones por modo</h2>
+      <p class="hint">Asigna cualquier tecla de un teclado HID (USB o Bluetooth) o cualquier botón de un controlador MIDI
+        a una función de un modo en particular. La misma tecla puede hacer cosas distintas en cada modo.
+        El LED de estado de la RP parpadea en verde al ejecutar una acción, en rojo si la tecla no hace nada,
+        en azul mientras espera que pulses algo y en azul claro al conectar un dispositivo.</p>
+      <div id="dir-list" class="list"></div>
+      <div class="row"><button id="dir-key" class="primary">Aprender tecla</button><button id="dir-midi" class="primary">Aprender botón MIDI</button></div>
+      <div id="dir-new" class="newmap hidden"></div>
+    </div>
+    <div class="card">
+      <h2>Combinación de teclas</h2>
+      <p class="hint">Mantén estas notas juntas para ejecutar la acción. Por defecto: Do más grave (36) y Do más agudo (96)
+        del PSR-E363 durante 1 segundo cambian entre CONFIG y LIVE.</p>
+      <div class="form">
+        <label class="chk"><input type="checkbox" id="combo-on"> Activada</label>
+        <label>Notas <input type="text" id="combo-notes" placeholder="36, 96"></label>
+        <label>Tiempo (ms) <input type="number" id="combo-hold" min="200" max="5000" step="100"></label>
+        <label>Acción <select id="combo-action" class="actions"></select></label>
+      </div>
+      <div class="row">
+        <button id="combo-learn">Aprender notas</button>
+        <button id="combo-save" class="primary">Guardar</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Botón GPIO</h2>
+      <p class="hint">Conecta un pulsador entre el pin GPIO17 (pin físico 11) y GND (pin físico 9). No necesita resistencia.
+        Si lo mantienes apretado al encender, la Pi arranca siempre en modo CONFIG.</p>
+      <div class="form">
+        <label class="chk"><input type="checkbox" id="gpio-on"> Activado</label>
+        <label>Pin GPIO (BCM) <input type="number" id="gpio-pin" min="2" max="27"></label>
+        <label>Pulsación larga (ms) <input type="number" id="gpio-long" min="300" max="5000" step="100"></label>
+        <label>Pulsación corta <select id="gpio-short" class="actions"></select></label>
+        <label>Pulsación larga <select id="gpio-longact" class="actions"></select></label>
+      </div>
+      <div class="row"><button id="gpio-save" class="primary">Guardar</button></div>
+    </div>
+    <div class="card">
+      <h2>Atajos de teclado (USB, Bluetooth o RP Pico)</h2>
+      <p class="hint">Teclados conectados: <span id="hid-names">ninguno</span></p>
+      <label class="chk"><input type="checkbox" id="hid-on"> Atajos activados</label>
+      <div id="key-list" class="list"></div>
+      <div class="row"><button id="key-learn" class="primary">Aprender tecla</button></div>
+      <div id="key-new" class="newmap hidden"></div>
+    </div>
+  </section>
+
+  <!-- AJUSTES -->
+  <section id="ajustes" class="tab">
+    <div class="card">
+      <h2>Al encender</h2>
+      <select id="boot-mode">
+        <option value="last">Usar el último modo</option>
+        <option value="config">Siempre CONFIG (Wi-Fi)</option>
+        <option value="live">Siempre LIVE (sin Wi-Fi)</option>
+      </select>
+    </div>
+    <div class="card">
+      <h2>Audio</h2>
+      <div class="form">
+        <label>Tarjeta <select id="audio-device"></select></label>
+        <label>Frecuencia <select id="audio-rate"><option>44100</option><option>48000</option></select></label>
+        <label>Buffer
+          <select id="audio-buffer">
+            <option value="32x3">32 × 3 (2 ms, puede cortarse)</option>
+            <option value="64x3">64 × 3 (4 ms, recomendado)</option>
+            <option value="64x2">64 × 2 (2,7 ms)</option>
+            <option value="128x2">128 × 2 (5,3 ms, más estable)</option>
+            <option value="256x2">256 × 2 (10,7 ms)</option>
+          </select></label>
+        <label>Polifonía <input type="number" id="audio-poly" min="8" max="256"></label>
+        <label>Núcleos de CPU <select id="audio-cores"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+      </div>
+      <p class="hint">Si escuchas chasquidos, sube el buffer o baja la polifonía. Cambiar esto reinicia el sintetizador.</p>
+    </div>
+    <div class="card">
+      <h2>Wi-Fi</h2>
+      <div class="form">
+        <label>Nombre (SSID) <input type="text" id="wifi-ssid" maxlength="32"></label>
+        <label>Clave nueva <input type="password" id="wifi-pass" placeholder="sin cambios" minlength="8" maxlength="63"></label>
+        <label>País <input type="text" id="wifi-country" maxlength="2" placeholder="MX"></label>
+      </div>
+      <p class="hint">Los cambios de Wi-Fi se aplican la próxima vez que entres a modo CONFIG.</p>
+    </div>
+    <div class="row"><button id="settings-save" class="primary big">Guardar ajustes</button></div>
+    <div class="card">
+      <h2>Sistema</h2>
+      <div class="row">
+        <button id="restart-synth">Reiniciar sintetizador</button>
+        <button id="reboot">Reiniciar Pi</button>
+        <button id="poweroff" class="danger">Apagar</button>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="toast" class="toast hidden"></div>
+<script src="/static/app.js"></script>
+<script src="/static/modes.js"></script>
+</body>
+</html>

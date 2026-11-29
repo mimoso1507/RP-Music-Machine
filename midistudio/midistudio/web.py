@@ -1,0 +1,566 @@
+"""Interfaz web (solo en modo CONFIG, por el Wi-Fi RP-MIDI-STUDIO)."""
+import os
+import threading
+import re
+import uuid
+
+from flask import Flask, Response, jsonify, request, send_from_directory
+
+from . import hardware, web_modes
+from .config import DEFAULT_SF
+from .panel import parse_action
+from .studio import ACTIONS, ACTIONS_WITH_CHANNEL, SLIDER_TARGETS, clamp
+from .styles import QUANTIZE
+from .ui import MODES
+
+STATIC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static")
+SF_EXT = (".sf2", ".sf3")
+
+
+def safe_name(name):
+    base, ext = os.path.splitext(os.path.basename(name))
+    base = re.sub(r"[^A-Za-z0-9._-]+", "_", base).strip("._") or "soundfont"
+    return base[:80] + ext.lower()
+
+
+def num(v, lo, hi, cast=float):
+    return clamp(cast(v), lo, hi)
+
+
+def create_app(studio):
+    app = Flask(__name__, static_folder=None)
+    app.config["MAX_CONTENT_LENGTH"] = 600 * 1024 * 1024
+    cfg = studio.cfg
+
+    def ok(**kw):
+        return jsonify(ok=True, **kw)
+
+    def body():
+        return request.get_json(silent=True) or {}
+
+    @app.get("/")
+    def index():
+        return send_from_directory(STATIC, "index.html")
+
+    @app.get("/static/<path:p>")
+    def static_file(p):
+        return send_from_directory(STATIC, p)
+
+    # --- estado ----------------------------------------------------------
+    @app.get("/api/status")
+    def status():
+        return jsonify(studio.status())
+
+    @app.get("/api/config")
+    def config():
+        d = dict(cfg.data)
+        d["wifi"] = dict(d["wifi"], password="")      # no se manda la clave
+        return jsonify(config=d, actions=ACTIONS, actions_with_channel=ACTIONS_WITH_CHANNEL,
+                       cards=hardware.sound_cards(), soundfonts=list_sf())
+
+    # --- sonido ----------------------------------------------------------
+    @app.post("/api/gain")
+    def gain():
+        cfg.data["gain"] = round(num(body().get("value", 0.6), 0, 2), 3)
+        studio.synth.gain(cfg["gain"])
+        cfg.save()
+        return ok()
+
+    @app.post("/api/reverb")
+    def reverb():
+        b, r = body(), cfg["reverb"]
+        r["on"] = bool(b.get("on", r["on"]))
+        for k in ("room", "damp", "width", "level"):
+            if k in b:
+                r[k] = round(num(b[k], 0, 1), 3)
+        studio.synth.reverb(r)
+        cfg.save()
+        return ok()
+
+    @app.post("/api/chorus")
+    def chorus():
+        b, c = body(), cfg["chorus"]
+        c["on"] = bool(b.get("on", c["on"]))
+        limits = {"nr": (0, 99), "level": (0, 10), "speed": (0.1, 5), "depth": (0, 256)}
+        for k, (lo, hi) in limits.items():
+            if k in b:
+                c[k] = round(num(b[k], lo, hi), 3)
+        studio.synth.chorus(c)
+        cfg.save()
+        return ok()
+
+    @app.post("/api/channel/<int:i>")
+    def channel(i):
+        if not 0 <= i < 16:
+            return jsonify(ok=False, error="canal inválido"), 400
+        b, ch = body(), cfg["channels"][i]
+        if "sf" in b:
+            ch["sf"] = os.path.basename(b["sf"])
+        for k, lo, hi in (("bank", 0, 128), ("prog", 0, 127), ("vol", 0, 127), ("pan", 0, 127),
+                          ("rev", 0, 127), ("cho", 0, 127)):
+            if k in b:
+                ch[k] = int(num(b[k], lo, hi, int))
+        relock = "lock_prog" in b and bool(b["lock_prog"]) != ch["lock_prog"]
+        if "lock_prog" in b:
+            ch["lock_prog"] = bool(b["lock_prog"])
+        studio.apply_channel(i)
+        if relock:
+            studio.apply_router()
+        cfg.save()
+        return ok()
+
+    @app.post("/api/zones")
+    def zones():
+        out = []
+        for z in body().get("zones", [])[:16]:
+            out.append({"in": int(num(z.get("in", 0), 0, 16, int)), "out": int(num(z.get("out", 0), 0, 16, int)),
+                        "lo": int(num(z.get("lo", 0), 0, 127, int)), "hi": int(num(z.get("hi", 127), 0, 127, int)),
+                        "tr": int(num(z.get("tr", 0), -36, 36, int)), "on": bool(z.get("on", True))})
+        cfg.data["zones"] = out or [{"in": 0, "out": 0, "lo": 0, "hi": 127, "tr": 0, "on": True}]
+        studio.synth.cmds([f"cc {i} 123 0" for i in range(16)])
+        studio.apply_router()
+        cfg.save()
+        return ok()
+
+    @app.post("/api/transpose")
+    def transpose():
+        studio.set_transpose(int(body().get("value", 0)))
+        return ok()
+
+    @app.post("/api/action")
+    def action():
+        b = body()
+        if b.get("action") not in ACTIONS:
+            return jsonify(ok=False, error="acción desconocida"), 400
+        studio.do(b["action"], b.get("arg", 0))
+        return ok()
+
+    # --- SoundFonts ------------------------------------------------------
+    def list_sf():
+        out = []
+        for f in sorted(os.listdir(studio.sf_dir)) if os.path.isdir(studio.sf_dir) else []:
+            if f.lower().endswith(SF_EXT):
+                size = os.path.getsize(os.path.join(studio.sf_dir, f))
+                out.append({"name": f, "mb": round(size / 1048576, 1), "default": f == DEFAULT_SF})
+        return out
+
+    @app.get("/api/soundfonts")
+    def soundfonts():
+        return jsonify(list_sf())
+
+    @app.post("/api/soundfonts")
+    def upload_sf():
+        f = request.files.get("file")
+        if not f or not f.filename.lower().endswith(SF_EXT):
+            return jsonify(ok=False, error="Sube un archivo .sf2 o .sf3"), 400
+        name = safe_name(f.filename)
+        dest = os.path.join(studio.sf_dir, name)
+        tmp = dest + ".subiendo"
+        f.save(tmp)
+        os.replace(tmp, dest)
+        studio.synth.inst_cache.pop(dest, None)
+        studio.synth.unload_sf(dest)
+        studio.note(f"SoundFont subido: {name}")
+        return ok(name=name)
+
+    @app.delete("/api/soundfonts/<name>")
+    def delete_sf(name):
+        name = os.path.basename(name)
+        if name == DEFAULT_SF:
+            return jsonify(ok=False, error="El SoundFont de fábrica no se borra"), 400
+        path = os.path.join(studio.sf_dir, name)
+        studio.synth.unload_sf(path)
+        studio.synth.inst_cache.pop(path, None)
+        if os.path.isfile(path):
+            os.remove(path)
+        changed = False
+        for i, ch in enumerate(cfg["channels"]):
+            if ch["sf"] == name:
+                ch.update(sf=DEFAULT_SF, bank=128 if i == 9 else 0, prog=0)
+                changed = True
+        if changed:
+            studio.apply_all()
+        cfg.save()
+        return ok()
+
+    @app.get("/api/soundfonts/<name>/instruments")
+    def instruments(name):
+        return jsonify(studio.instruments(os.path.basename(name)))
+
+    # --- dispositivos MIDI -----------------------------------------------
+    @app.post("/api/midi/device")
+    def midi_device():
+        b = body()
+        name = b.get("name", "")
+        m = cfg["midi"]
+        for key in ("ignored", "controllers_only"):
+            if key in b:
+                lst = [x for x in m[key] if x != name]
+                if b[key]:
+                    lst.append(name)
+                m[key] = lst
+        cfg.save()
+        return ok()
+
+    # --- Bluetooth -------------------------------------------------------
+    @app.get("/api/bluetooth")
+    def bt_list():
+        return jsonify(studio.bt.devices())
+
+    @app.post("/api/bluetooth/scan")
+    def bt_scan():
+        studio.bt.scan(int(num(body().get("seconds", 12), 3, 30, int)))
+        return ok()
+
+    @app.post("/api/bluetooth/<mac>/<op>")
+    def bt_op(mac, op):
+        if not re.fullmatch(r"[0-9A-F:]{17}", mac):
+            return jsonify(ok=False, error="MAC inválida"), 400
+        b = body()
+        if op == "connect":
+            studio.bt.connect(mac, b.get("name", ""), b.get("kind", ""))
+        elif op == "disconnect":
+            studio.bt.disconnect(mac)
+        elif op == "forget":
+            studio.bt.forget(mac)
+        elif op == "settings" and mac in studio.bt.saved:
+            studio.bt.saved[mac].update({k: b[k] for k in ("autoconnect", "kind") if k in b})
+        cfg.save()
+        return ok()
+
+    # --- controles -------------------------------------------------------
+    @app.post("/api/inject")
+    def inject():
+        """La app Android reenvía lo que toca un controlador Bluetooth conectado al teléfono."""
+        b = body()
+        t = b.get("type")
+        if t not in ("note_on", "note_off", "cc", "pc", "bend"):
+            return jsonify(ok=False, error="tipo desconocido"), 400
+        try:
+            ev = {"type": t, "ch": int(b.get("ch", 0)), "num": int(b.get("num", 0)), "val": int(b.get("val", 0))}
+        except (TypeError, ValueError):
+            return jsonify(ok=False, error="datos no válidos"), 400
+        studio.inject_midi(str(b.get("device", "teléfono")), ev, bool(b.get("play", True)))
+        return ok()
+
+    @app.post("/api/learn")
+    def learn():
+        kind = body().get("kind", "midi")
+        return jsonify(result=studio.learn_wait("key" if kind == "key" else "midi"))
+
+    @app.post("/api/mappings")
+    def add_mapping():
+        b = body()
+        if b.get("action") not in ACTIONS:
+            return jsonify(ok=False, error="acción desconocida"), 400
+        if b.get("type") not in ("note", "cc", "pc"):
+            return jsonify(ok=False, error="tipo inválido"), 400
+        m = {"id": uuid.uuid4().hex[:8], "src": "midi", "device": b.get("device", ""),
+             "type": b["type"], "ch": int(num(b.get("ch", 0), 0, 16, int)),
+             "num": int(num(b.get("num", 0), 0, 127, int)), "action": b["action"],
+             "arg": int(num(b.get("arg", 0), 0, 128, int))}
+        cfg.data["mappings"].append(m)
+        cfg.save()
+        return ok(mapping=m)
+
+    @app.delete("/api/mappings/<mid>")
+    def del_mapping(mid):
+        cfg.data["mappings"] = [m for m in cfg["mappings"] if m["id"] != mid]
+        cfg.save()
+        return ok()
+
+    @app.post("/api/direct")
+    def add_direct():
+        """Tecla HID o evento MIDI → acción, solo en un modo del panel (o en todos con "*")."""
+        b = body()
+        act = parse_action(str(b.get("action", "")))[0]
+        if act not in ACTIONS or act == "none":
+            return jsonify(ok=False, error="acción desconocida"), 400
+        mode = b.get("mode", "*")
+        if mode not in ("*", *[k for k, _ in MODES]):
+            return jsonify(ok=False, error="modo desconocido"), 400
+        m = {"id": uuid.uuid4().hex[:8], "mode": mode, "action": str(b["action"]).split(":")[0],
+             "arg": int(num(b.get("arg", 0), 0, 128, int))}
+        if b.get("kind") == "key":
+            key = str(b.get("key", ""))
+            if not re.fullmatch(r"(KEY|BTN)_[A-Z0-9_]+|\d+", key):
+                return jsonify(ok=False, error="tecla inválida"), 400
+            m.update(kind="key", key=key, device=str(b.get("device", ""))[:80])
+        elif b.get("kind") == "midi" and b.get("type") in ("note", "cc", "pc"):
+            m.update(kind="midi", device=str(b.get("device", ""))[:80], type=b["type"],
+                     ch=int(num(b.get("ch", 0), 0, 16, int)), num=int(num(b.get("num", 0), 0, 127, int)))
+        else:
+            return jsonify(ok=False, error="tipo inválido"), 400
+        cfg.data["direct"] = [x for x in cfg["direct"] if not (
+            x.get("kind") == m["kind"] and x.get("mode") == mode and x.get("key") == m.get("key") and
+            x.get("type") == m.get("type") and x.get("num") == m.get("num") and x.get("device") == m.get("device"))]
+        cfg.data["direct"].append(m)
+        cfg.save()
+        return ok(mapping=m)
+
+    @app.delete("/api/direct/<mid>")
+    def del_direct(mid):
+        cfg.data["direct"] = [m for m in cfg["direct"] if m["id"] != mid]
+        cfg.save()
+        return ok()
+
+    @app.post("/api/hid/key")
+    def hid_key():
+        b = body()
+        key = str(b.get("key", ""))
+        if not re.fullmatch(r"(KEY|BTN)_[A-Z0-9_]+|\d+", key):
+            return jsonify(ok=False, error="tecla inválida"), 400
+        if b.get("action") in (None, "", "none"):
+            cfg["hid"]["keys"].pop(key, None)
+        elif b["action"] in ACTIONS:
+            cfg["hid"]["keys"][key] = {"action": b["action"], "arg": int(num(b.get("arg", 0), 0, 128, int))}
+        cfg.save()
+        return ok()
+
+    @app.post("/api/controls")
+    def controls():
+        b = body()
+        if "combo" in b:
+            c = b["combo"]
+            notes = sorted({int(num(n, 0, 127, int)) for n in c.get("notes", [])})[:4]
+            cfg["combo"].update(enabled=bool(c.get("enabled", True)), notes=notes,
+                                hold_ms=int(num(c.get("hold_ms", 1000), 200, 5000, int)),
+                                action=c.get("action") if c.get("action") in ACTIONS else "mode_toggle")
+        if "gpio" in b:
+            g = b["gpio"]
+            cfg["gpio"].update(enabled=bool(g.get("enabled", True)), pin=int(num(g.get("pin", 17), 2, 27, int)),
+                               long_ms=int(num(g.get("long_ms", 1000), 300, 5000, int)),
+                               short_action=g.get("short_action") if g.get("short_action") in ACTIONS else "none",
+                               long_action=g.get("long_action") if g.get("long_action") in ACTIONS else "mode_toggle")
+            studio.setup_gpio()
+        if "hid_enabled" in b:
+            cfg["hid"]["enabled"] = bool(b["hid_enabled"])
+        cfg.save()
+        return ok()
+
+    # --- panel (botones, sliders, joystick, pantalla, grabaciones) -------
+    def clean_map(d):
+        out = {}
+        for key, act in (d or {}).items():
+            key = str(key)
+            if not re.fullmatch(r"[a-z0-9*]{1,8}", key):
+                continue
+            if isinstance(act, dict):
+                out[key] = clean_map(act)
+            elif parse_action(str(act))[0] in ACTIONS:
+                out[key] = str(act)
+        return out
+
+    BTN_RE = r"(shift|ctrl|sustain|mode_btn|enter_btn|matrix_btn|buzzer_btn|leds_btn|screen_btn|pedal[12]|f\d{1,2}|p[ab]\d{1,2}|joy_up|joy_down|joy_left|joy_right)"
+    INPUT_BUTTONS = ["shift", "ctrl"] + [f"f{i}" for i in range(1, 12)] + \
+        ["joy_up", "joy_down", "joy_left", "joy_right", "sustain", "mode_btn", "enter_btn", "pedal1", "pedal2",
+                     "matrix_btn", "buzzer_btn", "leds_btn", "screen_btn"]
+
+    @app.get("/api/panel")
+    def panel_get():
+        pc = cfg["panel"]
+        return jsonify(buttons=pc["buttons"], ctrl_buttons=pc["ctrl_buttons"], shift_map=pc["shift_map"],
+                       pins=pc["pins"], metro_leds=pc["metro_leds"], buzzer=pc["buzzer"]["enabled"],
+                       mode=pc["mode"], modes=MODES, sliders=cfg["sliders"], slider_targets=SLIDER_TARGETS,
+                       joystick=cfg["joystick"], quantize=cfg["styles"]["quantize"],
+                       enabled=pc["enabled"], hardware=pc["hardware"], inputs=cfg["inputs"],
+                       display_enabled=cfg["display"]["enabled"], metro_colors=pc["leds"].get("metro_colors", []),
+                       mode_pins=pc["mode_pins"], brightness=pc["leds"]["brightness"],
+                       main_on=pc["leds"].get("main_on", True), matrix_on=pc["leds"].get("matrix_on", True),
+                       input_buttons=INPUT_BUTTONS, pico_link=(studio.picolink.view() if studio.picolink else None),
+                       reboot_needed=bool(studio.picolink_reboot), keys_rot=bool(pc.get("keys_rot")))
+
+    @app.post("/api/panel")
+    def panel_set():
+        b, pc = body(), cfg["panel"]
+        for key in ("buttons", "ctrl_buttons"):
+            if key in b:
+                pc[key] = clean_map(b[key])
+        if "shift_map" in b:
+            pc["shift_map"] = clean_map(b["shift_map"])
+        if "sliders" in b:
+            cfg.data["sliders"] = {k: v for k, v in b["sliders"].items()
+                                   if v in SLIDER_TARGETS and re.fullmatch(r"[A-Za-z0-9_ -]+:\d{1,3}", k)}
+        if "joystick" in b:
+            j = cfg["joystick"]
+            for k in ("x_cc", "y_cc", "dead", "repeat_first_ms", "repeat_ms"):
+                if k in b["joystick"]:
+                    j[k] = int(num(b["joystick"][k], 0, 5000, int))
+            for k in ("invert_x", "invert_y"):
+                if k in b["joystick"]:
+                    j[k] = bool(b["joystick"][k])
+        if "metro_leds" in b:
+            pc["metro_leds"] = 4 if int(b["metro_leds"]) == 4 else 8
+            studio.leds.metro_n = pc["metro_leds"]
+        if "buzzer" in b:
+            pc["buzzer"]["enabled"] = studio.buzzer.enabled = bool(b["buzzer"])
+        if "metro_colors" in b:
+            cols = []
+            for c in (b["metro_colors"] or [])[:8]:
+                m = re.fullmatch(r"#?([0-9a-fA-F]{6})", str(c))
+                if m:
+                    h = m.group(1)
+                    cols.append([int(h[i:i + 2], 16) for i in (0, 2, 4)])
+            if cols:
+                pc["leds"]["metro_colors"] = cols
+        for k in ("main_on", "matrix_on"):
+            if k in b:
+                pc["leds"][k] = bool(b[k])
+        if "brightness" in b:
+            pc["leds"]["brightness"] = round(num(b["brightness"], 0.02, 1.0, float), 2)
+        if "keys_rot" in b and bool(b["keys_rot"]) != bool(pc.get("keys_rot")):
+            pc["keys_rot"] = bool(b["keys_rot"])
+            if studio.picolink:
+                studio.picolink.set_rot(pc["keys_rot"])
+        if "display_enabled" in b:
+            cfg.data["display"]["enabled"] = bool(b["display_enabled"])
+        if b.get("quantize") in QUANTIZE:
+            cfg.data["styles"]["quantize"] = studio.style.quantize = b["quantize"]
+        if "inputs" in b:
+            inp = b["inputs"] or {}
+            if "keys" in inp:
+                cfg.data["inputs"]["keys"] = {str(k)[:40]: v for k, v in inp["keys"].items()
+                                              if re.fullmatch(BTN_RE, str(v)) and re.fullmatch(r"[A-Za-z0-9_]+", str(k))}
+            if "midi" in inp:
+                lst = []
+                for m in inp["midi"][:256]:
+                    if m.get("type") in ("note", "cc", "pc") and re.fullmatch(BTN_RE, str(m.get("button"))):
+                        lst.append({"device": str(m.get("device", ""))[:80], "type": m["type"],
+                                    "ch": int(num(m.get("ch", 0), 0, 16, int)),
+                                    "num": int(num(m.get("num", 0), 0, 127, int)), "button": m["button"]})
+                cfg.data["inputs"]["midi"] = lst
+        if "hardware" in b:
+            hw = b["hardware"] or {}
+            changed = False
+            link_changed = False
+            for k in ("buttons", "leds", "mode_buttons", "picolink"):
+                if k in hw and bool(hw[k]) != pc["hardware"].get(k):
+                    pc["hardware"][k] = bool(hw[k])
+                    changed = changed or k in ("buttons", "mode_buttons")
+                    link_changed = link_changed or k == "picolink"
+            if changed:
+                studio.setup_gpio()
+            if link_changed:
+                reboot = studio.setup_picolink()
+                cfg.save_now()
+                return jsonify(ok=True, reboot_needed=bool(reboot))
+        cfg.save_now()
+        return ok()
+
+    @app.post("/api/panel/button")
+    def panel_button():
+        """Pulsa un botón del panel desde la web (para probar sin soldar nada)."""
+        b = body()
+        name = str(b.get("name", ""))
+        if not re.fullmatch(BTN_RE, name):
+            return jsonify(ok=False, error="botón desconocido"), 400
+        pressed = b.get("pressed")           # sin "pressed": pulsar y soltar
+        if pressed is None:
+            studio.virtual(name, True)
+            studio.virtual(name, False)
+        else:
+            studio.virtual(name, bool(pressed))
+        return ok()
+
+    @app.post("/api/panel/joystick")
+    def panel_joystick():
+        b = body()
+        if b.get("axis") in ("x", "y"):
+            studio.panel.joystick(b["axis"], int(num(b.get("value", 64), 0, 127, int)))
+        return ok()
+
+    @app.get("/api/screen.png")
+    def screen_png():
+        return Response(studio.ui.png(), mimetype="image/png", headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/recordings")
+    def recordings():
+        return jsonify(studio.recorder.files())
+
+    @app.get("/api/recordings/<name>")
+    def recording_get(name):
+        name = os.path.basename(name)
+        return send_from_directory(studio.recorder.dir, name, as_attachment=True)
+
+    @app.delete("/api/recordings/<name>")
+    def recording_delete(name):
+        studio.recorder.delete(name)
+        return ok()
+
+    # --- presets ---------------------------------------------------------
+    @app.post("/api/presets/<int:slot>/<op>")
+    def preset(slot, op):
+        if not 0 <= slot < 16:
+            return jsonify(ok=False, error="preset inválido"), 400
+        if op == "save":
+            studio.save_preset(slot, str(body().get("name", ""))[:40])
+        elif op == "load":
+            studio.load_preset(slot)
+        elif op == "delete":
+            cfg["presets"][slot] = None
+            cfg.save()
+        return ok()
+
+    # --- ajustes ---------------------------------------------------------
+    @app.post("/api/mode")
+    def mode():
+        m = body().get("mode")
+        if m not in ("config", "live"):
+            return jsonify(ok=False), 400
+        studio.set_mode(m)
+        return ok()
+
+    @app.post("/api/settings")
+    def settings():
+        b = body()
+        if b.get("boot_mode") in ("config", "live", "last"):
+            cfg.data["boot_mode"] = b["boot_mode"]
+        if "audio" in b:
+            a, n = cfg["audio"], b["audio"]
+            restart = False
+            for k, lo, hi in (("rate", 22050, 96000), ("period", 16, 1024), ("periods", 2, 8),
+                              ("polyphony", 8, 256), ("cpu_cores", 1, 4)):
+                if k in n and int(n[k]) != a[k]:
+                    a[k] = int(num(n[k], lo, hi, int))
+                    restart = True
+            if "device" in n and n["device"] != a["device"]:
+                a["device"] = str(n["device"])
+                restart = True
+            if "card_volume" in n:
+                a["card_volume"] = int(num(n["card_volume"], 0, 100, int))
+                if studio.card:
+                    hardware.set_card_volume(studio.card["num"], a["card_volume"])
+            if restart:
+                studio.restart_wanted = True
+        if "wifi" in b:
+            w, n = cfg["wifi"], b["wifi"]
+            if re.fullmatch(r"[A-Z]{2}", n.get("country", "")):
+                w["country"] = n["country"]
+                hardware.set_country(w["country"])
+            if n.get("ssid"):
+                w["ssid"] = str(n["ssid"])[:32]
+            if n.get("password"):
+                if not 8 <= len(n["password"]) <= 63:
+                    return jsonify(ok=False, error="La clave Wi-Fi debe tener de 8 a 63 caracteres"), 400
+                w["password"] = n["password"]
+        cfg.save_now()
+        return ok()
+
+    @app.post("/api/system/<op>")
+    def system(op):
+        if op == "reboot":
+            hardware.power("reboot")
+        elif op == "poweroff":
+            hardware.power("poweroff")
+        elif op == "restart-app":
+            # Para aplicar cambios de hardware (pantalla, LEDs, botones): el servicio vuelve a arrancar solo
+            cfg.save_now()
+            threading.Timer(1.0, lambda: os._exit(0)).start()
+        elif op == "restart-synth":
+            studio.restart_wanted = True
+        elif op == "test":
+            studio.do("test_note", 1)
+        return ok()
+
+    web_modes.register(app, studio, ok, body, num)
+    return app

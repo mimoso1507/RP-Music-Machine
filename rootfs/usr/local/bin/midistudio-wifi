@@ -1,0 +1,29 @@
+#!/bin/bash
+# Levanta el punto de acceso Wi-Fi sin depender de Python: así, aunque el servicio falle,
+# la red RP-MIDI-STUDIO aparece y se puede entrar por SSH (pi@192.168.4.1, clave midistudio) a ver qué pasó.
+CFG=/var/lib/midistudio/config.json
+# Si el último modo fue LIVE, el Wi-Fi se queda apagado
+if [ -f "$CFG" ] && python3 - "$CFG" <<'PY'
+import json, sys
+try:
+    c = json.load(open(sys.argv[1]))
+    live = (c.get("last_mode") if c.get("boot_mode", "last") == "last" else c.get("boot_mode")) == "live"
+except Exception:
+    live = False
+sys.exit(0 if live else 1)
+PY
+then
+    exit 0
+fi
+iw reg set MX 2>/dev/null
+rfkill unblock wifi 2>/dev/null
+for i in $(seq 1 20); do
+    nmcli radio wifi on 2>/dev/null
+    if nmcli connection up RP-MIDI-STUDIO >/dev/null 2>&1; then
+        echo "Punto de acceso RP-MIDI-STUDIO activo (intento $i)"
+        exit 0
+    fi
+    sleep 3
+done
+echo "No se pudo levantar el punto de acceso" >&2
+exit 1

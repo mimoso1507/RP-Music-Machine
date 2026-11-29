@@ -1,0 +1,10 @@
+[Unit]
+Description=RP MIDI Studio: informe de diagnóstico en la partición de arranque
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/bin/bash -c "/usr/local/bin/midistudio-diag 25; /usr/local/bin/midistudio-diag 100; /usr/local/bin/midistudio-diag 240"
+
+[Install]
+WantedBy=multi-user.target

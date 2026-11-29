@@ -1,0 +1,564 @@
+"""Pantalla de 320x240: modelo de pantallas, navegación (táctil, joystick, botones) y dibujo.
+
+El mismo dibujo sirve para el TFT y para la vista previa en la web (/api/screen.png).
+"""
+import io
+import logging
+import os
+import threading
+
+from PIL import Image, ImageDraw, ImageFont
+
+from . import ui_modes
+from .styles import LABELS, QUANTIZE_LABELS
+
+log = logging.getLogger("ui")
+
+W, H = 320, 240
+MODES = [("synth", "Sintetizador"), ("styles", "Estilos"), ("looper", "Looper"),
+         ("sampler", "Sampler"), ("recorder", "Grabador")]
+MODE_LABEL = dict(MODES)
+FX = [("reverb", "Reverb"), ("chorus", "Chorus"), ("release", "Release"), ("volume", "Volumen")]
+KEYS = ["ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ0123", "456789_-<>"]   # "_" espacio, "<" borrar, ">" aceptar
+
+BG = (10, 12, 18)
+PANEL = (28, 32, 44)
+TEXT = (235, 238, 245)
+DIM = (130, 138, 155)
+GREEN = (60, 210, 110)
+BLUE = (70, 140, 255)
+RED = (235, 70, 70)
+AMBER = (240, 180, 50)
+
+_FONTS = {}
+FONT_PATHS = ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+              "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
+
+
+def font(size, bold=False):
+    key = (size, bold)
+    if key not in _FONTS:
+        f = None
+        for path in (FONT_PATHS[1], FONT_PATHS[0]) if bold else FONT_PATHS:
+            if os.path.exists(path):
+                f = ImageFont.truetype(path, size)
+                break
+        if f is None:
+            try:
+                f = ImageFont.load_default(size)
+            except TypeError:
+                f = ImageFont.load_default()
+        _FONTS[key] = f
+    return _FONTS[key]
+
+
+def inside(r, x, y):
+    return r[0] <= x < r[2] and r[1] <= y < r[3]
+
+
+def fit(text, n):
+    text = str(text)
+    return text if len(text) <= n else text[:n - 1] + "…"
+
+
+class Ui:
+    def __init__(self, studio):
+        self.s = studio
+        self.lock = threading.RLock()
+        self.screen = "home"
+        self.cursor = 0
+        self.nav = False              # SHIFT 1,5 s: el joystick maneja la pantalla de inicio
+        self.phase = "slot"           # en "save": slot -> name
+        self.slot = 0
+        self.name = ""
+        self.msg = ""                 # aviso corto abajo
+        self.alert = None             # None o (título, [líneas]): cuadro que tapa la pantalla (apagado seguro)
+        self.calib = None             # lista de toques crudos durante la calibración
+        self.page = 0                 # inicio del sintetizador: 0 = resumen, 1 = teclado y sistema
+        self.items = []               # lista del navegador de estilos
+        self.offset = 0
+        self.search = ""
+        self.dirty = True
+
+    # --- estado ----------------------------------------------------------
+    def captures_joystick(self):
+        return self.screen != "home" or self.nav
+
+    def _set_screen(self, name):
+        self.screen = name
+        self.cursor = 0
+        self.phase = "slot"
+        self.dirty = True
+        leds = getattr(self.s, "leds", None)
+        if leds:
+            leds.mode_blink = name == "mode"
+
+    def open(self, name):
+        with self.lock:
+            if name == "calib":
+                self.calib = []
+            self._set_screen(name)
+            if name == "save":
+                self.slot = 0
+            if name == "mode":
+                self.cursor = [k for k, _ in MODES].index(self.s.pmode)
+            if name == "styles":
+                self.items = self.s.style_files()
+                favs = self.s.cfg["styles"]["favorites"]
+                self.items.sort(key=lambda n: (n not in favs, n.lower()))
+                cur = self.s.cfg["styles"].get("file")
+                self.cursor = self.items.index(cur) if cur in self.items else 0
+                self.offset = max(0, self.cursor - 2)
+
+    def back(self):
+        with self.lock:
+            if self.screen == "save" and self.phase == "name":
+                self.phase = "slot"
+                self.cursor = self.slot
+            elif self.screen != "home":
+                self._set_screen("home")
+            else:
+                self.nav = False
+            self.dirty = True
+
+    def toast(self, text):
+        self.msg = text
+        self.dirty = True
+
+    # --- diseño ----------------------------------------------------------
+    def widgets(self):
+        """Lista de elementos: r (rectángulo), kind, id, label, nav."""
+        ws = []
+        sc = self.screen
+        if sc == "home":
+            labels = [("save", "Guardar"), ("load", "Cargar"), ("mode", "Modo"),
+                      ("effects", "Efectos"), ("calib", "Táctil")]
+            for i, (k, t) in enumerate(labels):
+                ws.append(dict(r=(i * 64 + 1, 204, i * 64 + 63, 238), kind="button", id="menu:" + k,
+                               label=t, nav=True))
+        elif sc == "save" and self.phase == "slot" or sc == "load":
+            presets = self.s.cfg["presets"]
+            if sc == "save":
+                for n in range(16):
+                    x, y = (n % 4) * 80, 34 + (n // 4) * 50
+                    p = presets[n] if n < len(presets) else None
+                    ws.append(dict(r=(x + 2, y + 2, x + 78, y + 48), kind="slot", id=f"slot:{n}",
+                                   label=str(n + 1), sub=p["name"] if p else "", nav=True))
+            else:
+                for n in range(16):
+                    x, y = (n // 8) * 160, 34 + (n % 8) * 25
+                    p = presets[n] if n < len(presets) else None
+                    ws.append(dict(r=(x + 2, y + 1, x + 158, y + 24), kind="slot", id=f"slot:{n}",
+                                   label=f"{n + 1:02d}", sub=p["name"] if p else "— vacío —", nav=True,
+                                   empty=not p))
+        elif sc == "save":
+            for r, row in enumerate(KEYS):
+                for c, ch in enumerate(row):
+                    ws.append(dict(r=(c * 32 + 1, 92 + r * 36, c * 32 + 31, 92 + r * 36 + 34), kind="key",
+                                   id="k:" + ch, label={"_": "␣", "<": "←", ">": "OK"}.get(ch, ch), nav=True))
+        elif sc == "mode":
+            for i, (k, t) in enumerate(MODES):
+                ws.append(dict(r=(20, 36 + i * 40, 300, 72 + i * 40), kind="button", id="mode:" + k,
+                               label=t, nav=True, on=k == self.s.pmode))
+        elif sc == "styles":
+            favs = self.s.cfg["styles"]["favorites"]
+            for k in range(self.ROWS):
+                n = self.offset + k
+                if n >= len(self.items):
+                    break
+                name = self.items[n]
+                ws.append(dict(r=(2, 34 + k * 26, 318, 34 + k * 26 + 24), kind="row", id=f"style:{n}",
+                               label=os.path.splitext(os.path.basename(name))[0], fav=name in favs, nav=True))
+        elif sc == "mixer":
+            for k, ch in enumerate(range(8, 16)):
+                ws.append(dict(r=(k * 40 + 2, 40, k * 40 + 38, 190), kind="strip", id=f"mix:{ch}", nav=True))
+        elif sc == "effects":
+            fx = self.s.get_fx()
+            for i, (k, t) in enumerate(FX):
+                y = 40 + i * 48
+                ws.append(dict(r=(20, y, 300, y + 40), kind="slider", id="fx:" + k, label=t,
+                               value=fx.get(k, 0), nav=True))
+        return ws
+
+    def nav_widgets(self):
+        return [w for w in self.widgets() if w.get("nav")]
+
+    ROWS = 6
+
+    # --- entrada ---------------------------------------------------------
+    def move(self, dx, dy):
+        with self.lock:
+            if self.screen == "styles":
+                if dy:
+                    n = len(self.items)
+                    if n:
+                        self.cursor = (self.cursor - dy) % n
+                        if self.cursor < self.offset:
+                            self.offset = self.cursor
+                        elif self.cursor >= self.offset + self.ROWS:
+                            self.offset = self.cursor - self.ROWS + 1
+                        if self.cursor == 0:
+                            self.offset = 0
+                self.dirty = True
+                return
+            if self.screen == "mixer":
+                ws = self.nav_widgets()
+                self.cursor = min(self.cursor, len(ws) - 1)
+                if dx:
+                    self.cursor = (self.cursor + dx) % len(ws)
+                elif dy:
+                    ch = 8 + self.cursor
+                    self.s.player.set_volume(ch, self.s.player.volume[ch] + 0.05 * dy)
+                self.dirty = True
+                return
+            ws = self.nav_widgets()
+            if not ws:
+                return
+            self.cursor = min(self.cursor, len(ws) - 1)
+            cur = ws[self.cursor]
+            if cur["kind"] == "slider" and dx:
+                self._slide(cur, dx * 4)
+                return
+            cx, cy = (cur["r"][0] + cur["r"][2]) / 2, (cur["r"][1] + cur["r"][3]) / 2
+            best, best_score = None, None
+            for i, w in enumerate(ws):
+                if i == self.cursor:
+                    continue
+                x, y = (w["r"][0] + w["r"][2]) / 2, (w["r"][1] + w["r"][3]) / 2
+                along = (x - cx) * dx + (y - cy) * -dy      # dy positivo = arriba
+                across = abs((x - cx) * dy) + abs((y - cy) * dx)
+                if along <= 1:
+                    continue
+                score = along + 2 * across
+                if best_score is None or score < best_score:
+                    best, best_score = i, score
+            if best is not None:
+                self.cursor = best
+            self.dirty = True
+
+    def _slide(self, w, delta):
+        k = w["id"][3:]
+        self.s.set_fx(k, max(0, min(127, int(w["value"]) + delta)))
+        self.dirty = True
+
+    def ok(self):
+        with self.lock:
+            if self.screen == "calib":
+                return
+            ws = self.nav_widgets()
+            if not ws:
+                return
+            if self.screen == "styles":
+                self._activate(dict(id=f"style:{self.cursor}"))
+                return
+            self._activate(ws[min(self.cursor, len(ws) - 1)])
+
+    def _activate(self, w):
+        i = w["id"]
+        if i.startswith("menu:"):
+            self.open(i[5:])
+        elif i.startswith("slot:"):
+            n = int(i[5:])
+            if self.screen == "save":
+                self.slot = n
+                p = self.s.cfg["presets"][n]
+                self.name = (p["name"] if p else f"PRESET {n + 1}").upper()[:16]
+                self.phase = "name"
+                self.cursor = 0
+            elif w.get("empty"):
+                self.s.buzzer.play("error")
+                self.toast("Ese espacio está vacío")
+            else:
+                self.s.load_preset(n)
+                self.s.buzzer.play("ok")
+                self._set_screen("home")
+        elif i.startswith("k:"):
+            ch = i[2:]
+            if ch == "<":
+                self.name = self.name[:-1]
+            elif ch == ">":
+                self.s.save_preset(self.slot, self.name.strip() or f"PRESET {self.slot + 1}")
+                self.s.buzzer.play("ok")
+                self.toast(f"Guardado en {self.slot + 1}")
+                self._set_screen("home")
+            elif len(self.name) < 16:
+                self.name += " " if ch == "_" else ch
+        elif i.startswith("mode:"):
+            self.s.set_panel_mode(i[5:])
+            self._set_screen("home")
+        elif i.startswith("fx:"):
+            self._set_screen("home")
+        elif i.startswith("style:"):
+            n = int(i[6:])
+            self.cursor = n
+            if self.s.load_style(self.items[n]):
+                self._set_screen("home")
+        elif i.startswith("mix:"):
+            ch = int(i[4:])
+            self.s.player.set_mute(ch, ch not in self.s.player.muted)
+            self.s.cfg.data["styles"]["mutes"] = sorted(self.s.player.muted)
+        self.dirty = True
+
+    def tap(self, x, y):
+        with self.lock:
+            if self.screen == "calib":
+                return
+            if self.screen == "home":
+                for rect, cid in ui_modes.cells(self.s.pmode, self):
+                    if inside(rect, x, y):
+                        self._tap_cell(cid)
+                        return
+            if self.screen == "styles":
+                for k, rect in enumerate((2, 34 + k * 26, 318, 58 + k * 26) for k in range(self.ROWS)):
+                    if inside(rect, x, y) and self.offset + k < len(self.items):
+                        self._activate(dict(id=f"style:{self.offset + k}"))
+                        return
+                if y >= 192:                           # franja de letras: salta al primer estilo con esa letra
+                    letter = chr(ord("A") + min(25, int(x / 320 * 26)))
+                    for n, name in enumerate(self.items):
+                        if os.path.basename(name).upper().startswith(letter):
+                            self.cursor = n
+                            self.offset = max(0, min(n, len(self.items) - self.ROWS))
+                            break
+                    self.dirty = True
+                return
+            for n, w in enumerate(self.nav_widgets()):
+                if inside(w["r"], x, y):
+                    self.cursor = n
+                    if w["kind"] == "slider":
+                        self._slider_x(w, x)
+                    else:
+                        self._activate(w)
+                    return
+
+    def _tap_cell(self, cid):
+        s = self.s
+        kind, _, arg = cid.partition(":")
+        if kind == "pad":
+            i = int(arg)
+            s.pad_sel = i
+            s.sampler.trigger(i)
+            threading.Timer(0.15, lambda: s.sampler.trigger(i, release=True)).start()
+        elif kind == "loop":
+            s.do("loop_" + str(int(arg) + 1))
+        elif kind == "part":
+            s.do("style_" + arg)
+        elif kind == "screen":
+            self.open(arg)
+        elif kind == "page":
+            self.page ^= 1
+        self.dirty = True
+
+    def drag(self, x, y):
+        with self.lock:
+            if self.screen != "effects":
+                return
+            for w in self.nav_widgets():
+                if inside(w["r"], x, y):
+                    self._slider_x(w, x)
+                    return
+
+    def _slider_x(self, w, x):
+        x0, x1 = w["r"][0] + 4, w["r"][2] - 4
+        v = int(round((x - x0) / (x1 - x0) * 127))
+        self.s.set_fx(w["id"][3:], max(0, min(127, v)))
+        self.dirty = True
+
+    # --- calibración del táctil -----------------------------------------
+    CAL_POINTS = [(20, 20), (300, 20), (20, 220)]
+
+    def calib_raw(self, rx, ry):
+        """Un toque crudo del sensor durante la calibración. Devuelve True al terminar."""
+        with self.lock:
+            if self.screen != "calib" or self.calib is None:
+                return False
+            self.calib.append((rx, ry))
+            self.dirty = True
+            if len(self.calib) < 3:
+                self.s.buzzer.play("click")
+                return False
+            res = solve_calibration(*self.calib)
+            self.calib = None
+            if res:
+                self.s.set_touch_calibration(res)
+                self.s.buzzer.play("ok")
+                self.toast("Táctil calibrado")
+            else:
+                self.s.buzzer.play("error")
+                self.toast("Toques no válidos: repite")
+            self._set_screen("home")
+            return True
+
+    # --- dibujo ----------------------------------------------------------
+    def render(self):
+        with self.lock:
+            self.dirty = False
+            img = Image.new("RGB", (W, H), BG)
+            d = ImageDraw.Draw(img)
+            info = self.s.screen_info()
+            getattr(self, "_draw_" + self.screen)(d, info)
+            if self.msg:
+                d.rectangle((0, 218, W, H), fill=PANEL)
+                d.text((8, 222), fit(self.msg, 38), font=font(13), fill=AMBER)
+            if self.alert:
+                title, lines = self.alert
+                d.rounded_rectangle((16, 50, W - 16, 190), 14, fill=(60, 20, 20), outline=RED, width=3)
+                d.text((W // 2, 80), title, font=font(20, True), fill=TEXT, anchor="mm")
+                for k, ln in enumerate(lines):
+                    d.text((W // 2, 120 + 24 * k), fit(ln, 34), font=font(14), fill=AMBER, anchor="mm")
+            return img
+
+    def png(self):
+        buf = io.BytesIO()
+        self.render().save(buf, "PNG")
+        return buf.getvalue()
+
+    def _header(self, d, title, info=None, right=None):
+        d.rectangle((0, 0, W, 28), fill=PANEL)
+        d.text((8, 4), title, font=font(16, True), fill=TEXT)
+        if info:
+            tag = "CONFIG" if info["wifi"] == "config" else "LIVE"
+            d.text((W - 8, 6), ("● " if info["rec"] else "") + tag, font=font(12, True),
+                   fill=RED if info["rec"] else (BLUE if tag == "CONFIG" else GREEN), anchor="ra")
+            if not info["audio_ok"] and title in MODE_LABEL.values():
+                d.text((W - 90, 6), "sin audio", font=font(12), fill=AMBER, anchor="ra")
+        if right:
+            d.text((W - 8, 6), right, font=font(12), fill=DIM, anchor="ra")
+
+    def _bar(self, d, x, y, w, h, v, color):
+        d.rounded_rectangle((x, y, x + w, y + h), 3, fill=(40, 44, 58))
+        if v > 0:
+            d.rounded_rectangle((x, y, x + max(4, int(w * v / 127)), y + h), 3, fill=color)
+
+    def _draw_home(self, d, info):
+        self._header(d, MODE_LABEL[info["mode"]], info)
+        ui_modes.DRAW[info["mode"]](self, d, info)
+        for w in self.widgets():
+            sel = self.nav and w is not None and self.nav_widgets()[self.cursor]["id"] == w["id"]
+            d.rounded_rectangle(w["r"], 5, fill=(50, 70, 120) if sel else PANEL,
+                                outline=BLUE if sel else None, width=2)
+            d.text(((w["r"][0] + w["r"][2]) // 2, (w["r"][1] + w["r"][3]) // 2), w["label"],
+                   font=font(12, True), fill=TEXT, anchor="mm")
+        if self.nav:
+            d.text((W - 8, 36), "NAVEGAR", font=font(11, True), fill=BLUE, anchor="ra")
+
+    def _cell(self, d, w, selected, big=False):
+        fill = (50, 70, 120) if selected else PANEL
+        d.rounded_rectangle(w["r"], 5, fill=fill, outline=BLUE if selected else None, width=2)
+
+    def _draw_save(self, d, info):
+        if self.phase == "slot":
+            self._header(d, "Guardar preset", info)
+            for n, w in enumerate(self.widgets()):
+                self._cell(d, w, n == self.cursor)
+                d.text((w["r"][0] + 6, w["r"][1] + 3), w["label"], font=font(14, True),
+                       fill=TEXT if w["sub"] else DIM)
+                d.text((w["r"][0] + 6, w["r"][1] + 26), fit(w["sub"], 10), font=font(11), fill=GREEN)
+        else:
+            self._header(d, f"Nombre (espacio {self.slot + 1})", info)
+            d.rounded_rectangle((8, 40, 312, 80), 5, fill=PANEL)
+            d.text((16, 48), self.name + "_", font=font(22, True), fill=TEXT)
+            for n, w in enumerate(self.widgets()):
+                self._cell(d, w, n == self.cursor)
+                d.text(((w["r"][0] + w["r"][2]) // 2, (w["r"][1] + w["r"][3]) // 2), w["label"],
+                       font=font(15, True), fill=GREEN if w["id"] == "k:>" else TEXT, anchor="mm")
+
+    def _draw_load(self, d, info):
+        self._header(d, "Cargar preset", info)
+        for n, w in enumerate(self.widgets()):
+            self._cell(d, w, n == self.cursor)
+            d.text((w["r"][0] + 6, w["r"][1] + 4), w["label"], font=font(12, True), fill=DIM)
+            d.text((w["r"][0] + 32, w["r"][1] + 4), fit(w["sub"], 15), font=font(12),
+                   fill=DIM if w.get("empty") else TEXT)
+
+    def _draw_mode(self, d, info):
+        self._header(d, "Elegir modo", info)
+        for n, w in enumerate(self.widgets()):
+            self._cell(d, w, n == self.cursor)
+            d.text((56, (w["r"][1] + w["r"][3]) // 2), w["label"], font=font(18, True),
+                   fill=GREEN if w.get("on") else TEXT, anchor="lm")
+            d.ellipse((w["r"][0] + 8, w["r"][1] + 11, w["r"][0] + 22, w["r"][1] + 25),
+                      fill=GREEN if w.get("on") else (40, 44, 58))
+
+    def _draw_effects(self, d, info):
+        self._header(d, "Efectos", info)
+        for n, w in enumerate(self.widgets()):
+            self._cell(d, w, n == self.cursor)
+            d.text((w["r"][0] + 8, w["r"][1] + 4), w["label"], font=font(13, True), fill=TEXT)
+            d.text((w["r"][2] - 8, w["r"][1] + 4), str(int(w["value"])), font=font(13), fill=DIM, anchor="ra")
+            self._bar(d, w["r"][0] + 4, w["r"][1] + 24, w["r"][2] - w["r"][0] - 8, 10, w["value"], GREEN)
+
+    def _draw_styles(self, d, info):
+        self._header(d, "Estilos", info, right=f"{len(self.items)} archivos")
+        if not self.items:
+            d.text((160, 110), "Sube archivos .sty desde la web", font=font(13), fill=AMBER, anchor="mm")
+        cur = self.s.cfg["styles"].get("file")
+        for k, w in enumerate(self.widgets()):
+            n = self.offset + k
+            sel = n == self.cursor
+            d.rounded_rectangle(w["r"], 4, fill=(50, 70, 120) if sel else PANEL, outline=BLUE if sel else None, width=2)
+            d.text((w["r"][0] + 8, w["r"][1] + 4), ("★ " if w["fav"] else "") + fit(w["label"], 34), font=font(14),
+                   fill=GREEN if self.items[n] == cur else TEXT)
+        for i in range(26):
+            d.text((6 + i * 12.2, 192), chr(65 + i), font=font(10), fill=DIM)
+
+    def _draw_mixer(self, d, info):
+        from .styleplayer import CH_NAMES
+        self._header(d, "Mezcla del estilo", info)
+        pl = self.s.player
+        for k, w in enumerate(self.widgets()):
+            ch = 8 + k
+            sel = k == self.cursor
+            d.rounded_rectangle(w["r"], 4, fill=(40, 52, 80) if sel else PANEL, outline=BLUE if sel else None, width=2)
+            muted = ch in pl.muted
+            h = int(100 * min(1.27, pl.volume[ch]) / 1.27)
+            x0 = w["r"][0] + 10
+            d.rectangle((x0, 60, x0 + 14, 160), fill=(20, 24, 34))
+            d.rectangle((x0, 160 - h, x0 + 14, 160), fill=(90, 90, 100) if muted else GREEN)
+            d.text((w["r"][0] + 18, 46), str(ch + 1), font=font(11, True), fill=DIM if muted else TEXT, anchor="mm")
+            d.text((w["r"][0] + 18, 172), CH_NAMES[ch][:6], font=font(9), fill=DIM, anchor="mm")
+        d.text((8, 196), "◀▶ canal   ▲▼ volumen   CTRL = silenciar", font=font(10), fill=DIM)
+
+    def _draw_info(self, d, info):
+        self._header(d, "Sistema", info)
+        sysi = info.get("system", {})
+        lines = [f"Temperatura  {sysi.get('temp') or '—'} °C", f"Carga  {sysi.get('load') or '—'}",
+                 f"RAM libre  {sysi.get('mem_free_mb') or '—'} MB", f"SD libre  {sysi.get('disk_free_mb') or '—'} MB",
+                 f"Voces  {info.get('voices', 0)}", f"Dispositivos MIDI  {info['devices']}",
+                 f"Tempo  {info['bpm']:.0f}  ·  Modo {'CONFIG' if info['wifi'] == 'config' else 'LIVE'}"]
+        if sysi.get("throttled"):
+            lines.append("⚠ Fuente de poder débil")
+        for k, t in enumerate(lines):
+            d.text((12, 40 + k * 22), t, font=font(14), fill=AMBER if t.startswith("⚠") else TEXT)
+
+    def _draw_calib(self, d, info):
+        self._header(d, "Calibrar táctil", info)
+        n = len(self.calib or [])
+        x, y = self.CAL_POINTS[min(n, 2)]
+        d.line((x - 14, y, x + 14, y), fill=RED, width=2)
+        d.line((x, y - 14, x, y + 14), fill=RED, width=2)
+        d.text((160, 120), f"Toca la cruz roja ({n + 1}/3)", font=font(14), fill=TEXT, anchor="mm")
+
+
+def solve_calibration(tl, tr, bl, screen=(W, H), pts=Ui.CAL_POINTS):
+    """Con tres toques crudos (arriba-izquierda, arriba-derecha, abajo-izquierda) averigua si el
+    sensor tiene los ejes cruzados o invertidos y cuánto vale cada extremo."""
+    (x0, y0), (x1, _), (_, y2) = pts
+    dx_x, dx_y = tr[0] - tl[0], tr[1] - tl[1]        # al mover la pantalla en X
+    swap = abs(dx_y) > abs(dx_x)
+    if swap:
+        sx_t, sx_d = tl[1], dx_y                      # el eje X de pantalla lee el Y crudo
+        sy_t, sy_d = tl[0], bl[0] - tl[0]
+    else:
+        sx_t, sx_d = tl[0], dx_x
+        sy_t, sy_d = tl[1], bl[1] - tl[1]
+    if abs(sx_d) < 400 or abs(sy_d) < 400:
+        return None
+    # valor crudo por píxel -> extremos del panel completo
+    px = sx_d / (x1 - x0)
+    py = sy_d / (y2 - y0)
+    x_at0, x_at_w = sx_t - px * x0, sx_t + px * (screen[0] - x0)
+    y_at0, y_at_h = sy_t - py * y0, sy_t + py * (screen[1] - y0)
+    return {"calibrated": True, "swap_xy": swap, "inv_x": px < 0, "inv_y": py < 0,
+            "x_min": max(0, int(min(x_at0, x_at_w))), "x_max": min(4095, int(max(x_at0, x_at_w))),
+            "y_min": max(0, int(min(y_at0, y_at_h))), "y_max": min(4095, int(max(y_at0, y_at_h)))}

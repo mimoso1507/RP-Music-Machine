@@ -1,0 +1,19 @@
+RP MIDI Studio
+==============
+
+1. Conecta a la Pi Zero 2 W el hub USB, la tarjeta de sonido USB y tu teclado MIDI.
+2. Enciende. El primer arranque tarda 1-2 minutos (agranda la microSD y reinicia).
+3. Desde el celular conéctate al Wi-Fi  RP-MIDI-STUDIO  (clave: midistudio)
+4. Abre http://192.168.4.1  en el navegador.
+
+Modo LIVE (Wi-Fi apagado, prioridad a BLE-MIDI) y regreso a CONFIG:
+  - SHIFT + CTRL del panel sostenidos 1 segundo (SHIFT = GPIO17, CTRL = GPIO4).
+  - O mantener juntas la nota más grave (36) y la más aguda (96) 1 segundo.
+  - O la tecla F12 en un teclado de PC (USB, Bluetooth o RP Pico).
+  - Mantener SHIFT apretado al encender = arranca siempre en CONFIG.
+
+LED verde: parpadeo lento = CONFIG, fijo = LIVE, parpadeo rápido = falta tarjeta de sonido.
+
+SSH (solo en modo CONFIG): ssh pi@192.168.4.1  clave: midistudio
+
+Firmware de las dos Pico: carpeta pico-firmware de esta misma partición (lee LEEME.md).

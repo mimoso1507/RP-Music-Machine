@@ -1,0 +1,285 @@
+"""Botón GPIO, LED de estado, tarjetas de sonido, Wi-Fi y datos del sistema."""
+import glob
+import logging
+import os
+import re
+import subprocess
+import threading
+import time
+
+log = logging.getLogger("hardware")
+
+AP_CONNECTION = "RP-MIDI-STUDIO"
+
+
+def run(*cmd, timeout=15):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, r.stdout + r.stderr
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 1, str(e)
+
+
+# --- LED ---------------------------------------------------------------------
+class Led:
+    """LED verde de la Pi: parpadeo lento = CONFIG, fijo = LIVE, rápido = sin tarjeta de audio."""
+
+    def __init__(self):
+        paths = [p for p in ("/sys/class/leds/ACT", "/sys/class/leds/led0") if os.path.isdir(p)]
+        self.path = paths[0] if paths else None
+
+    def _w(self, name, val):
+        if not self.path:
+            return
+        try:
+            with open(os.path.join(self.path, name), "w") as f:
+                f.write(str(val))
+        except OSError:
+            pass
+
+    def blink(self, on_ms, off_ms):
+        self._w("trigger", "timer")
+        self._w("delay_on", on_ms)
+        self._w("delay_off", off_ms)
+
+    def solid(self):
+        self._w("trigger", "none")
+        self._w("brightness", 1)
+
+    def show(self, mode, audio_ok):
+        if not audio_ok:
+            self.blink(100, 100)
+        elif mode == "config":
+            self.blink(800, 800)
+        else:
+            self.solid()
+
+
+# --- Botón GPIO --------------------------------------------------------------
+class GpioButton:
+    def __init__(self, pin, long_ms, on_short, on_long):
+        self.btn = None
+        try:
+            from gpiozero import Button
+            self.btn = Button(pin, pull_up=True, bounce_time=0.03, hold_time=long_ms / 1000.0)
+        except Exception as e:     # sin gpiozero o fuera de una Pi
+            log.warning("Botón GPIO no disponible: %s", e)
+            return
+        self._held = False
+
+        def held():
+            self._held = True
+            on_long()
+
+        def released():
+            if not self._held:
+                on_short()
+            self._held = False
+        self.btn.when_held = held
+        self.btn.when_released = released
+
+    def pressed(self):
+        return bool(self.btn and self.btn.is_pressed)
+
+    def close(self):
+        if self.btn:
+            self.btn.close()
+
+
+class PanelButtons:
+    """Los 13 botones directos del panel: cada uno entre su pin y GND."""
+
+    def __init__(self, pins, callback):
+        self.buttons = {}
+        try:
+            from gpiozero import Button
+        except Exception as e:
+            log.warning("Botones del panel no disponibles: %s", e)
+            return
+        for name, pin in pins.items():
+            try:
+                b = Button(int(pin), pull_up=True, bounce_time=0.02)
+                b.when_pressed = lambda n=name: callback(n, True)
+                b.when_released = lambda n=name: callback(n, False)
+                self.buttons[name] = b
+            except Exception as e:
+                log.warning("Botón %s (GPIO%s) no disponible: %s", name, pin, e)
+
+    def pressed(self, name):
+        b = self.buttons.get(name)
+        return bool(b and b.is_pressed)
+
+    def close(self):
+        for b in self.buttons.values():
+            b.close()
+        self.buttons = {}
+
+
+# --- Audio -------------------------------------------------------------------
+def sound_cards():
+    """Tarjetas con salida de audio. USB primero."""
+    cards = []
+    try:
+        with open("/proc/asound/cards") as f:
+            text = f.read()
+    except OSError:
+        return cards
+    for m in re.finditer(r"^\s*(\d+)\s+\[(\S+)\s*\]:\s*(\S+)\s+-\s+(.*)$", text, re.M):
+        num, cid, driver, name = int(m.group(1)), m.group(2), m.group(3), m.group(4).strip()
+        if not glob.glob(f"/proc/asound/card{num}/pcm*p"):
+            continue            # sin salida (por ejemplo un teclado que solo es MIDI)
+        cards.append({"num": num, "id": cid, "driver": driver, "name": name,
+                      "usb": driver.startswith("USB-Audio")})
+    cards.sort(key=lambda c: (c["usb"], c["num"]))      # primero el DAC I2S, luego las USB
+    return cards
+
+
+def capture_cards():
+    """Tarjetas con entrada de audio (la USB para grabar, el DAC I2S no tiene)."""
+    out = []
+    try:
+        with open("/proc/asound/cards") as f:
+            text = f.read()
+    except OSError:
+        return out
+    for m in re.finditer(r"^\s*(\d+)\s+\[(\S+)\s*\]:\s*(\S+)\s+-\s+(.*)$", text, re.M):
+        num, cid, driver = int(m.group(1)), m.group(2), m.group(3)
+        if glob.glob(f"/proc/asound/card{num}/pcm*c"):
+            out.append({"num": num, "id": cid, "usb": driver.startswith("USB-Audio")})
+    out.sort(key=lambda c: (not c["usb"], c["num"]))
+    return out
+
+
+def pick_card(setting):
+    """Salida de audio. Automático: el DAC I2S si está activo; si no, la primera tarjeta USB."""
+    cards = sound_cards()
+    if setting and setting != "auto":
+        for c in cards:
+            if c["id"] == setting:
+                return c
+    return cards[0] if cards else None
+
+
+def set_card_volume(card_num, percent):
+    code, out = run("amixer", "-c", str(card_num), "scontents")
+    controls = []
+    for block in out.split("Simple mixer control ")[1:]:
+        m = re.match(r"'([^']+)',(\d+)", block)
+        if m and re.search(r"Capabilities:.*pvolume", block):
+            controls.append((m.group(1), m.group(2)))
+    for name, idx in controls[:2]:
+        run("amixer", "-c", str(card_num), "-M", "-q", "sset", f"{name},{idx}", f"{int(percent)}%", "unmute")
+
+
+# --- Wi-Fi -------------------------------------------------------------------
+def wifi_ap(on, ssid=None, password=None):
+    if on:
+        run("rfkill", "unblock", "wifi")
+        run("nmcli", "radio", "wifi", "on")
+        if ssid and password:
+            code, out = run("nmcli", "-s", "-g", "802-11-wireless.ssid,802-11-wireless-security.psk",
+                            "connection", "show", AP_CONNECTION)
+            actual = out.split("\n")
+            cambio = code != 0 or actual[:2] != [ssid, password]
+            if cambio:
+                run("nmcli", "connection", "modify", AP_CONNECTION,
+                    "802-11-wireless.ssid", ssid, "wifi-sec.psk", password)
+        else:
+            cambio = False
+        code, out = run("nmcli", "-t", "-f", "NAME", "connection", "show", "--active")
+        if code == 0 and AP_CONNECTION in out.split("\n") and not cambio:
+            return True          # el script del arranque ya lo levantó: reiniciarlo desconectaría a quien se esté conectando
+        for _ in range(15):          # al encender, NetworkManager puede tardar en estar listo
+            code, out = run("nmcli", "connection", "up", AP_CONNECTION, timeout=30)
+            if code == 0:
+                return True
+            log.warning("No se pudo levantar el punto de acceso: %s", out.strip())
+            time.sleep(2)
+        return False
+    run("nmcli", "connection", "down", AP_CONNECTION)
+    run("nmcli", "radio", "wifi", "off")
+    return True
+
+
+def set_country(code):
+    if re.fullmatch(r"[A-Z]{2}", code or ""):
+        run("iw", "reg", "set", code)
+
+
+# --- Enlace UART con las Pico ------------------------------------------------
+def set_pico_uart(on, path=None):
+    """Activa o desactiva el UART del header (GPIO14/15) para las Pico. Libera el PL011 quitando el Bluetooth interno
+    (el Bluetooth pasa al dongle USB). Devuelve True si cambió el archivo, y entonces hay que reiniciar."""
+    path = path or os.environ.get("MIDISTUDIO_BOOT_CONFIG", "/boot/firmware/config.txt")
+    try:
+        with open(path) as f:
+            lines = f.read().split("\n")
+    except OSError as e:
+        log.warning("No se pudo leer %s: %s", path, e)
+        return False
+    new, had_bt, had_uart = [], False, False
+    for ln in lines:
+        k = ln.strip()
+        if k == "dtoverlay=disable-bt":
+            had_bt = True
+            if not on:
+                continue
+        if k.startswith("enable_uart="):
+            had_uart = True
+            ln = "enable_uart=1" if on else "enable_uart=0"
+        new.append(ln)
+    if on and not had_bt:
+        idx = max(i for i, ln in enumerate(new) if ln.strip()) + 1
+        new[idx:idx] = ["# Enlace UART con las Pico: libera el UART principal (el Bluetooth pasa al dongle USB)", "dtoverlay=disable-bt"]
+    if on and not had_uart:
+        new.append("enable_uart=1")
+    text = "\n".join(new)
+    if text == "\n".join(lines):
+        return False
+    try:
+        with open(path, "w") as f:
+            f.write(text)
+    except OSError as e:
+        log.warning("No se pudo escribir %s: %s", path, e)
+        return False
+    return True
+
+
+# --- Sistema -----------------------------------------------------------------
+def system_info():
+    info = {}
+    try:
+        with open("/sys/class/thermal/thermal_zone0/temp") as f:
+            info["temp"] = round(int(f.read()) / 1000, 1)
+    except (OSError, ValueError):
+        info["temp"] = None
+    try:
+        with open("/proc/loadavg") as f:
+            info["load"] = float(f.read().split()[0])
+    except (OSError, ValueError):
+        info["load"] = None
+    try:
+        mem = {}
+        with open("/proc/meminfo") as f:
+            for line in f:
+                k, v = line.split(":")
+                mem[k] = int(v.split()[0])
+        info["mem_free_mb"] = mem.get("MemAvailable", 0) // 1024
+    except (OSError, ValueError):
+        info["mem_free_mb"] = None
+    try:
+        st = os.statvfs(os.environ.get("MIDISTUDIO_DATA", "/var/lib/midistudio"))
+        info["disk_free_mb"] = st.f_bavail * st.f_frsize // (1024 * 1024)
+    except OSError:
+        info["disk_free_mb"] = None
+    code, out = run("vcgencmd", "get_throttled", timeout=3)
+    m = re.search(r"0x([0-9a-f]+)", out)
+    info["throttled"] = int(m.group(1), 16) if code == 0 and m else 0
+    return info
+
+
+def power(action):
+    def later():
+        time.sleep(1)
+        run("systemctl", action)
+    threading.Thread(target=later, daemon=True).start()

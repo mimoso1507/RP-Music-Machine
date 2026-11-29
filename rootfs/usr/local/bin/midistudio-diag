@@ -1,0 +1,32 @@
+#!/bin/bash
+# Escribe un informe en la partición de arranque (se lee desde Windows: unidad "bootfs", archivo diagnostico.txt).
+OUT=/boot/firmware/diagnostico.txt
+sleep "${1:-90}"
+{
+    echo "== RP MIDI Studio: diagnóstico $(date) =="
+    echo "-- versión: $(cat /opt/midistudio/VERSION 2>/dev/null)"
+    echo "-- uptime: $(uptime)"
+    echo "-- voltaje/temperatura: $(vcgencmd get_throttled 2>&1) $(vcgencmd measure_temp 2>&1)"
+    echo "-- modelo: $(tr -d '\0' < /proc/device-tree/model 2>/dev/null)"
+    echo "-- kernel: $(uname -a)"
+    echo "-- cmdline: $(cat /proc/cmdline)"
+    echo; echo "-- trabajos pendientes de systemd"; systemctl list-jobs 2>&1 | head -30
+    echo; echo "-- servicios fallidos"; systemctl --failed --no-pager 2>&1 | head -30
+    echo; echo "-- systemctl"
+    systemctl --no-pager status midistudio midistudio-wifi NetworkManager bluetooth 2>&1 | head -80
+    echo; echo "-- rfkill"; rfkill list 2>&1
+    echo; echo "-- iw"; iw dev 2>&1; iw reg get 2>&1
+    echo; echo "-- nmcli"; nmcli device status 2>&1; nmcli connection show 2>&1
+    echo; echo "-- ip"; ip -br a 2>&1
+    echo; echo "-- usb"; lsusb 2>&1
+    echo; echo "-- audio"; aplay -l 2>&1
+    echo; echo "-- journal midistudio (últimas 150)"; journalctl -u midistudio -n 150 --no-pager 2>&1
+    echo; echo "-- journal midistudio-wifi"; journalctl -u midistudio-wifi -n 40 --no-pager 2>&1
+    echo; echo "-- journal NetworkManager (últimas 60)"; journalctl -u NetworkManager -n 60 --no-pager 2>&1
+    echo; echo "-- wlan"; ls /sys/class/net 2>&1; nmcli -f GENERAL,IP4 device show wlan0 2>&1 | head -20
+    echo; echo "-- registro de arranque con avisos"; journalctl -b -p warning --no-pager 2>&1 | tail -80
+    echo; echo "-- dmesg (wifi y firmware)"; dmesg 2>&1 | grep -i -E "brcm|wlan|firmware|mmc|usb " | tail -40
+    echo; echo "-- dmesg (errores)"; dmesg --level=err,warn 2>&1 | tail -60
+} > "$OUT.tmp" 2>&1
+mv "$OUT.tmp" "$OUT"
+sync
