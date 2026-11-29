@@ -35,8 +35,8 @@ def _default_channels():
 # Teclas del panel: 6 columnas por 5 filas (30), la tecla 0 abajo a la izquierda y se sube por filas de 6.
 KEY_COLS, KEY_ROWS, N_KEYS = 6, 5, 30
 KEYCAP_WHITE, KEYCAP_BLACK = [255, 255, 255], [110, 100, 255]
-# Un LED por tecla, en los huecos entre filas, encadenados en serpiente desde abajo a la izquierda
-# (fila 0 de izq. a der., fila 1 de der. a izq., y así).
+# Un LED por tecla, en los huecos entre filas, encadenados en serpiente. La cadena empieza arriba a la derecha
+# (tecla 29) y el ÚLTIMO LED es el de la tecla 0, el primer Do (abajo a la izquierda).
 MATRIX_FIRST = 24
 
 
@@ -49,14 +49,15 @@ def matrix_cells():
     cells = []
     for g in range(N_KEYS):
         r, c = divmod(g, KEY_COLS)
-        cells.append(MATRIX_FIRST + r * KEY_COLS + (c if r % 2 == 0 else KEY_COLS - 1 - c))
+        pos = r * KEY_COLS + (c if r % 2 == 0 else KEY_COLS - 1 - c)
+        cells.append(MATRIX_FIRST + N_KEYS - 1 - pos)
     return cells
 
 
 MATRIX_COLORS = [keycap_color(g) for g in range(N_KEYS)]
 # Posiciones de la cadena de LEDs que cambian con la versión de la caja (se renuevan al actualizar)
 LED_LAYOUT_KEYS = ("count", "modes", "metro", "ring", "buttons", "matrix", "matrix_colors", "status", "link", "onoff", "tracks")
-LED_LAYOUT_VERSION = 4
+LED_LAYOUT_VERSION = 5
 
 DEFAULTS = {
     "boot_mode": "last",          # config | live | last

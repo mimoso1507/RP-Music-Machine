@@ -5,7 +5,7 @@ Teclado reducido a **30 teclas** (6 columnas x 5 filas, notas 60 a 89) y firmwar
 - **Pico 1**: teclas 0 a 14 (GP0-GP14), ALT GP19, CTRL GP20, UNIFICAR GP21, UART igual que antes. **Pico 2**: teclas 15 a 29 (GP0-GP14), UART igual. Las ranuras guardadas por la v8.0 se descartan (versión 4).
 - **Capa ALT**: 0-10 f1-f11; 11/12 octava; 13/14 transposición; 15/16 sustain 70/127; 17 pánico; 18 grabar acorde; 19-22 pantallas guardar/cargar/modo/efectos; 23 navegación; 24 CONFIG/LIVE; 25 GUARDAR; 26 CARGAR; 27 metrónomo visual; 28 girar el teclado; 29 mantenida 3 s reinicia ajustes y 15 s borra las 16 ranuras.
 - **Capa CTRL**: 0-10 segunda capa f1-f11; 11-26 escalas 1-16 (la 11 es la cromática); 27/28/29 split 1/2/3. ALT+CTRL y una tecla 0-14 elige canal.
-- **LEDs**: un LED por tecla (30) en serpentina desde abajo a la izquierda, posiciones 24 a 53; la cadena queda en **54 LEDs**. Las configuraciones viejas migran solas.
+- **LEDs**: un LED por tecla (30) en serpentina, posiciones 24 a 53: la cadena empieza arriba a la derecha (tecla 29) y el último LED (53) es el de la tecla 0, el primer Do; la cadena queda en **54 LEDs**. Las configuraciones viejas migran solas.
 
 ## 0.9.0
 Teclado de 42 teclas mecánicas (6 columnas x 7 filas, tecla 0 abajo a la izquierda = nota 60, hasta la 101) y firmware `PICO_MIDI_v8.0.ino`. **Sin probar en el hardware real.**
