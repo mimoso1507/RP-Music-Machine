@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.11.0
+**Imagen para la organeta Yamaha PSR-E373** (perfil `organeta`). Sin probar en el hardware real.
+- Se genera desde Actions con "Run workflow" y el campo `perfil` = `organeta` (`gh workflow run imagen.yml --ref main -f perfil=organeta`); sale como Release `organeta-vX.Y.Z` con `rp-organeta-X.Y.Z.img.xz`.
+- La RP va por USB a la organeta (entrada y salida MIDI por el mismo cable) y se maneja solo desde la web del teléfono: sintetizador con los .sf2 de la RP, metrónomo, sliders, grabador MIDI y asignaciones con "APRENDER" para poner atajos (presets, rec, play/pausa, stop) en teclas que no uses.
+- Sin Pico, LEDs, pantalla, zumbador ni botones: el Wi-Fi siempre queda encendido (nunca pasa a LIVE).
+- Los SoundFonts se suben hasta 400 MB en este perfil (600 MB en la imagen completa).
+
 ## 0.10.0
 Teclado reducido a **30 teclas** (6 columnas x 5 filas, notas 60 a 89) y firmware `PICO_MIDI_v8.1.ino`. **Sin probar en el hardware real.**
 - **Pico 1**: teclas 0 a 14 (GP0-GP14), ALT GP19, CTRL GP20, UNIFICAR GP21, UART igual que antes. **Pico 2**: teclas 15 a 29 (GP0-GP14), UART igual. Las ranuras guardadas por la v8.0 se descartan (versión 4).

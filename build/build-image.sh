@@ -14,7 +14,9 @@ EXTRA_MB="${EXTRA_MB:-1800}"
 WORK="${WORK:-$ROOT/work}"
 OUT="$ROOT/out"
 MNT="$WORK/mnt"
+PERFIL="${PERFIL:-}"            # vacío = imagen completa; "organeta" = solo para una organeta Yamaha por USB
 NAME="rp-midi-studio-$VERSION"
+[ -n "$PERFIL" ] && NAME="rp-$PERFIL-$VERSION"
 LOOP=""
 
 log() { echo -e "\n==> $*"; }
@@ -80,6 +82,7 @@ cp -a --no-preserve=ownership "$ROOT/midistudio/midistudio" "$ROOT/midistudio/st
 find "$MNT/opt/midistudio" -name __pycache__ -prune -exec rm -rf {} +
 cp "$ROOT"/assets/soundfonts/* "$MNT/var/lib/midistudio/soundfonts/"
 echo "$VERSION" > "$MNT/opt/midistudio/VERSION"
+[ -n "$PERFIL" ] && echo "$PERFIL" > "$MNT/opt/midistudio/PERFIL"
 cp "$ROOT/build/setup-in-chroot.sh" "$MNT/tmp/"
 cp -a --no-preserve=ownership "$ROOT/docs/pico-hid" "$MNT/opt/midistudio/" 2>/dev/null || true
 chown -R root:root "$MNT/opt/midistudio" "$MNT/var/lib/midistudio"

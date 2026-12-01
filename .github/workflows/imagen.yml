@@ -6,6 +6,10 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      perfil:
+        description: 'Perfil de la imagen: vacío = completa, organeta = solo para la organeta Yamaha por USB'
+        default: ''
 
 jobs:
   pruebas:
@@ -45,19 +49,24 @@ jobs:
           sudo apt-get install -y qemu-user-static binfmt-support xz-utils parted e2fsprogs
           sudo update-binfmts --enable qemu-aarch64 || true
       - name: Generar imagen
-        run: sudo build/build-image.sh
+        env:
+          PERFIL: ${{ github.event.inputs.perfil }}
+        run: sudo -E build/build-image.sh
       # Se publica directo en Releases (los artefactos de Actions tienen poco espacio).
       # Crea la versión vX.Y.Z de VERSION; si ya existe, publica una de prueba "prueba-<número>".
       - name: Publicar en Releases
         env:
           GH_TOKEN: ${{ github.token }}
+          PERFIL: ${{ github.event.inputs.perfil }}
         run: |
           VER="$(cat VERSION)"
           awk -v v="## $VER" '$0==v{f=1;next} /^## /{f=0} f' docs/CAMBIOS.md > notas.md
           cat docs/RELEASE.md >> notas.md
-          if ! gh release view "v$VER" >/dev/null 2>&1; then
-            gh release create "v$VER" out/* --target "$GITHUB_SHA" --title "RP MIDI Studio $VER" --notes-file notas.md
+          TAG="v$VER"; TITULO="RP MIDI Studio $VER"
+          if [ -n "$PERFIL" ]; then TAG="$PERFIL-v$VER"; TITULO="RP MIDI Studio ($PERFIL) $VER"; fi
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" out/* --target "$GITHUB_SHA" --title "$TITULO" --notes-file notas.md
           else
             gh release create "prueba-$GITHUB_RUN_NUMBER" out/* --prerelease --target "$GITHUB_SHA" \
-              --title "RP MIDI Studio $VER (prueba $GITHUB_RUN_NUMBER)" --notes-file notas.md
+              --title "$TITULO (prueba $GITHUB_RUN_NUMBER)" --notes-file notas.md
           fi

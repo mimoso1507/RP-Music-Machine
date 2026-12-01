@@ -233,6 +233,8 @@ class Studio(ModesMixin):
 
     # --- modos -----------------------------------------------------------
     def set_mode(self, mode):
+        if self.cfg.profile == "organeta":
+            mode = "config"                 # la organeta se maneja desde el teléfono: el Wi-Fi nunca se apaga
         with self.lock:
             self.mode = mode
             self.cfg.data["last_mode"] = mode

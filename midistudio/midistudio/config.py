@@ -59,7 +59,36 @@ MATRIX_COLORS = [keycap_color(g) for g in range(N_KEYS)]
 LED_LAYOUT_KEYS = ("count", "modes", "metro", "ring", "buttons", "matrix", "matrix_colors", "status", "link", "onoff", "tracks")
 LED_LAYOUT_VERSION = 5
 
+# Perfiles de la imagen. «organeta»: la RP va por USB a una organeta (Yamaha PSR-E373) y se maneja solo por la web
+# del teléfono: sin Pico, LEDs, pantalla, zumbador ni botones, siempre con el Wi-Fi encendido.
+PROFILE_PATH = "/opt/midistudio/PERFIL"
+PROFILES = {
+    "organeta": {
+        "boot_mode": "config",
+        "gpio": {"enabled": False},
+        "combo": {"enabled": False},
+        "panel": {"enabled": False, "hardware": {"buttons": False, "leds": False, "picolink": False},
+                  "buzzer": {"enabled": False}},
+        "display": {"enabled": False},
+        "limits": {"sf_mb": 400},
+    },
+}
+
+
+def read_profile():
+    """Perfil de esta imagen: variable MIDISTUDIO_PERFIL o el archivo /opt/midistudio/PERFIL (vacío = completo)."""
+    name = os.environ.get("MIDISTUDIO_PERFIL", "")
+    if not name:
+        try:
+            with open(PROFILE_PATH) as f:
+                name = f.read().strip()
+        except OSError:
+            name = ""
+    return name if name in PROFILES else ""
+
+
 DEFAULTS = {
+    "limits": {"sf_mb": 600},     # tamaño máximo de un SoundFont que se sube por la web
     "boot_mode": "last",          # config | live | last
     "last_mode": "config",
     "audio": {
@@ -235,7 +264,9 @@ class Config:
     def __init__(self, path=CONFIG_PATH):
         self.path = path
         self.lock = threading.RLock()
-        self.data = copy.deepcopy(DEFAULTS)
+        self.profile = read_profile()
+        self.base = _merge(DEFAULTS, PROFILES[self.profile]) if self.profile else DEFAULTS
+        self.data = copy.deepcopy(self.base)
         self._timer = None
         try:
             with open(path) as f:
@@ -244,7 +275,10 @@ class Config:
             if isinstance(old_leds, dict) and old_leds.get("layout") != LED_LAYOUT_VERSION:
                 for k in LED_LAYOUT_KEYS:                   # cadena de LEDs de una caja anterior: se usa la nueva
                     old_leds.pop(k, None)
-            self.data = _merge(DEFAULTS, saved)
+            self.data = _merge(self.base, saved)
+            for k, v in (PROFILES.get(self.profile) or {}).items():
+                if k in ("boot_mode", "limits"):
+                    self.data[k] = copy.deepcopy(v)        # el perfil manda sobre lo guardado
         except FileNotFoundError:
             pass
         except (ValueError, OSError):

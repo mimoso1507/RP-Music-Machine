@@ -29,8 +29,9 @@ def num(v, lo, hi, cast=float):
 
 def create_app(studio):
     app = Flask(__name__, static_folder=None)
-    app.config["MAX_CONTENT_LENGTH"] = 600 * 1024 * 1024
     cfg = studio.cfg
+    sf_mb = int(cfg.data.get("limits", {}).get("sf_mb", 600))
+    app.config["MAX_CONTENT_LENGTH"] = (sf_mb + 20) * 1024 * 1024
 
     def ok(**kw):
         return jsonify(ok=True, **kw)
@@ -153,6 +154,8 @@ def create_app(studio):
         f = request.files.get("file")
         if not f or not f.filename.lower().endswith(SF_EXT):
             return jsonify(ok=False, error="Sube un archivo .sf2 o .sf3"), 400
+        if (request.content_length or 0) > sf_mb * 1024 * 1024:
+            return jsonify(ok=False, error=f"El SoundFont pesa más de {sf_mb} MB"), 413
         name = safe_name(f.filename)
         dest = os.path.join(studio.sf_dir, name)
         tmp = dest + ".subiendo"
