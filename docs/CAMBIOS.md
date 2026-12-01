@@ -5,6 +5,7 @@
 - Se genera desde Actions con "Run workflow" y el campo `perfil` = `organeta` (`gh workflow run imagen.yml --ref main -f perfil=organeta`); sale como Release `organeta-vX.Y.Z` con `rp-organeta-X.Y.Z.img.xz`.
 - La RP va por USB a la organeta (entrada y salida MIDI por el mismo cable) y se maneja solo desde la web del teléfono: sintetizador con los .sf2 de la RP, metrónomo, sliders, grabador MIDI y asignaciones con "APRENDER" para poner atajos (presets, rec, play/pausa, stop) en teclas que no uses.
 - Sin Pico, LEDs, pantalla, zumbador ni botones: el Wi-Fi siempre queda encendido (nunca pasa a LIVE).
+- Sin DAC I2S ni pantalla ni UART: el audio sale por una tarjeta de sonido USB (la organeta y la tarjeta van en un hub USB). El `config.txt` de este perfil no activa el DAC, el SPI ni el botón de GPIO3.
 - Los SoundFonts se suben hasta 400 MB en este perfil (600 MB en la imagen completa).
 
 ## 0.10.0
