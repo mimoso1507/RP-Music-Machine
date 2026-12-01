@@ -1,5 +1,8 @@
 # Cambios
 
+## 0.12.1
+- **Manual con enlaces**: cada parte del manual tiene «Ir a esta parte →», que abre esa pestaña de la web y marca la tarjeta. También funcionan enlaces directos como `/#ir=ajustes:3` (pestaña y número de tarjeta).
+
 ## 0.12.0
 - **Manual en la web**: pestaña «Manual» (también en `/static/manual.html`) con cada pestaña y tarjeta de la web, su pantallazo, dónde está y qué hace cada control; incluye cómo usar APRENDER, el panel físico de 30 teclas (ALT/CTRL) y el apéndice con todas las acciones. Los pantallazos y la página se regeneran con `tools/manual/shots.js` y `tools/manual/gen.py`.
 

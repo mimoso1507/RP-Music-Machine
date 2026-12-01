@@ -279,7 +279,8 @@ def build():
         s = f'<section id="t-{tid}"><h2>{e(tname)}</h2><p class="lead">{intro}</p>'
         for fid, title, where, ctrls in cards:
             rows = "".join(f"<tr><td>{e(a)}</td><td>{b}</td></tr>" for a, b in ctrls)
-            s += (f'<article><h3>{e(title)}</h3><p class="where">📍 {where}</p>'
+            tab, num = fid.rsplit("-", 1)
+            s += (f'<article><h3>{e(title)}</h3><p class="where">📍 {where} <a class="go" href="/#ir={tab}:{num}" data-tab="{tab}" data-card="{num}">Ir a esta parte →</a></p>'
                   f'<img loading="lazy" src="/static/manual/{fid}.png" alt="Pantalla: {e(title)}">'
                   f'<table><tr><th>Control</th><th>Qué hace</th></tr>{rows}</table></article>')
         body.append(s + "</section>")
@@ -298,6 +299,7 @@ main{{max-width:860px;margin:0 auto}}
 h1{{font-size:28px;margin:6px 0}} h2{{font-size:22px;margin:28px 0 4px;color:var(--acc);scroll-margin-top:12px}}
 h3{{font-size:17px;margin:0 0 4px}} h4{{margin:16px 0 4px;color:var(--acc)}}
 .lead,.where{{color:var(--muted);margin:4px 0}} .where{{font-size:14px}}
+a.go{{display:inline-block;margin-left:6px;padding:2px 10px;border:1.5px solid var(--acc);border-radius:99px;color:var(--acc);text-decoration:none;font-size:13px;font-weight:600;white-space:nowrap}}
 nav.toc{{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}}
 nav.toc a{{padding:5px 11px;border:1.5px solid var(--line);border-radius:99px;color:var(--ink);text-decoration:none;font-size:13px}}
 article{{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}}
@@ -342,7 +344,15 @@ code{{background:#171a5a;padding:1px 5px;border-radius:4px;font-size:12.5px}}
 <section id="apendice"><h2>Apéndice A: lista de acciones</h2>
 <p class="lead">Estas son todas las acciones que se pueden asignar a una tecla, un botón MIDI o un botón del panel (Controles, Panel). El nombre es el que ves en los desplegables.</p>
 {apx}</section>
-</main></body></html>"""
+</main>
+<script>
+document.addEventListener("click", function (ev) {{
+  var a = ev.target.closest("a.go");
+  if (!a || window.parent === window) return;
+  ev.preventDefault();
+  window.parent.postMessage({{ rpGo: {{ tab: a.dataset.tab, card: +a.dataset.card }} }}, location.origin);
+}});
+</script></body></html>"""
     return doc
 
 

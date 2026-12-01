@@ -677,3 +677,26 @@ $("#dir-midi").addEventListener("click", async (e) => {
   if (!r) return toast("No llegó ningún evento MIDI");
   directForm({ kind: "midi", ...r }, `Detectado: ${mappingLabel(r)}`);
 });
+
+// ---------- Ir a una parte de la web (enlaces del manual) ----------
+function goTo(tab, n) {
+  const b = document.querySelector('#tabs button[data-tab="' + tab + '"]');
+  if (!b) return;
+  b.click();
+  setTimeout(() => {
+    const card = document.querySelectorAll("#" + tab + " .card")[(n || 1) - 1];
+    if (!card) return;
+    card.scrollIntoView({ behavior: "smooth", block: "start" });
+    card.classList.add("flash");
+    setTimeout(() => card.classList.remove("flash"), 2500);
+  }, 250);
+}
+window.addEventListener("message", (e) => {
+  if (e.origin === location.origin && e.data && e.data.rpGo) goTo(e.data.rpGo.tab, e.data.rpGo.card);
+});
+function goHash() {
+  const m = /^#ir=(\w+):(\d+)$/.exec(location.hash);
+  if (m) goTo(m[1], +m[2]);
+}
+window.addEventListener("hashchange", goHash);
+if (location.hash) setTimeout(goHash, 600);

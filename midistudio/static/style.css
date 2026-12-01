@@ -97,3 +97,5 @@ details { margin: 8px 0; }
 @media (max-width: 520px) { .padgrid { grid-template-columns: repeat(3, 1fr); } }
 
 .manual-frame { width: 100%; height: calc(100vh - 190px); min-height: 420px; border: 1.5px solid var(--line, #2c3077); border-radius: 14px; background: #0b0d2a; }
+.card { scroll-margin-top: 120px; }
+.card.flash { outline: 3px solid #3ddcff; outline-offset: 2px; }
