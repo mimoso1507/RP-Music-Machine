@@ -29,6 +29,7 @@
   <button data-tab="panel">Panel</button>
   <button data-tab="controles">Controles</button>
   <button data-tab="ajustes">Ajustes</button>
+  <button data-tab="manual">Manual</button>
 </nav>
 
 <main>
@@ -365,6 +366,14 @@
         <button id="poweroff" class="danger">Apagar</button>
       </div>
     </div>
+  </section>
+  <!-- MANUAL -->
+  <section id="manual" class="tab">
+    <div class="card">
+      <h2>Manual</h2>
+      <p class="hint">Cada función y cada ajuste, con su pantallazo y la pestaña donde está. <a href="/static/manual.html" target="_blank">Abrir en una pestaña aparte</a></p>
+    </div>
+    <iframe id="manual-frame" class="manual-frame" title="Manual de RP MIDI Studio" data-src="/static/manual.html"></iframe>
   </section>
 </main>
 <div id="toast" class="toast hidden"></div>

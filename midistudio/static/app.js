@@ -49,6 +49,7 @@ $$("#tabs button").forEach((b) => b.addEventListener("click", () => {
   $$(".tab").forEach((s) => s.classList.toggle("on", s.id === b.dataset.tab));
   if (b.dataset.tab === "bluetooth") loadBt();
   if (b.dataset.tab === "panel") loadPanel();
+  if (b.dataset.tab === "manual") { const f = $("#manual-frame"); if (f && !f.src) f.src = f.dataset.src; }
   try { localStorage.setItem("tab", b.dataset.tab); } catch (e) {}
 }));
 

@@ -95,3 +95,5 @@ details { margin: 8px 0; }
 .big-now { font-size: 22px; font-weight: 700; }
 .mixrow { display: grid; grid-template-columns: 90px 1fr auto; gap: 8px; align-items: center; margin: 6px 0; }
 @media (max-width: 520px) { .padgrid { grid-template-columns: repeat(3, 1fr); } }
+
+.manual-frame { width: 100%; height: calc(100vh - 190px); min-height: 420px; border: 1.5px solid var(--line, #2c3077); border-radius: 14px; background: #0b0d2a; }

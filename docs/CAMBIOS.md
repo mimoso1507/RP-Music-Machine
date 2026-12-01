@@ -1,5 +1,8 @@
 # Cambios
 
+## 0.12.0
+- **Manual en la web**: pestaña «Manual» (también en `/static/manual.html`) con cada pestaña y tarjeta de la web, su pantallazo, dónde está y qué hace cada control; incluye cómo usar APRENDER, el panel físico de 30 teclas (ALT/CTRL) y el apéndice con todas las acciones. Los pantallazos y la página se regeneran con `tools/manual/shots.js` y `tools/manual/gen.py`.
+
 ## 0.11.0
 **Imagen para la organeta Yamaha PSR-E373** (perfil `organeta`). Sin probar en el hardware real.
 - Se genera desde Actions con "Run workflow" y el campo `perfil` = `organeta` (`gh workflow run imagen.yml --ref main -f perfil=organeta`); sale como Release `organeta-vX.Y.Z` con `rp-organeta-X.Y.Z.img.xz`.

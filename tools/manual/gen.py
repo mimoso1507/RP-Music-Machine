@@ -1,0 +1,353 @@
+#!/usr/bin/env python3
+"""Genera midistudio/static/manual.html:  python3 tools/manual/gen.py midistudio/static/manual.html
+Los pantallazos salen de tools/manual/shots.js (servidor de pruebas en el puerto 8091)."""
+import html
+import json
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, "midistudio"))
+from midistudio.config import DEFAULTS  # noqa: E402
+from midistudio.studio import ACTIONS  # noqa: E402
+
+e = html.escape
+
+# (pestaña, título, [(archivo, título de la tarjeta, descripción HTML, [(control, qué hace), ...])])
+TABS = [
+ ("inicio", "Inicio", "Es la primera pestaña. Resume el estado de la RP y tiene los controles de uso inmediato.", [
+  ("inicio-1", "Tocar en vivo",
+   "Pestaña <b>Inicio</b> → primera tarjeta.",
+   [("Pasar a modo LIVE", "Apaga el Wi-Fi para dejar la antena al Bluetooth (BLE-MIDI). Esta página deja de responder hasta que vuelvas a CONFIG (botón GPIO, combinación de teclas o un atajo). En la imagen de la organeta no se usa: el Wi-Fi siempre queda encendido."),
+    ("Nota de prueba", "Suena una nota para comprobar que el audio sale."),
+    ("Pánico", "Apaga todas las notas que estén sonando.")]),
+  ("inicio-2", "Dispositivos MIDI",
+   "Pestaña <b>Inicio</b> → «Dispositivos MIDI».",
+   [("Lista", "Cada dispositivo conectado (USB, BLE-MIDI o software) con un punto que se enciende cuando manda datos. Un teclado USB o BLE-MIDI se conecta solo al sintetizador al enchufarlo."),
+    ("Solo control", "El dispositivo no suena: sus notas y botones sirven únicamente para controlar (atajos, botones). Úsalo con pedales o controladores que solo tienen botones."),
+    ("Ignorar", "La RP ignora por completo ese dispositivo.")]),
+  ("inicio-3", "Presets",
+   "Pestaña <b>Inicio</b> → «Presets». Hay 16 casillas.",
+   [("Guardar aquí", "Guarda en esa casilla todo el sonido actual (instrumentos por canal, volúmenes, efectos, zonas, transposición). Te pide un nombre."),
+    ("Cargar", "Aplica el preset guardado en esa casilla."),
+    ("Borrar", "Vacía la casilla.")]),
+  ("inicio-4", "Sistema",
+   "Pestaña <b>Inicio</b> → «Sistema».",
+   [("Temperatura, Carga CPU, RAM libre, Espacio libre", "Estado de la Raspberry Pi."),
+    ("Alimentación", "Aparece un aviso si la Pi detecta voltaje bajo o calor: usa una fuente de 5 V 2,5 A."),
+    ("Actividad", "Registro de lo último que pasó (SoundFont cargado, dispositivos que se conectan, acciones) con la hora.")]),
+ ]),
+ ("sonidos", "Sonidos", "Aquí se administran los archivos de sonido (SoundFonts).", [
+  ("sonidos-1", "SoundFonts",
+   "Pestaña <b>Sonidos</b>.",
+   [("Lista", "Cada SoundFont instalado con su tamaño en MB. El de fábrica (GeneralUser GS) no se puede borrar."),
+    ("Borrar", "Elimina el SoundFont (pide confirmación)."),
+    ("Subir SoundFont (.sf2 / .sf3)", "Elige un archivo del teléfono o la PC; una barra muestra el avance. Después lo eliges por canal en la pestaña Canales. La imagen de la organeta admite hasta 400 MB por archivo y la completa hasta 600 MB. Con 512 MB de RAM conviene usar SoundFonts de menos de 150 MB; los .sf3 cargan más lento.")]),
+ ]),
+ ("canales", "Canales", "Qué instrumento suena en cada uno de los 16 canales MIDI, zonas (split / layer) y transposición.", [
+  ("canales-1", "Instrumento por canal",
+   "Pestaña <b>Canales</b> → primera tarjeta. Toca el nombre de un canal para abrirlo. El canal 10 es la batería.",
+   [("SoundFont / instrumento", "Los dos desplegables de cada canal: primero el SoundFont y luego el instrumento (banco-programa y nombre)."),
+    ("Volumen, Paneo, Envío reverb, Envío chorus", "Controles deslizantes del canal."),
+    ("Ignorar cambios de programa del teclado", "Si lo marcas, el instrumento que elegiste aquí no cambia cuando el teclado manda un cambio de programa."),
+    ("Probar", "Hace sonar una nota en ese canal.")]),
+  ("canales-2", "Zonas (split / layer)",
+   "Pestaña <b>Canales</b> → «Zonas». Se procesan dentro de FluidSynth, sin agregar latencia.",
+   [("Entrada / Salida", "Canal por el que llegan las notas (Todos o uno) y canal al que se mandan (El mismo o uno)."),
+    ("Nota baja / Nota alta", "Rango de notas de la zona."),
+    ("Transponer", "Semitonos que sube o baja esa zona."),
+    ("Quitar / Agregar zona / Guardar zonas", "Para armar un split: notas 0–59 al canal 2 (bajo) y 60–127 al canal 1 (piano). Para un layer, dos zonas con el mismo rango. Hay que pulsar Guardar zonas.")]),
+  ("canales-3", "Transposición general",
+   "Pestaña <b>Canales</b> → «Transposición general».",
+   [("−1 / +1 / 0", "Baja o sube un semitono todo lo que tocas; 0 vuelve a la afinación normal. El número del centro es la transposición actual.")]),
+ ]),
+ ("efectos", "Efectos", "Volumen general, reverb y chorus.", [
+  ("efectos-1", "Volumen general",
+   "Pestaña <b>Efectos</b> → primera tarjeta.",
+   [("Volumen general", "Ganancia del sintetizador (0 a 2)."),
+    ("Volumen de la tarjeta de sonido", "Volumen de hardware de la tarjeta USB (0 a 100 %).")]),
+  ("efectos-2", "Reverb",
+   "Pestaña <b>Efectos</b> → «Reverb». El interruptor del título la enciende o apaga.",
+   [("Tamaño de sala, Amortiguación, Amplitud, Nivel", "Los cuatro parámetros de la reverb.")]),
+  ("efectos-3", "Chorus",
+   "Pestaña <b>Efectos</b> → «Chorus». El interruptor del título lo enciende o apaga.",
+   [("Voces, Nivel, Velocidad (Hz), Profundidad (ms)", "Los cuatro parámetros del chorus.")]),
+ ]),
+ ("bluetooth", "Bluetooth", "Conexión de teclados y controladores Bluetooth.", [
+  ("bluetooth-1", "Bluetooth",
+   "Pestaña <b>Bluetooth</b>.",
+   [("Buscar dispositivos", "Enciende tu ESP32 BLE-MIDI o pon tu teclado Bluetooth en modo de emparejamiento y pulsa Buscar. En la lista aparecen para conectarlos. Los guardados se reconectan solos al encenderlos, también en modo LIVE."),
+    ("Clave de emparejamiento", "Si un teclado pide clave, aparece aquí el número para escribirlo en ese teclado y pulsar Enter.")]),
+ ]),
+ ("estilos", "Estilos", "Reproductor de estilos Yamaha (.sty).", [
+  ("estilos-1", "Estilo",
+   "Pestaña <b>Estilos</b> → primera tarjeta.",
+   [("Play", "Arranca o detiene el estilo."), ("Sync Start", "El estilo arranca al tocar la primera nota."),
+    ("Main A, B, C, D", "Partes principales."), ("Intro A, B, C", "Introducciones."), ("Break", "Relleno de corte."),
+    ("Ending A, B, C", "Finales."), ("Tempo − / +", "Baja o sube el tempo."), ("Tono − / +", "Baja o sube el tono del estilo."),
+    ("Tap tempo", "Marca el tempo tocando el botón al compás.")]),
+  ("estilos-2", "Biblioteca",
+   "Pestaña <b>Estilos</b> → «Biblioteca».",
+   [("Subir estilo .sty", "Sube archivos .sty, .prs o .sst (Yamaha SFF1 / SFF2). Las voces suenan con el SoundFont del canal 1."), ("Lista", "Cada estilo con tres botones: Cargar, ★ / ☆ (favorito) y Borrar. Un ★ delante del nombre marca los favoritos y «(cargado)» el que está en uso.")]),
+  ("estilos-3", "Mezcla",
+   "Pestaña <b>Estilos</b> → «Mezcla».",
+   [("Un renglón por canal del estilo", "Deslizador de volumen y botón Activo / Silenciado por canal. Los canales vacíos aparecen deshabilitados.")]),
+  ("estilos-4", "Ajustes",
+   "Pestaña <b>Estilos</b> → «Ajustes».",
+   [("Acordes", "Completos (fingered) o Un dedo."), ("Punto de división (nota MIDI)", "Nota que separa la mano izquierda (acordes) de la derecha."),
+    ("Cambios de parte", "Cuándo se aplica un cambio de parte: Instantáneo, Siguiente beat o Siguiente compás."), ("Volumen del estilo", "Volumen del acompañamiento.")]),
+ ]),
+ ("looper", "Looper", "Grabación de capas (loops) de audio o MIDI, hasta 8 pistas.", [
+  ("looper-1", "Looper",
+   "Pestaña <b>Looper</b> → primera tarjeta. Cada pista tiene su fila.",
+   [("Encabezado «Memoria X/Y MB · largo …»", "Memoria usada y el largo del loop (libre o en pulsos)."),
+    ("Pista N (cada fila)", "Muestra el tipo (AUDIO o MIDI), el estado (vacía, lista, GRABANDO, suena, SOBREGRABANDO, en pausa) y la forma de onda."),
+    ("Grabar / Sobregrabar / Parar y seguir", "El primer botón cambia según la pista: Grabar si está vacía, Sobregrabar si suena, Parar / seguir en los demás casos."),
+    ("Deshacer / Rehacer", "Quitan o devuelven la última capa."), ("Silenciar (Activar) / Solo / Pausa", "Controles de escucha de la pista."),
+    ("Duplicar largo", "Duplica la longitud del loop."), ("Transp. +1 / −1 / Cuantizar", "Solo en pistas MIDI."), ("Exportar / Borrar", "Descarga la pista o la borra."),
+    ("Volumen", "Volumen de la pista."), ("Audio / MIDI", "En una pista vacía se elige el tipo."),
+    ("Mezclar pistas de audio", "Une las pistas de audio en una (hacen falta 2)."), ("Borrar todo / Parar todo", "Borra todas las pistas o las detiene.")]),
+  ("looper-2", "Ajustes",
+   "Pestaña <b>Looper</b> → «Ajustes».",
+   [("Pistas nuevas", "Audio o MIDI."), ("Largo del primer loop", "Libre (segundo toque), 1, 2, 4 u 8 compases."), ("Cuenta previa (compases)", "Compases de cuenta antes de grabar."),
+    ("Entrada a las pistas", "Siguiente compás o siguiente pulso."), ("Latencia de entrada (ms)", "Compensación de la latencia de la tarjeta."), ("Memoria máxima (MB)", "Límite de memoria para loops.")]),
+  ("looper-3", "Guardar / cargar loops",
+   "Pestaña <b>Looper</b> → «Guardar / cargar loops».",
+   [("Espacio 1 a 4: Guardar / Cargar", "Cuatro espacios para guardar el conjunto de pistas y recuperarlo después.")]),
+ ]),
+ ("sampler", "Sampler", "11 pads con muestras grabadas o importadas.", [
+  ("sampler-1", "Kit",
+   "Pestaña <b>Sampler</b> → «Kit».",
+   [("Nuevo / Guardar / Borrar", "Administra el kit de 11 pads."), ("Exportar .sf2", "Convierte el kit en un SoundFont.")]),
+  ("sampler-2", "Pads",
+   "Pestaña <b>Sampler</b> → «Pads».",
+   [("Pads 1 a 11", "Cada pad muestra su nombre y, si tiene muestra, su duración y modo («vacío» si no). Al pulsarlo suena y queda seleccionado: la tarjeta «Pad» de abajo edita ese pad.")]),
+  ("sampler-3", "Pad",
+   "Pestaña <b>Sampler</b> → «Pad» (el pad que elegiste arriba).",
+   [("Grabar / Parar grabación / Grabar al sonar", "Graba de la entrada de audio, o empieza al detectar sonido."), ("Importar WAV", "Carga un archivo WAV al pad."),
+    ("Recortar silencio / Normalizar / Invertir / Fundido / Bucle suave / Deshacer", "Edición de la muestra."), ("Tocar en el teclado", "El pad se toca por notas como un instrumento."), ("Borrar pad", "Vacía el pad."),
+    ("Nombre, Modo, Grupo de corte, Nota base, Afinación, Ataque, Release, Filtro, Ganancia", "Parámetros del pad. Modo: Una vez, Mientras se pulsa, Bucle mientras se pulsa o Alternar (bucle).")]),
+  ("sampler-4", "Ajustes",
+   "Pestaña <b>Sampler</b> → «Ajustes».",
+   [("Disparo de los pads", "Instantáneo, siguiente pulso o siguiente compás."), ("Umbral de «grabar al sonar»", "Nivel que dispara la grabación."),
+    ("Recortar el silencio al grabar / Normalizar al grabar", "Aplican automáticamente.")]),
+ ]),
+ ("grabador", "Grabador", "Grabación MIDI de lo que tocas (y opcionalmente audio) en tomas.", [
+  ("grabador-1", "Grabador",
+   "Pestaña <b>Grabador</b> → primera tarjeta.",
+   [("Grabar / Parar grabación", "Empieza o termina una toma."), ("Reproducir / Parar", "Reproduce o detiene la toma."), ("Sobregrabar", "Agrega una pista a la toma."),
+    ("Marcador", "Pone un marcador; los marcadores quedan como botones para saltar a ellos."), ("Cuantizar 1/16 · 1/8", "Ajusta las notas a la rejilla."),
+    ("Pistas de la toma", "Debajo aparece cada pista con Silenciar (Activar), Renombrar y Borrar.")]),
+  ("grabador-2", "Tomas",
+   "Pestaña <b>Grabador</b> → «Tomas».",
+   [("Lista", "Cada toma con su tamaño y estos botones: Abrir (la carga en el grabador), MIDI (descarga el .mid), WAV (descarga) o Crear WAV, Audio (si tiene audio de entrada), Renombrar y Borrar.")]),
+  ("grabador-3", "Ajustes",
+   "Pestaña <b>Grabador</b> → «Ajustes».",
+   [("Cuenta previa (compases) / Clic durante la cuenta", "Cuenta antes de grabar y si suena el clic."), ("Empezar a grabar", "Al instante, en el siguiente pulso o en el siguiente compás."),
+    ("Pre-grabación (s)", "Segundos anteriores al toque que se conservan (solo al instante)."), ("Grabar también el audio de la tarjeta USB", "Graba audio además del MIDI."),
+    ("Convertir a WAV al terminar", "Genera un WAV (tarda en la Pi)."), ("Grabar la salida del estilo en su pista", "El acompañamiento queda en su propia pista.")]),
+ ]),
+ ("extras", "Extras", "Arpegiador, metrónomo, favoritos y entrada de audio.", [
+  ("extras-1", "Arpegiador",
+   "Pestaña <b>Extras</b> → «Arpegiador».",
+   [("Arpegiador encendido", "Activa el arpegiador."), ("Patrón", "Acorde, Abajo, Como se tocó, Azar, Arriba o Sube y baja."), ("Velocidad", "1/4, 1/8, 1/16, 1/8T o 1/16T."),
+    ("Octavas / Duración de la nota", "Cuántas octavas recorre y cuánto dura cada nota."), ("Mantener", "Sigue sonando aunque sueltes las teclas."), ("Canal de salida (0-15)", "Canal al que manda el arpegio.")]),
+  ("extras-2", "Metrónomo y tempo",
+   "Pestaña <b>Extras</b> → «Metrónomo y tempo».",
+   [("Metrónomo", "Enciende el clic."), ("Volumen del clic", "Volumen del metrónomo."), ("Acento en el primer pulso", "Marca el primer tiempo del compás."),
+    ("Tempo (BPM)", "Velocidad."), ("Tap tempo (toca 3 veces)", "Marca el tempo con tres toques.")]),
+  ("extras-3", "Instrumentos favoritos",
+   "Pestaña <b>Extras</b> → «Instrumentos favoritos».",
+   [("Lista", "Los instrumentos marcados como favoritos; se marcan desde un botón del panel (botón 11 en Sintetizador).")]),
+  ("extras-4", "Entrada de audio",
+   "Pestaña <b>Extras</b> → «Entrada de audio».",
+   [("Dispositivo / Canales / Latencia de entrada (ms)", "Entrada que usan el Looper, el Sampler y el Grabador. El audio de la tarjeta se graba y se reproduce, pero no se escucha en vivo por FluidSynth: usa el monitoreo directo de tu tarjeta.")]),
+ ]),
+ ("panel", "Panel", "Todo lo del panel físico de la RP: pantalla, hardware conectado, luces, botones y sliders. En la imagen de la organeta no hay panel físico y estas opciones no se usan.", [
+  ("panel-1", "Pantalla y modos",
+   "Pestaña <b>Panel</b> → primera tarjeta.",
+   [("Imagen de la pantalla", "Copia en vivo de lo que muestra la pantalla de la RP."), ("Sintetizador · Estilos · Looper · Sampler · Grabador", "Cambian el modo del panel."),
+    ("Botones virtuales", "SHIFT, CTRL y los botones 1 a 11 para probar sin soldar. SHIFT y CTRL no hacen nada solos; SHIFT + Salvar / Cargar / Modo / Efecto abren las pantallas; SHIFT sostenido 1,5 s mueve la pantalla con el joystick; SHIFT + CTRL sostenidos cambian CONFIG / LIVE.")]),
+  ("panel-2", "Entradas: teclado HID y MIDI USB",
+   "Pestaña <b>Panel</b> → «Entradas».",
+   [("Lista", "Teclas de un teclado USB o notas, CC o cambios de programa de un dispositivo MIDI que mueven un botón del panel. «Quitar» borra la asignación.")]),
+  ("panel-3", "Qué hardware tiene tu RP",
+   "Pestaña <b>Panel</b> → «Qué hardware tiene tu RP». Marca solo lo que conectaste.",
+   [("Pantalla TFT con táctil / Tira de LEDs / Zumbador activo", "Activan cada pieza."), ("Botones fijos de la RP", "MODO (toque = siguiente, 2,5 s = entrar), miniatura, zumbador, LEDs, pantalla y 2 pedales."),
+    ("Los 13 botones del panel completo (GPIO)", "Botones directos al GPIO."), ("Enlace UART con las Pico", "GPIO14 y GPIO15; el Bluetooth interno queda apagado y el Bluetooth va por el dongle USB. Pide reiniciar la RP."),
+    ("Teclado horizontal", "Gira el teclado 90º en sentido horario: solo cambia el orden de las notas (también con ALT + tecla 28)."), ("Guardar / Guardar y reiniciar el programa", "Los cambios se aplican al reiniciar el programa.")]),
+  ("panel-4", "Luces",
+   "Pestaña <b>Panel</b> → «Luces».",
+   [("LEDs principales", "Modos, metrónomo, botones y avisos."), ("Miniatura de luces", "La matriz de teclas con los colores del panel."), ("Brillo", "De 2 a 100 %.")]),
+  ("panel-5", "Colores del metrónomo visual",
+   "Pestaña <b>Panel</b> → «Colores del metrónomo visual».",
+   [("Tiempo 1 a 4", "Un color por tiempo del compás."), ("Guardar colores", "Aplica los colores.")]),
+  ("panel-6", "Botones por modo",
+   "Pestaña <b>Panel</b> → «Botones por modo».",
+   [("Modo", "Elige el modo que vas a editar."), ("Lista de botones", "Qué hace cada botón en ese modo (sin SHIFT, con CTRL y con SHIFT)."),
+    ("Botones de las Pico", "Desplegables para los botones de las Pico."), ("Guardar botones", "Aplica los cambios.")]),
+  ("panel-7", "Sliders y joystick",
+   "Pestaña <b>Panel</b> → «Sliders y joystick».",
+   [("Sliders", "Cada slider de las Pico manda un CC; aquí eliges qué mueve cada uno. «Agregar slider» y «Guardar sliders»."),
+    ("Cambios de parte en Estilos", "Instantáneo, siguiente beat o siguiente compás."), ("LEDs del metrónomo", "4 u 8."), ("Zumbador activo", "Enciende el zumbador."),
+    ("Invertir eje X / Y del joystick", "Invierte la dirección."), ("Guardar opciones", "Aplica los cambios.")]),
+  ("panel-8", "Grabaciones",
+   "Pestaña <b>Panel</b> → «Grabaciones».",
+   [("Lista", "Las grabaciones MIDI guardadas, para descargarlas o borrarlas.")]),
+ ]),
+ ("controles", "Controles", "Botones MIDI, teclas y atajos. Aquí está la función <b>APRENDER</b>.", [
+  ("controles-1", "Botones MIDI (BLE-MIDI, pedales, pads)",
+   "Pestaña <b>Controles</b> → primera tarjeta.",
+   [("Aprender botón MIDI", "Pulsa el botón y luego toca la tecla, el pedal o el botón de tu dispositivo: la RP lo reconoce y te deja elegir qué botón del panel mueve. Si el dispositivo solo tiene botones, márcalo «Solo control» en Inicio para que no suene.")]),
+  ("controles-2", "Teclas y botones por modo",
+   "Pestaña <b>Controles</b> → «Teclas y botones por modo».",
+   [("Aprender tecla", "Pulsa Aprender y luego una tecla de un teclado USB o Bluetooth. Eliges la acción y el modo donde vale."),
+    ("Aprender botón MIDI", "Lo mismo con una nota, CC o cambio de programa de un controlador MIDI (por ejemplo una tecla que no usas de la organeta)."),
+    ("Lista", "Cada asignación con su modo (o todos) y su acción. La misma tecla puede hacer cosas distintas en cada modo. Las acciones disponibles están en el Apéndice A.")]),
+  ("controles-3", "Combinación de teclas",
+   "Pestaña <b>Controles</b> → «Combinación de teclas».",
+   [("Activada / Notas / Tiempo (ms) / Acción", "Mantén estas notas juntas durante el tiempo para ejecutar la acción. Por defecto: Do más grave (36) y Do más agudo (96) durante 1 segundo cambian entre CONFIG y LIVE."),
+    ("Aprender notas / Guardar", "Toca las notas en tu teclado para registrarlas.")]),
+  ("controles-4", "Botón GPIO",
+   "Pestaña <b>Controles</b> → «Botón GPIO».",
+   [("Activado / Pin GPIO (BCM) / Pulsación larga (ms)", "Pulsador entre GPIO17 (pin físico 11) y GND. Si lo mantienes apretado al encender, la Pi arranca siempre en CONFIG."),
+    ("Pulsación corta / larga", "Acción que ejecuta cada una.")]),
+  ("controles-5", "Atajos de teclado (USB, Bluetooth o RP Pico)",
+   "Pestaña <b>Controles</b> → «Atajos de teclado».",
+   [("Atajos activados", "Enciende o apaga todos los atajos."), ("Lista", "Tecla → acción. «Quitar» borra uno."),
+    ("Aprender tecla", "Pulsa y luego la tecla a asignar. De fábrica: F12 CONFIG/LIVE, F1 a F4 presets 1 a 4, R reverb, C chorus, + y − volumen, Esc pánico.")]),
+ ]),
+ ("ajustes", "Ajustes", "Configuración general de la RP.", [
+  ("ajustes-1", "Al encender",
+   "Pestaña <b>Ajustes</b> → primera tarjeta.",
+   [("Modo al encender", "Usar el último modo, Siempre CONFIG (Wi-Fi) o Siempre LIVE (sin Wi-Fi). La imagen de la organeta siempre arranca en CONFIG.")]),
+  ("ajustes-2", "Audio",
+   "Pestaña <b>Ajustes</b> → «Audio». Se guarda con «Guardar ajustes».",
+   [("Tarjeta", "Automática (el DAC I2S si está activo; si no, la primera tarjeta USB) o la que elijas."), ("Frecuencia", "44100 o 48000 Hz."),
+    ("Buffer", "32 × 3 (2 ms, puede cortarse), 64 × 3 (4 ms, recomendado), 64 × 2, 128 × 2 (más estable) o 256 × 2."), ("Polifonía", "Notas simultáneas (8 a 256)."),
+    ("Núcleos de CPU", "1 a 4. Si hay chasquidos, sube el buffer o baja la polifonía. Cambiar esto reinicia el sintetizador.")]),
+  ("ajustes-3", "Wi-Fi",
+   "Pestaña <b>Ajustes</b> → «Wi-Fi».",
+   [("Nombre (SSID)", "Nombre de la red de la RP (de fábrica RP-MIDI-STUDIO)."), ("Clave nueva", "De 8 a 63 caracteres; vacío = sin cambios (de fábrica midistudio)."),
+    ("País", "Código de 2 letras, por ejemplo MX o CR."), ("Aviso", "Los cambios de Wi-Fi se aplican la próxima vez que entres a modo CONFIG.")]),
+  ("ajustes-4", "Sistema",
+   "Pestaña <b>Ajustes</b> → «Sistema» (debajo del botón Guardar ajustes).",
+   [("Guardar ajustes", "Guarda lo de Al encender, Audio y Wi-Fi."), ("Reiniciar sintetizador", "Reinicia solo FluidSynth."), ("Reiniciar Pi", "Reinicia la RP."),
+    ("Apagar", "Apaga la RP de forma segura; para volver a encenderla hay que quitar y poner la corriente (o un botón en GPIO3).")]),
+ ]),
+]
+
+APX_GROUPS = [("General y pantalla", ("none", "mode_", "reverb", "chorus", "gain", "prog_", "preset", "transpose", "channel_mute", "panic", "test_note", "screen_", "nav_", "metro_visual", "panel_mode", "rec_toggle", "arp_", "metro_toggle", "tap_tempo", "fav_", "sf_", "octave", "layer", "split_toggle", "sustain", "home_page")),
+              ("Estilos", ("style_",)), ("Looper", ("loop_",)), ("Sampler", ("pad_", "kit_")), ("Grabador", ("rec_",))]
+
+
+def group_actions():
+    used, out = set(), []
+    for name, prefixes in APX_GROUPS:
+        keys = []
+        for k in ACTIONS:
+            if k in used:
+                continue
+            if any(k == p or k.startswith(p) for p in prefixes):
+                keys.append(k)
+                used.add(k)
+        out.append((name, keys))
+    rest = [k for k in ACTIONS if k not in used]
+    if rest:
+        out.append(("Otras", rest))
+    return out
+
+
+def panel_tables():
+    b, c = DEFAULTS["panel"]["buttons"], DEFAULTS["panel"]["ctrl_buttons"]
+    modes = [("synth", "Sintetizador"), ("styles", "Estilos"), ("looper", "Looper"), ("sampler", "Sampler"), ("recorder", "Grabador")]
+    out = []
+    for mid, name in modes:
+        rows = ""
+        for i in range(1, 12):
+            f = f"f{i}"
+            a, cc = b.get(mid, {}).get(f, "none"), c.get(mid, {}).get(f, "none")
+            rows += f"<tr><td>{i}</td><td>{e(ACTIONS.get(a, a))}</td><td>{e(ACTIONS.get(cc, cc))}</td></tr>"
+        out.append(f"<h4>{name}</h4><table><tr><th>Botón</th><th>Solo</th><th>Con CTRL</th></tr>{rows}</table>")
+    return "".join(out)
+
+
+def build():
+    toc, body = [], []
+    for tid, tname, intro, cards in TABS:
+        toc.append(f'<a href="#t-{tid}">{e(tname)}</a>')
+        s = f'<section id="t-{tid}"><h2>{e(tname)}</h2><p class="lead">{intro}</p>'
+        for fid, title, where, ctrls in cards:
+            rows = "".join(f"<tr><td>{e(a)}</td><td>{b}</td></tr>" for a, b in ctrls)
+            s += (f'<article><h3>{e(title)}</h3><p class="where">📍 {where}</p>'
+                  f'<img loading="lazy" src="/static/manual/{fid}.png" alt="Pantalla: {e(title)}">'
+                  f'<table><tr><th>Control</th><th>Qué hace</th></tr>{rows}</table></article>')
+        body.append(s + "</section>")
+    apx = ""
+    for name, keys in group_actions():
+        rows = "".join(f"<tr><td><code>{e(k)}</code></td><td>{e(ACTIONS[k])}</td></tr>" for k in keys)
+        apx += f"<h4>{e(name)}</h4><table><tr><th>Código</th><th>Acción</th></tr>{rows}</table>"
+    doc = f"""<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual de RP MIDI Studio</title>
+<style>
+:root{{--bg:#0b0d2a;--card:#12154a;--ink:#eef0ff;--muted:#a3a7d6;--line:#2c3077;--acc:#3ddcff}}
+*{{box-sizing:border-box}}
+body{{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,"Segoe UI",sans-serif;padding:16px max(16px,env(safe-area-inset-left))}}
+main{{max-width:860px;margin:0 auto}}
+h1{{font-size:28px;margin:6px 0}} h2{{font-size:22px;margin:28px 0 4px;color:var(--acc);scroll-margin-top:12px}}
+h3{{font-size:17px;margin:0 0 4px}} h4{{margin:16px 0 4px;color:var(--acc)}}
+.lead,.where{{color:var(--muted);margin:4px 0}} .where{{font-size:14px}}
+nav.toc{{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}}
+nav.toc a{{padding:5px 11px;border:1.5px solid var(--line);border-radius:99px;color:var(--ink);text-decoration:none;font-size:13px}}
+article{{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}}
+article img{{max-width:100%;height:auto;border-radius:10px;border:1px solid var(--line);margin:8px 0;display:block}}
+table{{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0}}
+th{{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);padding:4px 8px 4px 0}}
+td{{border-top:1px solid var(--line);padding:6px 8px 6px 0;vertical-align:top}} td:first-child{{font-weight:600;min-width:34%}}
+code{{background:#171a5a;padding:1px 5px;border-radius:4px;font-size:12.5px}}
+.box{{background:var(--card);border:1.5px solid var(--line);border-left:4px solid var(--acc);border-radius:10px;padding:10px 14px;margin:12px 0}}
+.scroll{{overflow-x:auto}}
+</style></head><body><main>
+<h1>Manual de RP MIDI Studio</h1>
+<p class="lead">Versión de este manual: se genera con cada versión de la imagen. Cada sección dice en qué pestaña de la web está y muestra cómo se ve.</p>
+
+<section id="inicio-rapido"><h2>Primeros pasos</h2>
+<div class="box"><ol>
+<li>Enciende la RP. Aparece la red Wi-Fi <b>RP-MIDI-STUDIO</b> (clave <b>midistudio</b>; se cambia en Ajustes → Wi-Fi).</li>
+<li>Conecta el teléfono a esa red y abre <b>http://192.168.4.1</b> en el navegador.</li>
+<li>Conecta tu teclado u organeta por USB (o Bluetooth) y una tarjeta de sonido USB (por un hub si hace falta): el teclado se enlaza solo al sintetizador y la tarjeta se usa como salida de audio.</li>
+<li>Sube tus SoundFonts en la pestaña Sonidos y asígnalos a los canales en la pestaña Canales.</li></ol></div>
+<p class="lead">La barra superior tiene las pestañas; se desliza hacia los lados en pantallas pequeñas. El rótulo verde indica el audio y el azul el modo (CONFIG con Wi-Fi o LIVE sin Wi-Fi).</p>
+<img src="/static/manual/cabecera.png" alt="Barra superior de la web" style="max-width:100%;border-radius:10px;border:1px solid var(--line)">
+<div class="box"><b>Imagen de la organeta (Yamaha PSR-E373).</b> No usa Pico, LEDs, pantalla, zumbador ni botones y siempre queda en modo CONFIG. Las pestañas útiles son Inicio, Sonidos, Canales, Efectos, Estilos, Looper, Sampler, Grabador, Extras, Controles y Ajustes. La pestaña Panel (hardware) no se usa. Los SoundFonts se suben hasta 400 MB.</div>
+<nav class="toc">{''.join(toc)}<a href="#panel-fisico">Panel físico</a><a href="#apendice">Apéndice</a></nav>
+</section>
+{''.join(body)}
+<section id="panel-fisico"><h2>Panel físico (solo imagen completa)</h2>
+<p class="lead">Teclado de 30 teclas en 6 columnas × 5 filas; la tecla 0 es la de abajo a la izquierda (nota 60). Con ALT o CTRL sostenidos las teclas hacen funciones en lugar de sonar.</p>
+<article><h3>ALT + tecla</h3><div class="scroll"><table><tr><th>Tecla</th><th>Función</th></tr>
+<tr><td>0 a 10</td><td>f1 a f11 del modo actual (tablas de abajo)</td></tr><tr><td>11 / 12</td><td>Octava − / +</td></tr><tr><td>13 / 14</td><td>Transposición − / +</td></tr>
+<tr><td>15 / 16</td><td>Sustain a 70 / a 127</td></tr><tr><td>17</td><td>Pánico</td></tr><tr><td>18</td><td>Grabar acorde en una tecla</td></tr>
+<tr><td>19 a 22</td><td>Pantallas: guardar, cargar, modo, efectos</td></tr><tr><td>23</td><td>Navegar la pantalla con las teclas</td></tr><tr><td>24</td><td>CONFIG / LIVE</td></tr>
+<tr><td>25 / 26</td><td>GUARDAR / CARGAR (luego una tecla 0 a 15 elige la ranura)</td></tr><tr><td>27</td><td>Metrónomo visual</td></tr><tr><td>28</td><td>Girar el teclado 90º</td></tr>
+<tr><td>29</td><td>Mantenida 3 s: reinicia ajustes; 15 s: borra las 16 ranuras</td></tr></table></div></article>
+<article><h3>CTRL + tecla</h3><table><tr><th>Tecla</th><th>Función</th></tr>
+<tr><td>0 a 10</td><td>Segunda capa de f1 a f11</td></tr><tr><td>11 a 26</td><td>Escalas 1 a 16 (la 11 es la cromática)</td></tr><tr><td>27 / 28 / 29</td><td>Split 1 / 2 / 3</td></tr>
+<tr><td>ALT + CTRL + tecla 0 a 14</td><td>Elige el canal 1 a 15 (el 16 con la tecla 15); el 9 y el 10 son batería</td></tr></table></article>
+<div class="box"><b>Apagado seguro:</b> mantén ALT + CTRL + UNIFICAR 5 s; aparece un aviso; pulsa MODO; aparece un segundo aviso; pulsa MODO otra vez. Cualquier otra tecla lo cancela.</div>
+<h3>Botones f1 a f11 de fábrica por modo</h3>{panel_tables()}
+</section>
+
+<section id="apendice"><h2>Apéndice A: lista de acciones</h2>
+<p class="lead">Estas son todas las acciones que se pueden asignar a una tecla, un botón MIDI o un botón del panel (Controles, Panel). El nombre es el que ves en los desplegables.</p>
+{apx}</section>
+</main></body></html>"""
+    return doc
+
+
+if __name__ == "__main__":
+    out = sys.argv[1]
+    with open(out, "w", encoding="utf-8") as f:
+        f.write(build())
+    print("ok", len(build()))
