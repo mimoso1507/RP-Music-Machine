@@ -323,6 +323,7 @@ code{{background:#171a5a;padding:1px 5px;border-radius:4px;font-size:12.5px}}
 <p class="lead">La barra superior tiene las pestañas; se desliza hacia los lados en pantallas pequeñas. El rótulo verde indica el audio y el azul el modo (CONFIG con Wi-Fi o LIVE sin Wi-Fi).</p>
 <img src="/static/manual/cabecera.png" alt="Barra superior de la web" style="max-width:100%;border-radius:10px;border:1px solid var(--line)">
 <div class="box"><b>Imagen de la organeta (Yamaha PSR-E373).</b> No usa Pico, LEDs, pantalla, zumbador ni botones y siempre queda en modo CONFIG. Las pestañas útiles son Inicio, Sonidos, Canales, Efectos, Estilos, Looper, Sampler, Grabador, Extras, Controles y Ajustes. La pestaña Panel (hardware) no se usa. Los SoundFonts se suben hasta 400 MB.</div>
+<div class="box"><b>Consejos con la PSR-E373.</b> Un solo cable USB lleva MIDI y audio (según Yamaha, 44,1 kHz, 16 bits, estéreo); en Ajustes → Audio la tarjeta aparece con el nombre de la organeta y la frecuencia queda en 44100. Si oyes dos sonidos a la vez (el de la organeta y el de la RP), apaga el «Local Control» en el menú de funciones de la organeta, si lo tiene: así las teclas solo mandan MIDI y suena lo de la RP. Ajusta el volumen de la RP en Efectos → Volumen general y el de la organeta con su MASTER VOLUME. Si no suena nada, revisa en Ajustes → Audio que la tarjeta elegida sea la organeta.</div>
 <nav class="toc">{''.join(toc)}<a href="#panel-fisico">Panel físico</a><a href="#apendice">Apéndice</a></nav>
 </section>
 {''.join(body)}
