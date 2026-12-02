@@ -71,6 +71,7 @@ PROFILES = {
                   "buzzer": {"enabled": False}},
         "display": {"enabled": False},
         "limits": {"sf_mb": 400},
+        "audio": {"rate": 44100},      # la PSR-E373 es una tarjeta USB de 44,1 kHz / 16 bits / estéreo
     },
 }
 

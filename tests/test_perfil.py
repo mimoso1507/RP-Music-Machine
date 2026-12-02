@@ -23,6 +23,7 @@ def test_organeta_profile_turns_off_the_hardware(tmp_path, monkeypatch):
     assert d["boot_mode"] == "config" and d["limits"]["sf_mb"] == 400          # el perfil manda sobre lo guardado
     assert d["panel"]["enabled"] is False and d["panel"]["hardware"]["picolink"] is False
     assert d["gpio"]["enabled"] is False and d["combo"]["enabled"] is False and d["display"]["enabled"] is False
+    assert d["audio"]["rate"] == 44100 and d["audio"]["period"] == 64         # solo cambia la frecuencia
     assert d["reverb"]["on"] is False                                        # lo demás sí se respeta
 
 

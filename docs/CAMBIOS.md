@@ -1,5 +1,8 @@
 # Cambios
 
+## 0.12.2
+- **Organeta como tarjeta de sonido**: según Yamaha, el USB TO HOST de la PSR-E373 lleva MIDI y audio digital (44,1 kHz, 16 bits, estéreo). El perfil «organeta» usa 44100 Hz por defecto; con un solo cable USB la organeta es entrada MIDI, salida MIDI y salida de audio (no hace falta hub ni tarjeta aparte). Si Linux no la reconoce como tarjeta, se usa una tarjeta USB aparte. Sin probar en el hardware real.
+
 ## 0.12.1
 - **Manual con enlaces**: cada parte del manual tiene «Ir a esta parte →», que abre esa pestaña de la web y marca la tarjeta. También funcionan enlaces directos como `/#ir=ajustes:3` (pestaña y número de tarjeta).
 
