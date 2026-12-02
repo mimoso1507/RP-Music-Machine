@@ -492,3 +492,21 @@ def test_wifi_scan_parses_nmcli(monkeypatch):
     assert nets[0]["signal"] == 80 and nets[0]["secure"] and not nets[1]["secure"] and not nets[2]["secure"]
     monkeypatch.setattr(hardware, "run", lambda *a, **k: (1, ""))
     assert hardware.wifi_scan() == []
+
+
+def test_bluetooth_pin_dongle_and_detach_internal(monkeypatch, tmp_path):
+    from midistudio import hardware
+    monkeypatch.setattr(hardware, "run", lambda *a, **k: (0, 's "aa:bb:cc:dd:ee:ff"\n'))
+    assert hardware.bt_address("hci1") == "AA:BB:CC:DD:EE:FF"
+    monkeypatch.setattr(hardware, "run", lambda *a, **k: (1, ""))
+    assert hardware.bt_address("hci1") == ""
+    drv = tmp_path / "hci_uart_bcm"
+    (drv / "serial0-0").mkdir(parents=True)
+    assert hardware.attach_internal_bluetooth(False, str(drv)) is True
+    assert (drv / "unbind").read_text() == "serial0-0"
+    dev = tmp_path / "devices"
+    (dev / "serial0-0").mkdir(parents=True)
+    (drv / "serial0-0").rmdir()                              # tras desconectarlo ya no está en el driver
+    assert hardware.attach_internal_bluetooth(True, str(drv), str(dev)) is True
+    assert (drv / "bind").read_text() == "serial0-0"
+    assert hardware.attach_internal_bluetooth(False, str(tmp_path / "no_existe")) is False

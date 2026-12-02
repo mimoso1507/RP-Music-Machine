@@ -77,7 +77,15 @@ class Bluetooth:
             log.error("bluetoothctl no disponible: %s", e)
             return
         threading.Thread(target=self._reader, daemon=True, name="bt-reader").start()
-        for c in ("power on", "agent KeyboardDisplay", "default-agent", "pairable on"):
+        cmds = ["power on", "agent KeyboardDisplay", "default-agent", "pairable on"]
+        try:
+            usb = [a for a in hardware.bt_adapters() if a["usb"]]
+            addr = hardware.bt_address(usb[0]["id"]) if usb else ""
+            if addr:
+                cmds.insert(0, f"select {addr}")         # con el dongle puesto se usa siempre el dongle
+        except Exception:
+            log.exception("No se pudo fijar el adaptador Bluetooth")
+        for c in cmds:
             self._send(c)
         threading.Thread(target=self._autoconnect_loop, daemon=True, name="bt-auto").start()
 

@@ -237,6 +237,10 @@ def create_app(studio):
     def bt_list():
         return jsonify(studio.bt.devices())
 
+    @app.get("/api/bluetooth/diag")
+    def bt_diag():
+        return jsonify(text=hardware.bt_diagnostic())
+
     @app.post("/api/bluetooth/scan")
     def bt_scan():
         studio.bt.scan(int(num(body().get("seconds", 12), 3, 30, int)))

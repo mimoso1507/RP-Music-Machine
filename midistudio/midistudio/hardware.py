@@ -225,6 +225,49 @@ def bt_adapters(base="/sys/class/bluetooth"):
     return out
 
 
+def bt_address(hci):
+    """Dirección del adaptador hciN según BlueZ (para fijarlo con «select» en bluetoothctl)."""
+    code, out = run("busctl", "get-property", "org.bluez", f"/org/bluez/{hci}", "org.bluez.Adapter1", "Address")
+    m = re.search(r'"([0-9A-Fa-f:]{17})"', out) if code == 0 else None
+    return m.group(1).upper() if m else ""
+
+
+def attach_internal_bluetooth(attach, base="/sys/bus/serial/drivers/hci_uart_bcm", devices="/sys/bus/serial/devices"):
+    """Quita (attach=False) o devuelve (True) el Bluetooth interno al sistema. Con el dongle puesto el interno se
+    desconecta del todo para que BlueZ no lo elija como adaptador por defecto. Devuelve True si cambió algo."""
+    pat = r"serial\d+-\d+"
+    try:
+        bound = {n for n in os.listdir(base) if re.fullmatch(pat, n)}
+        if attach:
+            names = [n for n in os.listdir(devices) if re.fullmatch(pat, n) and n not in bound]
+        else:
+            names = sorted(bound)
+    except OSError:
+        return False
+    ok = False
+    for n in names:
+        try:
+            with open(os.path.join(base, "bind" if attach else "unbind"), "w") as f:
+                f.write(n)
+            ok = True
+        except OSError:
+            pass
+    return ok
+
+
+def bt_diagnostic():
+    """Texto para ver qué ve la RP del Bluetooth (pestaña Bluetooth → Diagnóstico)."""
+    lines = ["Adaptadores: " + (", ".join(f"{a['id']} ({'USB' if a['usb'] else 'interno'}: {a['name']})"
+                                          for a in bt_adapters()) or "ninguno")]
+    for title, cmd in (("rfkill", ["rfkill", "list", "bluetooth"]), ("bluetoothctl list", ["bluetoothctl", "list"]),
+                       ("bluetoothctl show", ["bluetoothctl", "show"]), ("servicio", ["systemctl", "is-active", "bluetooth"]),
+                       ("dmesg", ["sh", "-c", "dmesg | grep -iE 'bluetooth|hci|rtl|firmware' | tail -12"])):
+        code, out = run(*cmd, timeout=8)
+        keep = [ln for ln in out.splitlines() if title != "bluetoothctl show" or re.search(r"Controller|Powered|Discover|Pairable|Name", ln)]
+        lines.append(f"--- {title} ---\n" + "\n".join(keep[:14]).strip())
+    return "\n".join(lines)
+
+
 def prefer_usb_bluetooth():
     """Si hay un dongle Bluetooth USB se usa ese y se apaga el interno: el interno comparte la antena con el Wi-Fi,
     así que con el dongle el Wi-Fi y el Bluetooth funcionan a la vez sin pasar a modo LIVE. Sin dongle se usa el interno.
@@ -244,6 +287,10 @@ def prefer_usb_bluetooth():
     for a in usb:
         if a["id"] in ids:
             run("rfkill", "unblock", ids[a["id"]])
+    if attach_internal_bluetooth(not usb):               # con dongle el interno se desconecta; sin dongle vuelve
+        time.sleep(1.0)
+        ads = bt_adapters()
+        usb = [a for a in ads if a["usb"]]
     use = usb[0] if usb else (ads[0] if ads else None)
     return {"using": "usb" if usb else ("internal" if ads else "none"), "name": use["name"] if use else "",
             "adapters": ads}

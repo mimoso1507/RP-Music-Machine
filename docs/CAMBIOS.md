@@ -11,6 +11,7 @@
 - **Buscar redes Wi-Fi** (Ajustes → Red Wi-Fi): al elegir «Conectar a mi red» la RP busca y lista las redes cercanas con su señal; tocar una rellena el nombre (`GET /api/net/scan`).
 - **Aprender tecla** (MIDI): junto a «Aprender» cada función del ritmo puede asignarse a una tecla de un teclado HID USB o Bluetooth.
 - **Imagen de la organeta**: se esconden la pestaña Panel, el botón «Pasar a modo LIVE» y la tarjeta «Botón GPIO» (hardware que no usa; con el dongle Bluetooth USB ya no hace falta apagar el Wi-Fi). Ajustes → «Pestañas de hardware» los vuelve a mostrar.
+- **Bluetooth con dongle**: con el dongle USB puesto el Bluetooth interno se desconecta del todo (antes solo se bloqueaba y BlueZ podía quedarse con él, y «Buscar» no encontraba nada) y bluetoothctl fija la dirección del dongle. Nuevo botón «Diagnóstico» en la pestaña Bluetooth (adaptadores, rfkill, bluetoothctl y dmesg). Sin probar con el dongle real.
 - Manual: Apéndice B con el árbol de carpetas y los formatos.
 
 ## 0.15.0

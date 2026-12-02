@@ -330,3 +330,11 @@ function applyHardwareVisibility() {
 $("#hw-show").addEventListener("change", (e) => { SV("showHw", e.target.checked); applyHardwareVisibility(); });
 let HW_SEEN = null;
 setInterval(() => { if (CFG && HW_SEEN !== CFG) { HW_SEEN = CFG; applyHardwareVisibility(); } }, 300);
+
+// Bluetooth → Diagnóstico: lo que ve la RP (adaptadores, rfkill, bluetoothctl, dmesg), para mandarlo si algo falla
+$("#bt-diag").addEventListener("click", async () => {
+  const out = $("#bt-diag-out");
+  out.classList.remove("hidden");
+  out.textContent = "Mirando…";
+  try { out.textContent = (await api("/api/bluetooth/diag")).text; } catch (e) { out.textContent = "No se pudo leer."; }
+});
