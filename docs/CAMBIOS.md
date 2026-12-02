@@ -10,7 +10,7 @@
 - **Copia de seguridad** (Archivos): casillas para elegir qué guardar (ajustes y mapeos, presets, estilos, SoundFonts, MIDI, audio, grabaciones, loops, kits; sin lo que trae la imagen), descarga del .zip al dispositivo que lo pide y restauración eligiendo con casillas qué grupos devolver (la RP se reinicia). Al restaurar, cada archivo vuelve solo a su carpeta de la RP. `GET /api/backup`, `POST /api/backup/inspect` y `POST /api/backup/restore`.
 - **Buscar redes Wi-Fi** (Ajustes → Red Wi-Fi): al elegir «Conectar a mi red» la RP busca y lista las redes cercanas con su señal; tocar una rellena el nombre (`GET /api/net/scan`).
 - **Aprender tecla** (MIDI): junto a «Aprender» cada función del ritmo puede asignarse a una tecla de un teclado HID USB o Bluetooth.
-- **Imagen de la organeta**: se esconden la pestaña Panel y la tarjeta «Botón GPIO» (hardware que no usa). Ajustes → «Pestañas de hardware» los vuelve a mostrar.
+- **Imagen de la organeta**: se esconden la pestaña Panel, el botón «Pasar a modo LIVE» y la tarjeta «Botón GPIO» (hardware que no usa; con el dongle Bluetooth USB ya no hace falta apagar el Wi-Fi). Ajustes → «Pestañas de hardware» los vuelve a mostrar.
 - Manual: Apéndice B con el árbol de carpetas y los formatos.
 
 ## 0.15.0

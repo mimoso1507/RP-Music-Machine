@@ -321,6 +321,9 @@ function applyHardwareVisibility() {
   if (tab) tab.hidden = hide;
   if (hide && $("#panel").classList.contains("on")) document.querySelector('#tabs button[data-tab="inicio"]').click();
   $$("#controles .card").forEach((c) => { if (/Botón GPIO/.test(c.querySelector("h2")?.textContent || "")) c.hidden = hide; });
+  // «Pasar a modo LIVE» sobra con el dongle Bluetooth USB: el Wi-Fi y el Bluetooth no comparten antena
+  $("#go-live").hidden = hide;
+  $("#live-hint").hidden = hide;
   $("#hw-card").hidden = CFG.profile !== "organeta";
   $("#hw-show").checked = !hide;
 }

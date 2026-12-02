@@ -340,7 +340,7 @@ TABS = [
     ("Cómo agregarlo", "Pasos para Android, iPhone, Windows, Mac y smart TV. Un icono en el menú principal de apps de la tele necesita una app empaquetada por marca y todavía no viene.")]),
   ("ajustes-8", "Pestañas de hardware",
    "Pestaña <b>Ajustes</b> → «Pestañas de hardware» (solo en la imagen de la organeta; es la última tarjeta).",
-   [("Mostrar las pestañas de hardware", "La imagen de la organeta esconde la pestaña Panel y la tarjeta «Botón GPIO» de Controles porque son para la caja con botones, luces y pantalla. Marca la casilla para volver a verlos. Se recuerda en este dispositivo.")]),
+   [("Mostrar las pestañas de hardware", "La imagen de la organeta esconde la pestaña Panel, el botón «Pasar a modo LIVE» de Inicio y la tarjeta «Botón GPIO» de Controles: son para la caja con botones, luces y pantalla, y con el dongle Bluetooth USB el Wi-Fi y el Bluetooth ya no compiten por la antena. Marca la casilla para volver a verlos. Se recuerda en este dispositivo.")]),
  ]),
 ]
 
