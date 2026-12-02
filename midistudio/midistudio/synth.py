@@ -43,9 +43,9 @@ def build_router_rules(zones, channels, transpose=0, notes=True):
             tr = int(z.get("tr", 0))
             if cout != DRUM_CH:
                 tr += int(transpose)
-            targets.append((cout, lo, hi, tr))
+            targets.append((cout, lo, hi, tr, bool(z.get("layer"))))
         seen_out = []
-        for cout, lo, hi, tr in targets:
+        for cout, lo, hi, tr, layer in targets:
             for kind in (("note", "kpress") if notes else ()):
                 rules += [f"router_begin {kind}",
                           f"router_chan {cin} {cin} 0 {cout}",
@@ -54,8 +54,8 @@ def build_router_rules(zones, channels, transpose=0, notes=True):
             if cout in seen_out:
                 continue
             seen_out.append(cout)
-            kinds = ["cc", "pbend", "cpress"]
-            if not (channels[cout] if cout < len(channels) else {}).get("lock_prog"):
+            kinds = ["pbend"] if layer else ["cc", "pbend", "cpress"]
+            if not layer and not (channels[cout] if cout < len(channels) else {}).get("lock_prog"):
                 kinds.append("prog")
             for kind in kinds:
                 rules += [f"router_begin {kind}",

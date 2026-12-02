@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.16.0
+- **Todo junto** (Mezcla): botón pequeño que hace que lo que tocas por el canal de entrada elegido (selector «Entrada», el 1 por defecto) suene a la vez en todos los canales, batería incluida, cada uno con su instrumento, volumen y efectos, como la casilla «Mezclar canales activos» de la app Android. Las copias llevan notas y pitch bend, no cambian el programa ni el volumen de los otros canales. Los demás canales de entrada (estilos de la organeta) siguen a su canal. Se guarda en los presets (`POST /api/layer_all`).
+- **M y S por canal** (Mezcla): junto a M cada canal tiene S (solo). Con S solo suenan los canales con S (con S en el 10, solo la batería); se recalcula el «Todo junto» al cambiar M o S.
+
 ## 0.15.0
 - **Portal cautivo**: al conectar el teléfono (o el PC) a RP-MIDI-STUDIO, cualquier nombre que pida el aparato lleva a la RP (DNS del punto de acceso: `address=/#/192.168.4.1`) y la web desvía a http://192.168.4.1; así el teléfono muestra «Iniciar sesión en la red» y abre la página solo. Solo en la red propia de la RP; en tu Wi-Fi no se desvía nada. Con otro puerto distinto de 80 las pruebas de conexión no llegan; en la red propia conviene dejar el 80. Sin probar en hardware real.
 - **Ancho completo y pantalla completa**: botones ↔ y ⛶ en la cabecera (y en Ajustes). El ancho completo quita el ancho máximo de la página; la pantalla completa oculta las barras del navegador (no existe en el iPhone). Se recuerda.

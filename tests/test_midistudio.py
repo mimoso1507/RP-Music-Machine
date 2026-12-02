@@ -386,3 +386,21 @@ def test_captive_portal_and_shortcut(studio, monkeypatch):
     assert c.get("/", headers={"Host": "example.com"}).status_code == 200
     r = c.get("/atajo.url", headers={"Host": "192.168.1.50:8080"})
     assert b"URL=http://192.168.1.50:8080/" in r.data and "attachment" in r.headers["Content-Disposition"]
+
+
+def test_layer_all_copies_input_to_active_channels(studio, monkeypatch):
+    from midistudio import hardware, web
+    monkeypatch.setattr(hardware, "wifi_ap", lambda *a, **k: True)
+    c = web.create_app(studio).test_client()
+    act = lambda a, n: c.post("/api/action", json={"action": a, "arg": n}).get_json()["ok"]   # noqa: E731
+    outs = lambda: sorted(z["out"] for z in studio.router_zones() if z["in"] == 1)             # noqa: E731
+    assert c.post("/api/layer_all", json={"on": True, "in": 1}).get_json()["ok"]
+    assert outs() == list(range(2, 17))                  # todos menos el de entrada, con la batería (10)
+    assert act("channel_mute", 3)                        # silenciar recalcula las zonas
+    assert 3 not in outs()
+    assert act("channel_solo", 10)                       # solo en la batería: solo suena el 10
+    assert outs() == [10] and studio.solo == {9}
+    assert c.get("/api/activity").get_json()["solo"] == [9]
+    assert act("channel_solo", 10) and not studio.solo
+    assert c.post("/api/layer_all", json={"on": False}).get_json()["ok"]
+    assert studio.router_zones() == studio.cfg["zones"]

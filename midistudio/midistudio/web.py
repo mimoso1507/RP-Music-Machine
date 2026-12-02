@@ -74,7 +74,7 @@ def create_app(studio):
     @app.get("/api/activity")
     def activity():
         """Canales que suenan ahora: lo consulta la pestaña Mezcla varias veces por segundo."""
-        return jsonify(active=studio.sounding_channels(), muted=sorted(studio.muted))
+        return jsonify(active=studio.sounding_channels(), muted=sorted(studio.muted), solo=sorted(studio.solo))
 
     @app.get("/api/config")
     def config():
@@ -559,6 +559,19 @@ def create_app(studio):
         else:
             threading.Timer(2.0, studio.apply_wifi).start()
         return jsonify(ok=True, restart=changed_port, port=port)
+
+    @app.post("/api/layer_all")
+    def layer_all():
+        """«Todo junto» de la Mezcla: lo que tocas suena en todos los canales activos, cada uno con su volumen."""
+        b, la = body(), cfg["layer_all"]
+        if "on" in b:
+            la["on"] = bool(b["on"])
+        if "in" in b:
+            la["in"] = int(num(b["in"], 1, 16, int))
+        studio.synth.cmds([f"cc {i} 123 0" for i in range(16)])      # sin notas colgadas al cambiar el enrutado
+        studio.apply_router()
+        cfg.save()
+        return ok()
 
     @app.post("/api/cc")
     def cc():

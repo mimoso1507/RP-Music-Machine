@@ -58,6 +58,8 @@ TABS = [
     ("Nombre del instrumento / «…»", "Abre el panel del canal: SoundFont, instrumento, volumen, paneo, envíos de reverb y chorus, e ignorar cambios de programa del teclado."),
     ("M", "Silencia el canal (se pone naranja). Vuelve a pulsar para activarlo."),
     ("Fader", "Volumen del canal. El círculo de abajo se enciende si el canal está activo."),
+    ("Todo junto", "Botón pequeño arriba de la columna derecha: lo que tocas por el canal de entrada (el 1 de tu teclado, o el que elijas en el desplegable «Entrada») suena a la vez en todos los canales, batería incluida, cada uno con su instrumento, volumen y efectos. Los canales silenciados con M no entran. Los demás canales de entrada, como los estilos de la organeta, siguen a su canal."),
+    ("M y S", "M silencia el canal y S lo pone en solo: con S encendida solo suenan los canales con S (con S en el 10 suena solo la batería). Se pueden poner varios solos."),
     ("Número del canal", "El canal 10 es la batería."),
     ("Canales − / + (abajo a la derecha)", "Cuántos canales se ven a la vez (de 4 a 16): con menos salen más anchos y fáciles de tocar. Los demás se ven deslizando. Se recuerda en el teléfono."),
     ("Master", "Volumen general del sintetizador.")]),

@@ -135,6 +135,7 @@ html[data-theme="claro"] { --bg: #eef1fb; --card: #ffffff; --line: #c3cbe6; --ed
 .strip .inst { width: 100%; font-size: 12px; padding: 7px 4px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .strip .btns { display: flex; gap: 4px; width: 100%; }
 .strip .btns button { flex: 1; padding: 6px 0; font-size: 13px; }
+.strip .btns button.solo { background: var(--accent); color: #000; border-color: var(--accent); }
 .strip .btns button.act { background: var(--warn); color: #000; border-color: var(--warn); }
 .strip .fader { height: 120px; width: 34px; accent-color: var(--accent); writing-mode: vertical-lr; direction: rtl; }
 .strip .led { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--edge); }

@@ -896,4 +896,14 @@ class ModesMixin:
         """Zonas del router: en el sampler el teclado va al canal del sampler."""
         if self.pmode == "sampler":
             return [{"in": 0, "out": sampmod.CH + 1, "lo": 0, "hi": 127, "tr": 0, "on": True}]
+        la = self.cfg["layer_all"]
+        if la["on"]:
+            # Lo que entra por el canal «in» se copia a cada canal que suena (sin silenciar, respetando el solo,
+            # batería incluida); los demás canales de entrada (estilos de la organeta) siguen a su canal.
+            src = int(la["in"])
+            zones = [{"in": 0, "out": 0, "lo": 0, "hi": 127, "tr": 0, "on": True}]
+            for c in range(16):
+                if c != src - 1 and not self.silent(c):
+                    zones.append({"in": src, "out": c + 1, "lo": 0, "hi": 127, "tr": 0, "on": True, "layer": True})
+            return zones
         return self.cfg["zones"]

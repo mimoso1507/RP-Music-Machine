@@ -31,7 +31,7 @@ function renderThemes() {
 renderThemes();
 
 // ---------- Mezcla en vivo ----------
-let MX_KNOB = "pan", MX_SEL = 0, MX_BASE = 60, MX_MUTED = [];
+let MX_KNOB = "pan", MX_SEL = 0, MX_BASE = 60, MX_MUTED = [], MX_SOLO = [];
 const store = {
   get: (k, d) => { try { const v = +localStorage.getItem(k); return v >= 1 ? v : d; } catch (e) { return d; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* sin almacenamiento */ } },
@@ -103,11 +103,12 @@ function renderMixer() {
     const inst = el("button", { class: "inst", onclick: () => openMore(i) }, "…");
     chInstName(i).then((n) => { inst.textContent = n; });
     const mute = el("button", { "data-mute": i, onclick: () => api("/api/action", { action: "channel_mute", arg: i + 1 }) }, "M");
+    const solo = el("button", { "data-solo": i, title: "Solo: suena solo este canal", onclick: () => api("/api/action", { action: "channel_solo", arg: i + 1 }) }, "S");
     const fader = el("input", { type: "range", class: "fader", min: 0, max: 127, value: ch.vol, orient: "vertical" });
     fader.addEventListener("input", () => { ch.vol = +fader.value; sendD({ vol: ch.vol }); });
     const strip = el("div", { class: "strip" + (i === 9 ? " drums" : ""), "data-ch": i },
       knob, klab, inst,
-      el("div", { class: "btns" }, mute, el("button", { onclick: () => openMore(i) }, "…")),
+      el("div", { class: "btns" }, mute, solo, el("button", { onclick: () => openMore(i) }, "…")),
       fader, el("div", { class: "led", "data-led": i }),
       el("div", { class: "num", onclick: () => { MX_SEL = i; selStrip(); } }, i + 1));
     strip._paint = paint;
@@ -117,6 +118,7 @@ function renderMixer() {
   selStrip();
   $("#mx-master").value = CFG.gain;
   mixerStatus({ muted: MX_MUTED });
+  renderLayerAll();
 }
 
 function selStrip() {
@@ -126,10 +128,12 @@ function selStrip() {
 function mixerStatus(s) {
   if (!$("#mx-strips") || !CFG) return;
   MX_MUTED = s.muted || [];
+  if (s.solo) MX_SOLO = s.solo;
   $$("#mx-strips .strip").forEach((st) => {
-    const i = +st.dataset.ch, m = MX_MUTED.includes(i);
+    const i = +st.dataset.ch, m = MX_MUTED.includes(i), so = MX_SOLO.includes(i);
     st.querySelector("[data-mute]").classList.toggle("act", m);
-    st.querySelector("[data-led]").classList.toggle("on", !m);
+    st.querySelector("[data-solo]").classList.toggle("solo", so);
+    st.querySelector("[data-led]").classList.toggle("on", !m && (!MX_SOLO.length || so));
   });
   if (s.active) liveLeds(s.active);
 }
@@ -146,7 +150,7 @@ setInterval(async () => {
   if (document.hidden || !$("#mezcla").classList.contains("on")) return;
   try {
     const j = await (await fetch("/api/activity")).json();
-    mixerStatus({ muted: j.muted, active: j.active });
+    mixerStatus({ muted: j.muted, solo: j.solo, active: j.active });
   } catch (e) { /* sin conexión */ }
 }, 250);
 
@@ -261,3 +265,24 @@ $("#pv-keys-dn").addEventListener("click", () => setPvN(PV_N - 1));
 $("#pv-n").textContent = PV_N;
 buildVirtualPiano();
 showPvOct();
+
+// ---------- «Todo junto»: lo que tocas suena en todos los canales activos, cada uno con su volumen ----------
+function renderLayerAll() {
+  const b = $("#mx-all"), sel = $("#mx-all-in");
+  if (!b || !CFG || !CFG.layer_all) return;
+  const la = CFG.layer_all;
+  b.classList.toggle("on", la.on);
+  if (!sel.options.length) for (let i = 1; i <= 16; i++) sel.append(el("option", { value: i }, `Entrada ${i}`));
+  sel.value = la.in;
+  sel.hidden = !la.on;
+}
+$("#mx-all").addEventListener("click", async () => {
+  CFG.layer_all.on = !CFG.layer_all.on;
+  renderLayerAll();
+  await api("/api/layer_all", { on: CFG.layer_all.on });
+  toast(CFG.layer_all.on ? `Todo junto: lo que tocas por el canal ${CFG.layer_all.in} suena en los canales activos` : "Todo junto apagado");
+});
+$("#mx-all-in").addEventListener("change", async (e) => {
+  CFG.layer_all.in = +e.target.value;
+  await api("/api/layer_all", { in: CFG.layer_all.in });
+});

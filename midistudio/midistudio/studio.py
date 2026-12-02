@@ -44,6 +44,7 @@ ACTIONS = {
     "transpose_down": "Transponer -1 semitono",
     "transpose_reset": "Transposición a 0",
     "channel_mute": "Silenciar/activar",
+    "channel_solo": "Solo del canal",
     "panic": "Pánico (apagar todas las notas)",
     "test_note": "Nota de prueba",
 }
@@ -82,7 +83,7 @@ SLIDER_TARGETS = {"none": "Nada", "reverb": "Reverb", "chorus": "Chorus", "relea
                   **{f"style_vol_{c}": f"Estilo: volumen {n}" for c, n in
                      ((8, "ritmo 1"), (9, "ritmo 2"), (10, "bajo"), (11, "acorde 1"), (12, "acorde 2"),
                       (13, "pad"), (14, "frase 1"), (15, "frase 2"))}}
-ACTIONS_WITH_CHANNEL = ("prog_next", "prog_prev", "channel_mute")
+ACTIONS_WITH_CHANNEL = ("prog_next", "prog_prev", "channel_mute", "channel_solo")
 
 
 def clamp(v, lo, hi):
@@ -117,6 +118,7 @@ class Studio(ModesMixin):
         self.learn = None
         self.preset_index = 0
         self.muted = set()
+        self.solo = set()
         self.led = hardware.Led()
         self.gpio = None
         self.pbuttons = None
@@ -483,10 +485,21 @@ class Studio(ModesMixin):
             self.synth.chorus(c["chorus"])
             self.apply_router()
 
+    def silent(self, i):
+        """Un canal no suena si está silenciado (M) o si hay algún solo (S) y no es de los elegidos."""
+        return i in self.muted or (bool(self.solo) and i not in self.solo)
+
+    def refresh_mix(self):
+        """Vuelve a poner el volumen de cada canal tras cambiar M o S y recalcula el «Todo junto»."""
+        c = self.cfg
+        self.synth.cmds([f"cc {i} 7 {0 if self.silent(i) else c['channels'][i]['vol']}" for i in range(16)])
+        if c["layer_all"]["on"]:
+            self.apply_router()
+
     def apply_channel(self, i, ch=None):
         ch = ch or self.cfg["channels"][i]
         self.synth.select(i, self.sf_path(ch["sf"]), ch["bank"], ch["prog"])
-        vol = 0 if i in self.muted else ch["vol"]
+        vol = 0 if self.silent(i) else ch["vol"]
         self.synth.cmds([f"cc {i} 7 {vol}", f"cc {i} 10 {ch['pan']}",
                          f"cc {i} 91 {ch['rev']}", f"cc {i} 93 {ch['cho']}",
                          f"cc {i} 72 {self.cfg['release']}"])
@@ -824,8 +837,13 @@ class Studio(ModesMixin):
         elif action == "channel_mute":
             i = clamp(arg or 1, 1, 16) - 1
             self.muted ^= {i}
-            s.cc(i, 7, 0 if i in self.muted else c["channels"][i]["vol"])
             self.note(f"Canal {i + 1} " + ("silenciado" if i in self.muted else "activo"))
+            self.refresh_mix()
+        elif action == "channel_solo":
+            i = clamp(arg or 1, 1, 16) - 1
+            self.solo ^= {i}
+            self.note(f"Solo: {', '.join(str(x + 1) for x in sorted(self.solo)) or 'ninguno'}")
+            self.refresh_mix()
         elif action == "panic":
             s.panic()
             self.buzzer.play("panic")
@@ -997,7 +1015,7 @@ class Studio(ModesMixin):
 
     # --- presets ---------------------------------------------------------
     PRESET_KEYS = ("channels", "zones", "reverb", "chorus", "gain", "transpose", "release", "arp",
-                   "metronome", "sustain_latch", "auto_sustain")
+                   "metronome", "sustain_latch", "auto_sustain", "layer_all")
 
     def save_preset(self, slot, name):
         snap = {k: copy.deepcopy(self.cfg[k]) for k in self.PRESET_KEYS}
@@ -1094,6 +1112,8 @@ class Studio(ModesMixin):
             "net": {"mode": self.cfg["wifi"].get("mode", "ap"), "ssid": self.cfg["wifi"].get("client_ssid", ""),
                     "ips": hardware.ip_addresses(), "port": self.cfg["web"]["port"]},
             "active": self.sounding_channels(),
+            "solo": sorted(self.solo),
+            "layer_all": self.cfg["layer_all"],
             "preset": self.preset_index,
             "panel": {"mode": self.pmode, "screen": self.ui.screen, "nav": self.ui.nav,
                       "display": self.display.ok, "leds": bool(self.leds.strip),
