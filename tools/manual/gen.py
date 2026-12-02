@@ -40,6 +40,16 @@ TABS = [
     ("Alimentación", "Aparece un aviso si la Pi detecta voltaje bajo o calor: usa una fuente de 5 V 2,5 A."),
     ("Actividad", "Registro de lo último que pasó (SoundFont cargado, dispositivos que se conectan, acciones) con la hora.")]),
  ]),
+ ("piano", "Piano", "Piano virtual de tres octavas para tocar desde la pantalla. Se usa con el teléfono en horizontal.", [
+  ("piano-1", "Piano virtual",
+   "Pestaña <b>Piano</b> (en horizontal), entre Inicio y Mezcla.",
+   [("Canal", "Canal MIDI donde suena el piano. Con el 10 tocas la batería."),
+    ("Octava − / Octava +", "Mueve el piano una octava; el número del centro dice la nota Do más grave."),
+    ("Teclas − / +", "Quita o suma teclas blancas (de 8 a 36). El piano se acomoda para ocupar todo el ancho: con menos teclas salen más grandes. Se recuerda en el teléfono."),
+    ("Sustain", "Mantiene las notas sonando como un pedal; vuelve a pulsarlo para soltarlas."),
+    ("Pánico", "Apaga todas las notas."),
+    ("Teclas", "Tócalas con los dedos; se pueden pulsar varias a la vez.")]),
+ ]),
  ("mezcla", "Mezcla", "Mezclador en vivo de los 16 canales. Se usa con el teléfono en horizontal: en vertical aparece un aviso para girarlo.", [
   ("mezcla-1", "Mezclador en vivo",
    "Pestaña <b>Mezcla</b> (en horizontal). Desliza hacia los lados para ver los 16 canales; el Master queda fijo a la derecha.",
@@ -49,6 +59,7 @@ TABS = [
     ("M", "Silencia el canal (se pone naranja). Vuelve a pulsar para activarlo."),
     ("Fader", "Volumen del canal. El círculo de abajo se enciende si el canal está activo."),
     ("Número del canal", "El canal 10 es la batería."),
+    ("Canales − / + (abajo a la derecha)", "Cuántos canales se ven a la vez (de 4 a 16): con menos salen más anchos y fáciles de tocar. Los demás se ven deslizando. Se recuerda en el teléfono."),
     ("Master", "Volumen general del sintetizador.")]),
  ]),
  ("sonidos", "Sonidos", "Aquí se administran los archivos de sonido (SoundFonts).", [
@@ -86,6 +97,9 @@ TABS = [
   ("efectos-3", "Chorus",
    "Pestaña <b>Efectos</b> → «Chorus». El interruptor del título lo enciende o apaga.",
    [("Voces, Nivel, Velocidad (Hz), Profundidad (ms)", "Los cuatro parámetros del chorus.")]),
+  ("efectos-4", "Sustain automático",
+   "Pestaña <b>Efectos</b> → «Sustain automático» (la última tarjeta). El interruptor del título lo enciende o apaga.",
+   [("Tiempo (segundos)", "Las notas siguen sonando ese tiempo después de soltar la última tecla, sin pedal (de 0,2 a 15 s). Si tu teclado trae pedal y lo pisas, manda el pedal. Sirve igual que el «Sustain» de la organeta, pero con el tiempo que tú quieras.")]),
  ]),
  ("bluetooth", "Bluetooth", "Conexión de teclados y controladores Bluetooth.", [
   ("bluetooth-1", "Bluetooth",
@@ -251,6 +265,12 @@ TABS = [
   ("ajustes-5", "Aspecto",
    "Pestaña <b>Ajustes</b> → «Aspecto» (la última tarjeta).",
    [("Temas de color", "Seis temas para toda la web: Azul marino (el de la app), Noche verde, Atardecer, Bosque, Escenario rojo y Claro. Se recuerda en ese teléfono o navegador.")]),
+  ("ajustes-6", "Red Wi-Fi y puerto",
+   "Pestaña <b>Ajustes</b> → «Red Wi-Fi y puerto» (la última tarjeta).",
+   [("Red", "«Red propia de la RP» es RP-MIDI-STUDIO, como siempre. «Conectar a mi red Wi-Fi» hace que la RP se una a la red de tu casa o escenario."),
+    ("Nombre de tu red (SSID) y Clave de tu red", "Los datos de tu red. La clave no se muestra; si no la cambias se queda la anterior. Si la red no existe o la clave es mala, la RP vuelve sola a RP-MIDI-STUDIO."),
+    ("Puerto de la web", "Número de puerto de esta página: 80 (el normal, sin escribir nada más) o uno entre 1024 y 65535, por ejemplo 8080; entonces la dirección termina en «:8080». Al cambiarlo la RP reinicia la aplicación unos segundos."),
+    ("Guardar y aplicar", "Aplica la red y el puerto. Abajo aparecen las direcciones donde abrir la web; con tu red también sirve http://midistudio.local (según el teléfono).")]),
  ]),
 ]
 

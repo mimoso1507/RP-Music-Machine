@@ -37,6 +37,39 @@
    ]
   }
  ],
+ "piano": [
+  {
+   "title": "",
+   "file": "piano-1.png",
+   "items": [
+    "label: Canal 1 2 3 4 5 6 7 8 9 10 (batería) 11 12 13 14 15 16",
+    "option: 1",
+    "option: 2",
+    "option: 3",
+    "option: 4",
+    "option: 5",
+    "option: 6",
+    "option: 7",
+    "option: 8",
+    "option: 9",
+    "option: 10 (batería)",
+    "option: 11",
+    "option: 12",
+    "option: 13",
+    "option: 14",
+    "option: 15",
+    "option: 16",
+    "button: Octava −",
+    "span: Do3",
+    "button: Octava +",
+    "button: −",
+    "span: 21",
+    "button: +",
+    "button: Sustain",
+    "button: Pánico"
+   ]
+  }
+ ],
  "mezcla": [
   {
    "title": "",
@@ -48,7 +81,10 @@
     "button: Batería estándar",
     "button: Panpot",
     "button: Reverb",
-    "button: Chorus"
+    "button: Chorus",
+    "button: −",
+    "span: 12",
+    "button: +"
    ]
   }
  ],
@@ -169,6 +205,14 @@
     "label: Velocidad (Hz)",
     "label: Profundidad (ms)"
    ]
+  },
+  {
+   "title": "Sustain automático",
+   "file": "efectos-4.png",
+   "items": [
+    "p: Mantiene las notas sonando después de soltar la última tecla, sin pedal. Con el tiempo que elijas aquí.",
+    "label: Tiempo (segundos)"
+   ]
   }
  ],
  "bluetooth": [
@@ -177,6 +221,7 @@
    "file": "bluetooth-1.png",
    "items": [
     "p: Enciende tu ESP32 BLE-MIDI o pon tu teclado Bluetooth en modo de emparejamiento y pulsa Buscar. Los dispositivos guardados se reconectan solos al encenderlos, también en modo LIVE.",
+    "p: No hay ningún adaptador Bluetooth.",
     "button: Buscar dispositivos",
     "p: No hay dispositivos. Pulsa Buscar."
    ]
@@ -1186,6 +1231,21 @@
     "button: Bosque",
     "button: Escenario rojo",
     "button: Claro"
+   ]
+  },
+  {
+   "title": "Red Wi-Fi y puerto",
+   "file": "ajustes-6.png",
+   "items": [
+    "p: Elige si la RP crea su propia red o se conecta a la tuya. Si no logra conectarse a tu red, vuelve sola a RP-MIDI-STUDIO.",
+    "label: Red Red propia de la RP (RP-MIDI-STUDIO) Conectar a mi red Wi-Fi",
+    "option: Red propia de la RP (RP-MIDI-STUDIO)",
+    "option: Conectar a mi red Wi-Fi",
+    "label: Nombre de tu red (SSID)",
+    "label: Clave de tu red",
+    "label: Puerto de la web",
+    "button: Guardar y aplicar",
+    "p: Direcciones de la RP: http://192.0.2.2"
    ]
   }
  ],

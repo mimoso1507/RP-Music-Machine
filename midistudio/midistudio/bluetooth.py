@@ -69,7 +69,8 @@ class Bluetooth:
 
     def start(self):
         try:
-            subprocess.run(["rfkill", "unblock", "bluetooth"], capture_output=True)
+            from . import hardware
+            hardware.prefer_usb_bluetooth()      # dongle USB si lo hay; si no, el interno
             self.proc = subprocess.Popen(["bluetoothctl"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                          stderr=subprocess.STDOUT, text=True, bufsize=1)
         except OSError as e:
@@ -79,6 +80,16 @@ class Bluetooth:
         for c in ("power on", "agent KeyboardDisplay", "default-agent", "pairable on"):
             self._send(c)
         threading.Thread(target=self._autoconnect_loop, daemon=True, name="bt-auto").start()
+
+    def restart(self):
+        """Vuelve a abrir bluetoothctl (al enchufar o quitar el dongle USB cambia el adaptador)."""
+        try:
+            if self.proc and self.proc.poll() is None:
+                self.proc.terminate()
+        except OSError:
+            pass
+        time.sleep(1.0)
+        self.start()
 
     def _send(self, line):
         if self.proc and self.proc.poll() is None:

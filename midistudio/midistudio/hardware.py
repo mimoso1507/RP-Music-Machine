@@ -201,6 +201,75 @@ def wifi_ap(on, ssid=None, password=None):
     return True
 
 
+def bt_adapters(base="/sys/class/bluetooth"):
+    """Adaptadores Bluetooth de la RP: el interno y los dongles USB (por ejemplo el TP-Link UB500)."""
+    out = []
+    try:
+        names = sorted(n for n in os.listdir(base) if re.fullmatch(r"hci\d+", n))
+    except OSError:
+        return out
+    for n in names:
+        real = os.path.realpath(os.path.join(base, n))
+        usb = "/usb" in real
+        name, d = "", real
+        for _ in range(6):                        # el nombre del producto está en la carpeta del dispositivo USB
+            d = os.path.dirname(d)
+            f = os.path.join(d, "product")
+            if os.path.isfile(f):
+                try:
+                    name = open(f).read().strip()
+                except OSError:
+                    pass
+                break
+        out.append({"id": n, "usb": usb, "name": name or ("Dongle Bluetooth USB" if usb else "Bluetooth interno")})
+    return out
+
+
+def prefer_usb_bluetooth():
+    """Si hay un dongle Bluetooth USB se usa ese y se apaga el interno: el interno comparte la antena con el Wi-Fi,
+    así que con el dongle el Wi-Fi y el Bluetooth funcionan a la vez sin pasar a modo LIVE. Sin dongle se usa el interno.
+    Devuelve {"using": "usb"|"internal"|"none", "name": ..., "adapters": [...]}."""
+    ads = bt_adapters()
+    usb = [a for a in ads if a["usb"]]
+    code, out = run("rfkill", "-rn", "-o", "ID,DEVICE,TYPE", "list", "bluetooth")
+    ids = {}
+    if code == 0:
+        for ln in out.splitlines():
+            parts = ln.split()
+            if len(parts) >= 2:
+                ids[parts[1]] = parts[0]
+    for a in ads:
+        if not a["usb"] and a["id"] in ids:
+            run("rfkill", "block" if usb else "unblock", ids[a["id"]])
+    for a in usb:
+        if a["id"] in ids:
+            run("rfkill", "unblock", ids[a["id"]])
+    use = usb[0] if usb else (ads[0] if ads else None)
+    return {"using": "usb" if usb else ("internal" if ads else "none"), "name": use["name"] if use else "",
+            "adapters": ads}
+
+
+def wifi_client(ssid, password="", timeout=45):
+    """Conecta la RP a una red Wi-Fi existente (apaga antes su propio punto de acceso)."""
+    run("rfkill", "unblock", "wifi")
+    run("nmcli", "radio", "wifi", "on")
+    run("nmcli", "connection", "down", AP_CONNECTION)
+    run("nmcli", "connection", "delete", ssid)          # perfil viejo (clave que cambió)
+    cmd = ["nmcli", "-w", str(timeout), "device", "wifi", "connect", ssid]
+    if password:
+        cmd += ["password", password]
+    code, out = run(*cmd, timeout=timeout + 15)
+    if code != 0:
+        log.warning("No se pudo conectar a la red %s: %s", ssid, out.strip())
+    return code == 0
+
+
+def ip_addresses():
+    """Direcciones IPv4 de la RP (para decirte dónde abrir la web)."""
+    code, out = run("hostname", "-I")
+    return [a for a in out.split() if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", a)] if code == 0 else []
+
+
 def set_country(code):
     if re.fullmatch(r"[A-Z]{2}", code or ""):
         run("iw", "reg", "set", code)

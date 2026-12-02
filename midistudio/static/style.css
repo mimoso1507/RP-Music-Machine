@@ -184,3 +184,30 @@ a.btnlink { display: inline-block; text-decoration: none; background: var(--item
 #mezcla .strips, #mezcla .strip, #mezcla .mix-side { height: 100%; }
 #mezcla .strip .fader, #mezcla .mix-side .fader { flex: 1 1 0; height: auto !important; min-height: 60px; }
 #mezcla main, main:has(#mezcla.on) { padding-bottom: 12px; }
+/* Mezcla: luz verde tenue = canal activo; fuerte = está sonando ahora */
+#mezcla .strip .led.on { background: #0f5a3a; border-color: #0f5a3a; box-shadow: none; }
+#mezcla .strip .led.on.live { background: #5dffb0; border-color: #5dffb0; box-shadow: 0 0 10px 3px #5dffb0; }
+#mezcla .strip.playing .inst { border-color: var(--ok); color: var(--ok); }
+
+/* Piano virtual (solo en horizontal) */
+.piano-rotate { display: none; text-align: center; padding: 40px 16px; color: var(--muted); }
+@media (orientation: portrait) { #piano .pv-wrap { display: none; } .piano-rotate { display: block; } }
+#piano .pv-wrap.card { padding: 8px; margin-bottom: 0; }
+.pv-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.pv-top button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.pv-keys { position: relative; width: 100%; height: calc(100vh - 230px); height: calc(100dvh - 230px); min-height: 140px;
+  touch-action: none; user-select: none; -webkit-user-select: none; }
+.pv-keys .k { position: absolute; top: 0; bottom: 0; border: 1px solid #222; border-radius: 0 0 8px 8px; background: #f2f3ff; }
+.pv-keys .k.b { background: #111; z-index: 2; bottom: 38%; border-radius: 0 0 5px 5px; }
+.pv-keys .k.down { background: var(--accent); }
+
+/* Mezcla: cuántos canales se ven a la vez (botones − y + de la derecha) */
+#mezcla .strip, #mezcla .strip { flex: 0 0 calc(100% / var(--mx-vis, 12)); min-width: 0; }
+@media (orientation: landscape) and (max-height: 520px) { #mezcla .strip { flex-basis: calc(100% / var(--mx-vis, 12)); } }
+.zoom { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: center; font-size: 12px; color: var(--muted); }
+.zoom button { padding: 4px 9px; font-size: 14px; }
+.mix-side .zoom { width: 100%; }
+#mezcla .mix-side { overflow-y: auto; gap: 4px; }
+#mezcla .mix-side .zoom { flex-wrap: nowrap; gap: 2px; }
+#mezcla .mix-side .zoom button { padding: 3px 8px; }
+#mezcla .mix-side button[data-knob] { padding: 5px 2px; }

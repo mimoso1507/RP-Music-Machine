@@ -18,6 +18,7 @@
 
 <nav id="tabs">
   <button data-tab="inicio" class="on">Inicio</button>
+  <button data-tab="piano">Piano</button>
   <button data-tab="mezcla">Mezcla</button>
   <button data-tab="sonidos">Sonidos</button>
   <button data-tab="canales">Canales</button>
@@ -81,6 +82,23 @@
     </div>
   </section>
 
+  <!-- PIANO -->
+  <section id="piano" class="tab">
+    <div class="piano-rotate">Gira el teléfono: el piano se usa en horizontal.</div>
+    <div class="pv-wrap card">
+      <div class="pv-top">
+        <label>Canal <select id="pv-ch"></select></label>
+        <button id="pv-oct-dn">Octava −</button>
+        <span id="pv-oct" class="value">Do3</span>
+        <button id="pv-oct-up">Octava +</button>
+        <span class="zoom">Teclas <button id="pv-keys-dn">−</button><span id="pv-n" class="value">21</span><button id="pv-keys-up">+</button></span>
+        <button id="pv-sus">Sustain</button>
+        <button id="pv-panic" class="danger">Pánico</button>
+      </div>
+      <div class="pv-keys" id="pv-keys"></div>
+    </div>
+  </section>
+
   <!-- MEZCLA -->
   <section id="mezcla" class="tab">
     <div class="mix-rotate"><h2>Gira el teléfono</h2><p class="hint">La mezcla se usa en horizontal. Pon el teléfono de lado.</p></div>
@@ -93,6 +111,7 @@
           <button data-knob="cho">Chorus</button>
           <input type="range" id="mx-master" class="fader" min="0" max="2" step="0.01" orient="vertical">
           <b>Master</b>
+          <span class="zoom"><button id="mx-vis-dn">−</button><span id="mx-vis" class="value">12</span><button id="mx-vis-up">+</button></span>
         </div>
       </div>
       <div id="mx-more" class="mix-more hidden"></div>
@@ -150,6 +169,11 @@
       <div class="slider"><label>Velocidad (Hz)</label><input type="range" id="cho-speed" min="0.1" max="5" step="0.05"><span></span></div>
       <div class="slider"><label>Profundidad (ms)</label><input type="range" id="cho-depth" min="0" max="20" step="0.5"><span></span></div>
     </div>
+      <div class="card">
+      <h2>Sustain automático <label class="switch"><input type="checkbox" id="as-on"><span></span></label></h2>
+      <p class="hint">Mantiene las notas sonando después de soltar la última tecla, sin pedal. Con el tiempo que elijas aquí.</p>
+      <div class="slider"><label>Tiempo (segundos)</label><input type="range" id="as-time" min="0.2" max="15" step="0.1"><span></span></div>
+    </div>
   </section>
 
   <!-- BLUETOOTH -->
@@ -158,6 +182,7 @@
       <h2>Bluetooth</h2>
       <p class="hint">Enciende tu ESP32 BLE-MIDI o pon tu teclado Bluetooth en modo de emparejamiento y pulsa Buscar.
         Los dispositivos guardados se reconectan solos al encenderlos, también en modo LIVE.</p>
+      <p class="hint" id="bt-adapter"></p>
       <div id="passkey" class="passkey hidden"></div>
       <div class="row"><button id="bt-scan" class="primary">Buscar dispositivos</button></div>
       <div id="bt-list" class="list"></div>
@@ -393,6 +418,23 @@
       <h2>Aspecto</h2>
       <p class="hint">Color de toda la web. Se recuerda en este teléfono o navegador.</p>
       <div id="theme-list" class="themes"></div>
+    </div>
+      <div class="card">
+      <h2>Red Wi-Fi y puerto</h2>
+      <p class="hint">Elige si la RP crea su propia red o se conecta a la tuya. Si no logra conectarse a tu red, vuelve sola a RP-MIDI-STUDIO.</p>
+      <div class="form">
+        <label>Red <select id="net-mode">
+          <option value="ap">Red propia de la RP (RP-MIDI-STUDIO)</option>
+          <option value="client">Conectar a mi red Wi-Fi</option>
+        </select></label>
+        <div id="net-client">
+          <label>Nombre de tu red (SSID) <input type="text" id="net-ssid" maxlength="32" autocomplete="off"></label>
+          <label>Clave de tu red <input type="password" id="net-pass" autocomplete="new-password" placeholder="(se deja como está si no la cambias)"></label>
+        </div>
+        <label>Puerto de la web <input type="number" id="net-port" min="80" max="65535"></label>
+        <div class="row"><button id="net-save" class="primary">Guardar y aplicar</button></div>
+        <p class="hint" id="net-info"></p>
+      </div>
     </div>
   </section>
   <!-- MANUAL -->

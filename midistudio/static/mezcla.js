@@ -32,6 +32,18 @@ renderThemes();
 
 // ---------- Mezcla en vivo ----------
 let MX_KNOB = "pan", MX_SEL = 0, MX_BASE = 60, MX_MUTED = [];
+const store = {
+  get: (k, d) => { try { const v = +localStorage.getItem(k); return v >= 1 ? v : d; } catch (e) { return d; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* sin almacenamiento */ } },
+};
+let MX_VIS = Math.max(4, Math.min(16, store.get("mx-vis", 12)));
+function showVis() {
+  $("#mezcla").style.setProperty("--mx-vis", MX_VIS);
+  $("#mx-vis").textContent = MX_VIS;
+}
+$("#mx-vis-up").addEventListener("click", () => { MX_VIS = Math.min(16, MX_VIS + 1); store.set("mx-vis", MX_VIS); showVis(); });
+$("#mx-vis-dn").addEventListener("click", () => { MX_VIS = Math.max(4, MX_VIS - 1); store.set("mx-vis", MX_VIS); showVis(); });
+showVis();
 const MX_LAB = { pan: "Panpot", rev: "Reverb", cho: "Chorus" };
 const instName = {};
 
@@ -108,7 +120,24 @@ function mixerStatus(s) {
     st.querySelector("[data-mute]").classList.toggle("act", m);
     st.querySelector("[data-led]").classList.toggle("on", !m);
   });
+  if (s.active) liveLeds(s.active);
 }
+
+// La luz verde de cada canal se enciende fuerte mientras suena; la pestaña Mezcla la consulta 4 veces por segundo.
+function liveLeds(active) {
+  $$("#mx-strips .strip").forEach((st) => {
+    const on = active.includes(+st.dataset.ch);
+    st.querySelector("[data-led]").classList.toggle("live", on);
+    st.classList.toggle("playing", on);
+  });
+}
+setInterval(async () => {
+  if (document.hidden || !$("#mezcla").classList.contains("on")) return;
+  try {
+    const j = await (await fetch("/api/activity")).json();
+    mixerStatus({ muted: j.muted, active: j.active });
+  } catch (e) { /* sin conexión */ }
+}, 250);
 
 async function openMore(i) {
   MX_SEL = i;
@@ -157,3 +186,61 @@ $$("[data-knob]").forEach((b) => b.addEventListener("click", () => {
   $$("#mx-strips .strip").forEach((s) => s._paint());
 }));
 $("#mx-master").addEventListener("input", debounce((e) => { CFG.gain = +e.target.value; api("/api/gain", { value: CFG.gain }); }, 80));
+
+// ---------- Piano virtual (pestaña Piano, en horizontal) ----------
+let PV_CH = 0, PV_BASE = 48, PV_SUS = false, PV_N = Math.max(8, Math.min(36, store.get("pv-n", 21)));
+function renderPianoChannels() {
+  const sel = $("#pv-ch");
+  if (!sel || !CFG) return;
+  sel.innerHTML = "";
+  CFG.channels.forEach((c, i) => sel.append(el("option", { value: i, selected: i === PV_CH }, i === 9 ? "10 (batería)" : String(i + 1))));
+}
+$("#pv-ch").addEventListener("change", (e) => { PV_CH = +e.target.value; });
+function buildVirtualPiano() {
+  const keys = $("#pv-keys");
+  keys.innerHTML = "";
+  const white = [0, 2, 4, 5, 7, 9, 11], blackAt = { 0: 1, 1: 3, 3: 6, 4: 8, 5: 10 };
+  const N = PV_N, w = 100 / N;                             // teclas blancas a la vista
+  const down = new Map();
+  const note = (n, on) => api("/api/note", { ch: PV_CH, note: n, on }).catch(() => {});
+  const mk = (semi, left, width, cls) => {
+    const n = PV_BASE + semi;
+    const k = el("div", { class: "k " + cls, style: `left:${left}%;width:${width}%` });
+    k.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      if (down.has(e.pointerId)) return;
+      k.setPointerCapture(e.pointerId);
+      down.set(e.pointerId, n);
+      k.classList.add("down");
+      note(n, true);
+    });
+    const up = (e) => {
+      if (!down.has(e.pointerId)) return;
+      down.delete(e.pointerId);
+      k.classList.remove("down");
+      note(n, false);
+    };
+    k.addEventListener("pointerup", up);
+    k.addEventListener("pointercancel", up);
+    return k;
+  };
+  for (let i = 0; i < N; i++) keys.append(mk(Math.floor(i / 7) * 12 + white[i % 7], i * w, w, "w"));
+  for (let i = 0; i < N - 1; i++) {
+    if (blackAt[i % 7] !== undefined) keys.append(mk(Math.floor(i / 7) * 12 + blackAt[i % 7], (i + 1) * w - w * 0.3, w * 0.6, "b"));
+  }
+}
+const showPvOct = () => { $("#pv-oct").textContent = `Do${Math.floor(PV_BASE / 12) - 1}`; };
+$("#pv-oct-up").addEventListener("click", () => { PV_BASE = Math.min(84, PV_BASE + 12); showPvOct(); buildVirtualPiano(); });
+$("#pv-oct-dn").addEventListener("click", () => { PV_BASE = Math.max(12, PV_BASE - 12); showPvOct(); buildVirtualPiano(); });
+$("#pv-sus").addEventListener("click", () => {
+  PV_SUS = !PV_SUS;
+  $("#pv-sus").classList.toggle("on", PV_SUS);
+  api("/api/cc", { ch: PV_CH, num: 64, val: PV_SUS ? 127 : 0 }).catch(() => {});
+});
+$("#pv-panic").addEventListener("click", () => { PV_SUS = false; $("#pv-sus").classList.remove("on"); api("/api/action", { action: "panic" }); });
+const setPvN = (n) => { PV_N = Math.max(8, Math.min(36, n)); store.set("pv-n", PV_N); $("#pv-n").textContent = PV_N; buildVirtualPiano(); };
+$("#pv-keys-up").addEventListener("click", () => setPvN(PV_N + 1));
+$("#pv-keys-dn").addEventListener("click", () => setPvN(PV_N - 1));
+$("#pv-n").textContent = PV_N;
+buildVirtualPiano();
+showPvOct();

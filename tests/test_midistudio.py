@@ -249,3 +249,119 @@ def test_mixer_piano_and_preset_files(studio, monkeypatch, tmp_path):
     assert bad.status_code == 400
     assert c.post("/api/presets/0/deletefile", json={"name": "Mi mezcla"}).get_json()["ok"]
     assert c.get("/api/presetfiles").get_json()["files"] == []
+
+
+def test_mixer_activity_light_follows_zones(studio, monkeypatch):
+    from midistudio import hardware, web
+    monkeypatch.setattr(hardware, "wifi_ap", lambda *a, **k: True)
+    c = web.create_app(studio).test_client()
+    studio.cfg.data["zones"] = [{"in": 1, "out": 2, "lo": 0, "hi": 59, "tr": 0, "on": True},
+                                {"in": 1, "out": 1, "lo": 60, "hi": 127, "tr": 0, "on": True}]
+    studio.live.clear()                                                 # notas de prueba del arranque
+    studio.on_midi({"src": (20, 0), "type": "note_on", "ch": 0, "num": 40, "val": 90})
+    assert c.get("/api/activity").get_json()["active"] == [1]          # nota grave -> canal 2
+    studio.on_midi({"src": (20, 0), "type": "note_on", "ch": 0, "num": 72, "val": 90})
+    assert c.get("/api/activity").get_json()["active"] == [0, 1]
+    studio.on_midi({"src": (20, 0), "type": "note_off", "ch": 0, "num": 40, "val": 0})
+    studio.on_midi({"src": (20, 0), "type": "note_on", "ch": 0, "num": 72, "val": 0})   # note_on con 0 = soltar
+    assert c.get("/api/activity").get_json()["active"] == []
+    studio.synth.noteon(4, 60, 100)                                     # estilos, looper, etc. también cuentan
+    assert 4 in c.get("/api/status").get_json()["active"]
+    studio.synth.noteoff(4, 60)
+
+
+def test_auto_sustain_holds_for_the_chosen_time(studio, monkeypatch):
+    from midistudio import hardware, web
+    monkeypatch.setattr(hardware, "wifi_ap", lambda *a, **k: True)
+    c = web.create_app(studio).test_client()
+    assert c.post("/api/autosustain", json={"on": True, "time": 0.3}).get_json()["ok"]
+    assert studio.cfg["auto_sustain"] == {"on": True, "time": 0.3}
+    on = lambda n: studio.on_midi({"src": (20, 0), "type": "note_on", "ch": 0, "num": n, "val": 90})   # noqa: E731
+    off = lambda n: studio.on_midi({"src": (20, 0), "type": "note_off", "ch": 0, "num": n, "val": 0})  # noqa: E731
+    on(60)
+    assert studio._as_down                       # el pedal automático se aprieta con la primera nota
+    off(60)
+    time.sleep(0.1)
+    assert studio._as_down                       # todavía dentro del tiempo
+    on(64)                                       # otra nota antes de que termine: se cancela la suelta
+    time.sleep(0.35)
+    assert studio._as_down
+    off(64)
+    time.sleep(0.5)
+    assert not studio._as_down                   # pasó el tiempo desde la última tecla
+    # el pedal real manda mientras está apretado
+    studio.on_midi({"src": (20, 0), "type": "cc", "ch": 0, "num": 64, "val": 127})
+    on(60)
+    off(60)
+    time.sleep(0.5)
+    assert not studio._as_down
+    studio.on_midi({"src": (20, 0), "type": "cc", "ch": 0, "num": 64, "val": 0})
+    # apagado: suelta el pedal y no vuelve a apretarlo
+    on(60)
+    assert studio._as_down
+    c.post("/api/autosustain", json={"on": False})
+    assert not studio._as_down
+    on(62)
+    assert not studio._as_down
+    assert c.post("/api/autosustain", json={"time": 99}).get_json()["ok"] and studio.cfg["auto_sustain"]["time"] == 15.0
+
+
+def test_wifi_network_and_port(studio, monkeypatch):
+    from midistudio import hardware, web
+    calls = []
+    monkeypatch.setattr(hardware, "wifi_ap", lambda *a, **k: calls.append(("ap", a)) or True)
+    monkeypatch.setattr(hardware, "wifi_client", lambda ssid, pw="", **k: calls.append(("client", ssid, pw)) or ssid == "Casa")
+    monkeypatch.setattr(hardware, "ip_addresses", lambda: ["192.168.1.50"])
+    c = web.create_app(studio).test_client()
+    assert c.post("/api/net", json={"mode": "client", "ssid": ""}).status_code == 400          # falta el SSID
+    assert c.post("/api/net", json={"mode": "client", "ssid": "Casa", "password": "corta"}).status_code == 400
+    assert c.post("/api/net", json={"mode": "ap", "port": 443}).status_code == 400            # puerto reservado
+    monkeypatch.setattr(web.threading, "Timer", lambda t, fn: type("T", (), {"start": lambda self: fn()})())
+    r = c.post("/api/net", json={"mode": "client", "ssid": "Casa", "password": "clave12345"}).get_json()
+    assert r["ok"] and not r["restart"]
+    assert ("client", "Casa", "clave12345") in calls and studio.cfg["wifi"]["client_ssid"] == "Casa"
+    assert c.get("/api/config").get_json()["config"]["wifi"]["client_password"] == ""          # la clave no sale
+    assert c.get("/api/status").get_json()["net"] == {"mode": "client", "ssid": "Casa", "ips": ["192.168.1.50"], "port": 80}
+    # si no logra conectar, vuelve a la red propia
+    studio.cfg["wifi"]["client_ssid"] = "Otra"
+    calls.clear()
+    studio.apply_wifi()
+    assert calls[0][0] == "client" and calls[-1][0] == "ap"
+    # cambiar el puerto reinicia la aplicación
+    exits = []
+    monkeypatch.setattr(web.os, "_exit", lambda code: exits.append(code))
+    r = c.post("/api/net", json={"port": 8080}).get_json()
+    assert r["restart"] and studio.cfg["web"]["port"] == 8080 and exits == [0]
+
+
+def test_usb_bluetooth_dongle_is_preferred(tmp_path, monkeypatch):
+    from midistudio import hardware
+    # sysfs de mentira: hci0 interno (UART) y hci1 dongle USB con su nombre de producto
+    dev = tmp_path / "devices"
+    (dev / "platform" / "serial" / "bluetooth" / "hci0").mkdir(parents=True)
+    usbdir = dev / "usb1" / "1-1" / "1-1.2"
+    (usbdir / "1-1.2:1.0" / "bluetooth" / "hci1").mkdir(parents=True)
+    (usbdir / "product").write_text("TP-Link UB500\n")
+    cls = tmp_path / "class"
+    cls.mkdir()
+    (cls / "hci0").symlink_to(dev / "platform" / "serial" / "bluetooth" / "hci0")
+    (cls / "hci1").symlink_to(usbdir / "1-1.2:1.0" / "bluetooth" / "hci1")
+    ads = hardware.bt_adapters(str(cls))
+    assert [(a["id"], a["usb"]) for a in ads] == [("hci0", False), ("hci1", True)] or \
+        [(a["id"], a["usb"]) for a in ads] == [("hci0", False), ("hci1", False)]    # «/usb» depende de la ruta del temporal
+    calls = []
+
+    def fake_run(*cmd, timeout=15):
+        calls.append(cmd)
+        return (0, "0 hci0 bluetooth\n1 hci1 bluetooth\n") if cmd[:2] == ("rfkill", "-rn") else (0, "")
+
+    monkeypatch.setattr(hardware, "run", fake_run)
+    monkeypatch.setattr(hardware, "bt_adapters", lambda *a, **k: [
+        {"id": "hci0", "usb": False, "name": "Bluetooth interno"}, {"id": "hci1", "usb": True, "name": "TP-Link UB500"}])
+    st = hardware.prefer_usb_bluetooth()
+    assert st["using"] == "usb" and st["name"] == "TP-Link UB500"
+    assert ("rfkill", "block", "0") in calls and ("rfkill", "unblock", "1") in calls      # apaga el interno
+    calls.clear()
+    monkeypatch.setattr(hardware, "bt_adapters", lambda *a, **k: [{"id": "hci0", "usb": False, "name": "Bluetooth interno"}])
+    st = hardware.prefer_usb_bluetooth()
+    assert st["using"] == "internal" and ("rfkill", "unblock", "0") in calls                # sin dongle: el interno

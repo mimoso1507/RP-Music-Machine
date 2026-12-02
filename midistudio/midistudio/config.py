@@ -243,11 +243,16 @@ DEFAULTS = {
     # {"id", "kind": "key|midi", "key", "device", "type", "ch", "num", "mode": "*|synth|styles|...", "action", "arg"}
     "direct": [],
     "sustain_latch": False,
+    # Sustain automático: mantiene las notas «time» segundos después de soltar la última tecla
+    "auto_sustain": {"on": False, "time": 2.0},
     "display": {"enabled": False, "rotation": 0x28, "dc": 25, "rst": 26, "touch_cs": 1,
                 "touch_irq": 5, "mhz": 32,
                 "touch": {"calibrated": False, "swap_xy": True, "inv_x": False, "inv_y": False,
                           "x_min": 200, "x_max": 3900, "y_min": 200, "y_max": 3900}},
-    "wifi": {"country": "MX", "ssid": "RP-MIDI-STUDIO", "password": "midistudio"},
+    "wifi": {"country": "MX", "ssid": "RP-MIDI-STUDIO", "password": "midistudio",
+             # mode «ap»: la RP crea su propia red; «client»: se conecta a tu red (si falla, vuelve a la propia)
+             "mode": "ap", "client_ssid": "", "client_password": ""},
+    "web": {"port": 80},
 }
 
 

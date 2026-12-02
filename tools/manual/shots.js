@@ -12,7 +12,7 @@ const OUT=process.env.OUT||'midistudio/static/manual';
  const dump={};
  fs.mkdirSync(OUT,{recursive:true});
  for(const t of tabs){
-  if(t==='mezcla')await p.setViewportSize({width:900,height:460});await p.click(`#tabs button[data-tab="${t}"]`);await p.waitForTimeout(900);
+  if(t==='mezcla'||t==='piano')await p.setViewportSize({width:900,height:460});await p.click(`#tabs button[data-tab="${t}"]`);await p.waitForTimeout(900);
   const cards=await p.$$(`#${t} .card`);
   dump[t]=[];
   let i=0;
@@ -27,7 +27,7 @@ const OUT=process.env.OUT||'midistudio/static/manual';
     await c.screenshot({path:`${OUT}/${f}`});
     dump[t].push({title,file:f,items:[...new Set(txt)]});
   }
-  if(t==='mezcla')await p.setViewportSize({width:430,height:900});
+  if(t==='mezcla'||t==='piano')await p.setViewportSize({width:430,height:900});
  }
  fs.writeFileSync(OUT+'/dump.json',JSON.stringify(dump,null,1));
  console.log(Object.entries(dump).map(([k,v])=>k+':'+v.length).join(' '));

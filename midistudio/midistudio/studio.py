@@ -73,6 +73,7 @@ ACTIONS.update({
     "style_quantize": "Estilo: cambiar cuantización",
 })
 ACTIONS.update(ACTIONS_MODES)
+DRUM_CH_INDEX = 9               # canal 10: la batería no lleva sustain
 SLIDER_TARGETS = {"none": "Nada", "reverb": "Reverb", "chorus": "Chorus", "release": "Release",
                   "volume": "Volumen general", "style_volume": "Volumen del estilo", "tempo": "Tempo",
                   "sampler_filter": "Sampler: filtro", "sampler_attack": "Sampler: ataque",
@@ -95,9 +96,18 @@ class Studio(ModesMixin):
         self.mode = "config"
         self.events = collections.deque(maxlen=60)
         self.synth = Synth(lambda: self.cfg["audio"])
+        self.live = {}                     # canal -> {nota: hora}: qué canales suenan (luz de la Mezcla)
+        self.synth.on_note = self.note_activity
         self.card = None
         self.audio_ok = False
         self.restart_wanted = False
+        self.synth_sig = None
+        self.bt_state = {"using": "none", "name": "", "adapters": []}
+        self._as_keys = set()              # teclas apretadas (sustain automático)
+        self._as_down = False              # el pedal automático está apretado
+        self._as_real = False              # el pedal real del teclado está apretado
+        self._as_timer = None
+        self._as_lock = threading.RLock()
         self.midi_devices = []
         self.activity = {}                 # nombre del dispositivo -> hora del último evento
         self.held = {}                     # nota -> hora (para la combinación de teclas)
@@ -171,6 +181,8 @@ class Studio(ModesMixin):
         self._safe("monitor MIDI", self.monitor.start)
         threading.Thread(target=self._synth_loop, daemon=True, name="synth").start()
         threading.Thread(target=self._router_loop, daemon=True, name="router").start()
+        threading.Thread(target=self._wifi_watch, daemon=True, name="wifi").start()
+        threading.Thread(target=self._bt_watch, daemon=True, name="btusb").start()
 
     picolink = None
 
@@ -240,12 +252,65 @@ class Studio(ModesMixin):
             self.cfg.data["last_mode"] = mode
             self.cfg.save()
             self.led.show(mode, self.audio_ok)
-        w = self.cfg["wifi"]
-        threading.Thread(target=hardware.wifi_ap, args=(mode == "config", w["ssid"], w["password"]),
-                         daemon=True).start()
+        threading.Thread(target=self.apply_wifi, daemon=True).start()
         self.buzzer.play("config_on" if mode == "config" else "config_off")
         self.note("Modo CONFIG: Wi-Fi encendido" if mode == "config"
                   else "Modo LIVE: Wi-Fi apagado, prioridad a Bluetooth")
+
+    def apply_wifi(self):
+        """Enciende el Wi-Fi como se haya elegido: red propia o conectada a la tuya. Si tu red falla, vuelve a la propia
+        para que nunca te quedes sin acceso."""
+        w = self.cfg["wifi"]
+        if self.mode != "config":
+            hardware.wifi_ap(False)
+            return
+        if w.get("mode") == "client" and w.get("client_ssid"):
+            self.note(f"Conectando a la red «{w['client_ssid']}»…")
+            if hardware.wifi_client(w["client_ssid"], w.get("client_password", "")):
+                self.wifi_lost = 0
+                self.note(f"Conectada a «{w['client_ssid']}»: web en " + ", ".join(
+                    f"http://{ip}:{self.cfg['web']['port']}" for ip in hardware.ip_addresses()))
+                return
+            self.note("No se pudo conectar a tu red Wi-Fi: se vuelve a la red propia de la RP")
+        hardware.wifi_ap(True, w["ssid"], w["password"])
+
+    def _bt_watch(self):
+        """Detecta el dongle Bluetooth USB al arrancar y al enchufarlo o quitarlo, y elige el adaptador."""
+        last = None
+        while True:
+            try:
+                st = hardware.prefer_usb_bluetooth()
+                self.bt_state = st
+                key = (st["using"], tuple(a["id"] for a in st["adapters"]))
+                if key != last:
+                    if st["using"] == "usb":
+                        self.note(f"Bluetooth: dongle USB «{st['name']}» detectado; se usa en vez del interno "
+                                  "(Wi-Fi y Bluetooth a la vez)")
+                    elif st["using"] == "internal":
+                        self.note("Bluetooth: se usa el interno de la RP (sin dongle USB)")
+                    else:
+                        self.note("Bluetooth: no hay ningún adaptador")
+                    if last is not None:
+                        self.bt.restart()
+                    last = key
+            except Exception:
+                log.exception("Error revisando el adaptador Bluetooth")
+            time.sleep(8)
+
+    def _wifi_watch(self):
+        """Si la RP está conectada a tu red y la pierde por más de un minuto, vuelve a su red propia."""
+        while True:
+            time.sleep(20)
+            try:
+                w = self.cfg["wifi"]
+                if self.mode == "config" and w.get("mode") == "client" and w.get("client_ssid"):
+                    self.wifi_lost = 0 if hardware.ip_addresses() else getattr(self, "wifi_lost", 0) + 1
+                    if self.wifi_lost >= 3:
+                        self.wifi_lost = 0
+                        self.note("Se perdió la red Wi-Fi: se vuelve a la red propia de la RP")
+                        hardware.wifi_ap(True, w["ssid"], w["password"])
+            except Exception:
+                log.exception("Error vigilando el Wi-Fi")
 
     # --- sintetizador ----------------------------------------------------
     def sf_path(self, name):
@@ -254,32 +319,148 @@ class Studio(ModesMixin):
             path = os.path.join(self.sf_dir, DEFAULT_SF)
         return path
 
+    # --- sustain automático ------------------------------------------------
+    def _as_pedal(self, on):
+        self._as_down = on
+        self.synth.cmds([f"cc {i} 64 {127 if on else 0}" for i in range(16) if i != DRUM_CH_INDEX])
+
+    def _as_cancel(self):
+        if self._as_timer:
+            self._as_timer.cancel()
+            self._as_timer = None
+
+    def _as_arm(self):
+        self._as_cancel()
+        t = max(0.1, float(self.cfg["auto_sustain"]["time"]))
+        self._as_timer = threading.Timer(t, self._as_release)
+        self._as_timer.daemon = True
+        self._as_timer.start()
+
+    def _as_release(self):
+        with self._as_lock:
+            self._as_timer = None
+            if self._as_down and not self._as_keys and not self._as_real and self.cfg["auto_sustain"]["on"]:
+                self._as_pedal(False)
+
+    def auto_sustain_set(self, on=None, time_s=None):
+        a = self.cfg["auto_sustain"]
+        with self._as_lock:
+            if time_s is not None:
+                a["time"] = round(max(0.2, min(15.0, float(time_s))), 1)
+            if on is not None:
+                a["on"] = bool(on)
+            if not a["on"]:
+                self._as_cancel()
+                if self._as_down:
+                    self._as_pedal(False)
+            elif self._as_down and not self._as_keys:
+                self._as_arm()                      # el tiempo nuevo vale desde ya
+
+    def _auto_sustain(self, ev):
+        if not self.cfg["auto_sustain"]["on"]:
+            return
+        t = ev["type"]
+        with self._as_lock:
+            if t == "note_on" and ev["val"] > 0:
+                self._as_keys.add((ev["ch"], ev["num"]))
+                self._as_cancel()
+                if not self._as_down and not self._as_real:
+                    self._as_pedal(True)
+            elif t == "note_off" or (t == "note_on" and ev["val"] == 0):
+                self._as_keys.discard((ev["ch"], ev["num"]))
+                if self._as_down and not self._as_keys and not self._as_real:
+                    self._as_arm()
+            elif t == "cc" and ev["num"] == 64:
+                self._as_real = ev["val"] >= 64
+                if self._as_real:
+                    self._as_cancel()
+                else:
+                    self._as_down = False           # el pedal real, al soltarse, suelta también el nuestro
+                    if self._as_keys:
+                        self._as_pedal(True)
+
+    def note_activity(self, ch, n, on):
+        """Apunta qué notas suenan en cada canal de salida (para la luz verde de la Mezcla)."""
+        if not 0 <= ch < 16:
+            return
+        d = self.live.setdefault(ch, {})
+        if on:
+            d[n] = time.time()
+        else:
+            d.pop(n, None)
+
+    def sounding_channels(self):
+        now = time.time()
+        out = []
+        for ch, d in list(self.live.items()):
+            for n, t in list(d.items()):
+                if now - t > 20:
+                    d.pop(n, None)         # una nota sin su «soltar» no deja la luz prendida para siempre
+            if d:
+                out.append(ch)
+        return sorted(out)
+
+    def _zone_outs(self, cin, note):
+        """Canales de salida a los que llega una nota de entrada, según las zonas (split / layer)."""
+        outs = set()
+        for z in self.router_zones():
+            if not z.get("on", True):
+                continue
+            zin = int(z.get("in", 0))
+            if zin and zin - 1 != cin:
+                continue
+            if not int(z.get("lo", 0)) <= note <= int(z.get("hi", 127)):
+                continue
+            out = int(z.get("out", 0))
+            outs.add(cin if out == 0 else out - 1)
+        return outs
+
+    def _card_signature(self, card):
+        """Huella del dispositivo de reproducción de la tarjeta: cambia cuando la tarjeta USB se reconecta."""
+        try:
+            st = os.stat(f"/dev/snd/pcmC{card['num']}D0p")
+            return (st.st_ino, st.st_ctime_ns)
+        except (OSError, TypeError, KeyError):
+            return None
+
     def _synth_loop(self):
         while True:
             try:
                 card = hardware.pick_card(self.cfg["audio"]["device"])
                 device = f"plughw:CARD={card['id']},DEV=0" if card else None
-                need = self.restart_wanted or (device and (device != self.synth.device or not self.synth.running()))
+                sig = self._card_signature(card)
+                # Si la organeta se apaga y enciende rápido, la tarjeta vuelve con el mismo nombre pero FluidSynth queda
+                # pegado a la anterior: el cambio en el archivo del dispositivo lo delata.
+                replugged = bool(device and self.synth.running() and sig and self.synth_sig and sig != self.synth_sig)
+                need = self.restart_wanted or replugged or (
+                    device and (device != self.synth.device or not self.synth.running()))
                 if need and device:
                     self.restart_wanted = False
                     self.card = card
                     self.note(f"Audio por: {card['name']}")
                     if self.synth.start(device):
                         self.start_fails = 0
+                        self.synth_sig = sig
                         self.apply_all()
                         hardware.set_card_volume(card["num"], self.cfg["audio"]["card_volume"])
                     else:
-                        # Algunas tarjetas USB no aceptan buffers tan chicos: se prueban otros cada vez
+                        # Al encender la organeta la tarjeta USB tarda unos segundos en estar lista: se reintenta con el
+                        # mismo buffer y solo después de varios fallos se prueban buffers más grandes, sin tocar el
+                        # que elegiste en Ajustes (el temporal se olvida al reconectar la tarjeta).
                         self.start_fails = getattr(self, "start_fails", 0) + 1
-                        steps = [(64, 3), (128, 3), (256, 3), (512, 4)]
+                        a = self.cfg["audio"]
+                        steps = [(a["period"], a["periods"])] * 3 + [(128, 3), (256, 3), (512, 4)]
                         per, pers = steps[min(self.start_fails, len(steps) - 1)]
-                        self.cfg.data["audio"]["period"], self.cfg.data["audio"]["periods"] = per, pers
+                        self.synth.buf_override = None if (per, pers) == (a["period"], a["periods"]) else (per, pers)
                         self.restart_wanted = True
-                        self.note(f"FluidSynth no pudo abrir la tarjeta de audio; se prueba buffer {per} x {pers}")
-                        time.sleep(3)
+                        self.note(f"FluidSynth no pudo abrir la tarjeta de audio; reintento con buffer {per} x {pers}")
+                        time.sleep(1.5)
                 elif not device and self.synth.running():
                     self.synth.stop()
                     self.note("Tarjeta de audio desconectada")
+                if not device:
+                    self.start_fails = 0
+                    self.synth.buf_override = None      # al volver la tarjeta se empieza otra vez con tu buffer
                 if not device:
                     self.card = None
                 ok = self.synth.running()
@@ -417,6 +598,11 @@ class Studio(ModesMixin):
             self.held[ev["num"]] = time.time()
         elif ev["type"] == "note_off":
             self.held.pop(ev["num"], None)
+        self._auto_sustain(ev)
+        if ev["type"] in ("note_on", "note_off"):
+            on = ev["type"] == "note_on" and ev.get("val", 1) > 0
+            for out in self._zone_outs(ev["ch"], ev["num"]):
+                self.note_activity(out, ev["num"], on)
         if self.learn and self.learn["kind"] == "midi" and ev["type"] in ("note_on", "cc", "pc"):
             if ev["type"] != "cc" or ev["val"] >= 64:
                 self.learn["result"] = {"device": dev, "type": ev["type"].replace("note_on", "note"),
@@ -811,7 +997,7 @@ class Studio(ModesMixin):
 
     # --- presets ---------------------------------------------------------
     PRESET_KEYS = ("channels", "zones", "reverb", "chorus", "gain", "transpose", "release", "arp",
-                   "metronome", "sustain_latch")
+                   "metronome", "sustain_latch", "auto_sustain")
 
     def save_preset(self, slot, name):
         snap = {k: copy.deepcopy(self.cfg[k]) for k in self.PRESET_KEYS}
@@ -896,6 +1082,7 @@ class Studio(ModesMixin):
             "midi": devs,
             "hid": self.hid.names(),
             "passkey": self.bt.passkey,
+            "bt_adapter": {"using": self.bt_state["using"], "name": self.bt_state["name"]},
             "scanning": self.bt.scanning,
             "events": list(self.events)[:25],
             "system": hardware.system_info(),
@@ -904,6 +1091,9 @@ class Studio(ModesMixin):
             "reverb_on": self.cfg["reverb"]["on"],
             "chorus_on": self.cfg["chorus"]["on"],
             "muted": sorted(self.muted),
+            "net": {"mode": self.cfg["wifi"].get("mode", "ap"), "ssid": self.cfg["wifi"].get("client_ssid", ""),
+                    "ips": hardware.ip_addresses(), "port": self.cfg["web"]["port"]},
+            "active": self.sounding_channels(),
             "preset": self.preset_index,
             "panel": {"mode": self.pmode, "screen": self.ui.screen, "nav": self.ui.nav,
                       "display": self.display.ok, "leds": bool(self.leds.strip),

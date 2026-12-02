@@ -53,10 +53,15 @@ def create_app(studio):
     def status():
         return jsonify(studio.status())
 
+    @app.get("/api/activity")
+    def activity():
+        """Canales que suenan ahora: lo consulta la pestaña Mezcla varias veces por segundo."""
+        return jsonify(active=studio.sounding_channels(), muted=sorted(studio.muted))
+
     @app.get("/api/config")
     def config():
         d = dict(cfg.data)
-        d["wifi"] = dict(d["wifi"], password="")      # no se manda la clave
+        d["wifi"] = dict(d["wifi"], password="", client_password="")      # no se mandan las claves
         return jsonify(config=d, actions=ACTIONS, actions_with_channel=ACTIONS_WITH_CHANNEL,
                        cards=hardware.sound_cards(), soundfonts=list_sf())
 
@@ -501,6 +506,48 @@ def create_app(studio):
             studio.synth.noteon(ch, n, int(num(b.get("vel", 100), 1, 127, int)))
         else:
             studio.synth.noteoff(ch, n)
+        return ok()
+
+    @app.post("/api/autosustain")
+    def autosustain():
+        b = body()
+        studio.auto_sustain_set(b.get("on"), b.get("time"))
+        cfg.save()
+        return ok()
+
+    @app.post("/api/net")
+    def net():
+        """Red Wi-Fi (propia o la tuya) y puerto de la web. Se aplica a los 2 segundos para que la respuesta salga."""
+        b, w = body(), cfg["wifi"]
+        mode = b.get("mode", w.get("mode", "ap"))
+        if mode not in ("ap", "client"):
+            return jsonify(ok=False, error="modo inválido"), 400
+        ssid = str(b.get("ssid", w.get("client_ssid", "")))[:32]
+        pw = b.get("password")
+        pw = w.get("client_password", "") if pw in (None, "") and ssid == w.get("client_ssid") else str(pw or "")
+        if mode == "client" and not ssid:
+            return jsonify(ok=False, error="Escribe el nombre (SSID) de tu red"), 400
+        if pw and not 8 <= len(pw) <= 63:
+            return jsonify(ok=False, error="La clave debe tener de 8 a 63 caracteres"), 400
+        port = int(num(b.get("port", cfg["web"]["port"]), 1, 65535, int))
+        if port != 80 and port < 1024:
+            return jsonify(ok=False, error="El puerto debe ser 80 o un número entre 1024 y 65535"), 400
+        changed_port = port != cfg["web"]["port"]
+        w.update(mode=mode, client_ssid=ssid, client_password=pw)
+        cfg.data["web"]["port"] = port
+        cfg.save_now()
+        if changed_port:
+            threading.Timer(2.0, lambda: os._exit(0)).start()      # el servicio arranca de nuevo con el puerto nuevo
+        else:
+            threading.Timer(2.0, studio.apply_wifi).start()
+        return jsonify(ok=True, restart=changed_port, port=port)
+
+    @app.post("/api/cc")
+    def cc():
+        """Control MIDI suelto desde la web (el sustain del piano virtual)."""
+        b = body()
+        studio.synth.cc(int(num(b.get("ch", 0), 0, 15, int)), int(num(b.get("num", 64), 0, 127, int)),
+                        int(num(b.get("val", 0), 0, 127, int)))
         return ok()
 
     # --- presets ---------------------------------------------------------

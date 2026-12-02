@@ -66,6 +66,8 @@ async function loadConfig() {
   renderSoundfonts();
   renderChannels();
   renderMixer();
+  renderPianoChannels();
+  renderNet();
   renderZones();
   renderEffects();
   renderPresets();
@@ -86,6 +88,13 @@ async function poll() {
     $("#transpose-val").textContent = (s.transpose > 0 ? "+" : "") + s.transpose;
     renderMidi(s.midi);
     mixerStatus(s);
+    netStatus(s);
+    const ba = s.bt_adapter, bx = $("#bt-adapter");
+    if (ba && bx) {
+      bx.textContent = ba.using === "usb" ? `Adaptador: dongle USB «${ba.name}». Con el dongle el Wi-Fi y el Bluetooth funcionan a la vez; no hace falta el modo LIVE.`
+        : ba.using === "internal" ? "Adaptador: el Bluetooth interno de la RP, que comparte antena con el Wi-Fi. Con un dongle Bluetooth USB se usa el dongle y se evita ese problema."
+        : "No hay ningún adaptador Bluetooth.";
+    }
     $("#hid-names").textContent = s.hid.length ? s.hid.join(", ") : "ninguno";
     const sys = s.system;
     $("#sys-info").innerHTML = "";
@@ -259,6 +268,10 @@ function renderEffects() {
   bindSlider("#cho-level", c.level, (v) => v.toFixed(1), (v) => api("/api/chorus", { level: v }));
   bindSlider("#cho-speed", c.speed, (v) => v.toFixed(2), (v) => api("/api/chorus", { speed: v }));
   bindSlider("#cho-depth", c.depth, (v) => v.toFixed(1), (v) => api("/api/chorus", { depth: v }));
+  const a = CFG.auto_sustain;
+  $("#as-on").checked = a.on;
+  $("#as-on").onchange = (e) => api("/api/autosustain", { on: e.target.checked });
+  bindSlider("#as-time", a.time, (v) => v.toFixed(1) + " s", (v) => api("/api/autosustain", { time: v }));
 }
 
 // ---------- presets ----------
@@ -745,3 +758,31 @@ function goHash() {
 }
 window.addEventListener("hashchange", goHash);
 if (location.hash) setTimeout(goHash, 600);
+
+// ---------- Red Wi-Fi y puerto ----------
+function renderNet() {
+  const w = CFG.wifi, mode = $("#net-mode");
+  if (!mode) return;
+  mode.value = w.mode || "ap";
+  $("#net-ssid").value = w.client_ssid || "";
+  $("#net-pass").value = "";
+  $("#net-port").value = (CFG.web && CFG.web.port) || 80;
+  const show = () => { $("#net-client").style.display = mode.value === "client" ? "" : "none"; };
+  mode.onchange = show;
+  show();
+}
+$("#net-save").addEventListener("click", async () => {
+  const mode = $("#net-mode").value, port = +$("#net-port").value;
+  if (mode === "client" && !confirm("La RP dejará su red propia. Conecta el teléfono a tu red y abre la dirección que aparece abajo. Si no logra conectarse, vuelve sola a RP-MIDI-STUDIO. ¿Aplicar?")) return;
+  const r = await api("/api/net", { mode, ssid: $("#net-ssid").value, password: $("#net-pass").value, port });
+  toast(r.restart ? "Reiniciando con el puerto nuevo…" : "Aplicando la red…");
+  setTimeout(loadConfig, 4000);
+});
+function netStatus(s) {
+  const n = s.net, box = $("#net-info");
+  if (!n || !box) return;
+  const pp = n.port === 80 ? "" : ":" + n.port;
+  box.textContent = n.ips.length
+    ? "Direcciones de la RP: " + n.ips.map((ip) => `http://${ip}${pp}`).join("  ·  ") + (n.mode === "client" ? `  (conectada a «${n.ssid}»)` : "")
+    : "La RP todavía no tiene dirección de red.";
+}

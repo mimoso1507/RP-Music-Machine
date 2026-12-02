@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.14.0
+- **Arreglo de audio con la organeta**: al apagar y encender la organeta (o desconectar el USB) la tarjeta vuelve con el mismo nombre pero FluidSynth quedaba pegado a la anterior y no sonaba. Ahora la RP detecta que la tarjeta se reconectó y reinicia el sintetizador. Además, si FluidSynth no lograba abrir la tarjeta, la RP agrandaba el buffer y lo dejaba grande (512 x 4, mucha latencia): ahora reintenta primero con el buffer elegido en Ajustes y el buffer mayor es solo temporal. El ciclo del sintetizador revisa la tarjeta cada 2 s (antes 2 s también, con reintentos de 1,5 s).
+- **Luz de actividad en Mezcla**: la luz verde de cada canal se enciende fuerte mientras suena (teclado, estilos, looper, arpegiador; respeta splits y layers) y el nombre del instrumento se pone verde. Consulta `GET /api/activity` cuatro veces por segundo solo con la pestaña abierta.
+- **Pestaña Piano** (entre Inicio y Mezcla, en horizontal): piano virtual de tres octavas con canal, octava, sustain y pánico (`POST /api/note`, `POST /api/cc`).
+- **Sustain automático** (Efectos): mantiene las notas el tiempo elegido (0,2 a 15 s) después de soltar la última tecla; el pedal real manda si está pisado. Se guarda en los presets.
+- **Red Wi-Fi y puerto** (Ajustes): la RP puede conectarse a tu red (SSID y clave) en vez de crear la suya; si no logra conectarse o pierde la red más de un minuto, vuelve a RP-MIDI-STUDIO. El puerto de la web se elige (80 o 1024–65535) y la página muestra las direcciones. Sin probar en hardware real.
+- **Zoom**: el piano virtual suma o quita teclas (− y +, de 8 a 36 blancas) y se acomoda al ancho; la Mezcla muestra de 4 a 16 canales a la vez (− y +). Se recuerdan en el teléfono.
+- **Dongle Bluetooth USB**: la RP detecta el dongle (por ejemplo el TP-Link UB500, chip RTL8761B), lo usa en vez del Bluetooth interno y apaga el interno; así el Wi-Fi y el Bluetooth funcionan a la vez, sin modo LIVE. Si se quita el dongle vuelve al interno. La imagen instala `firmware-realtek` para ese chip. La pestaña Bluetooth dice qué adaptador se usa. Sin probar con el dongle real.
+- Manual al día con Piano, Sustain automático y Red Wi-Fi y puerto.
+
 ## 0.13.0
 - **Pestaña Mezcla** (en horizontal; en vertical pide girar el teléfono): mezclador en vivo de los 16 canales, inspirado en la app Midi Fluido Synth. Cada canal tiene perilla (Panpot, Reverb o Chorus a elegir), instrumento, M (silenciar), fader de volumen y luz de activo, más el Master a la derecha. Se ven 8 canales a la vez y los faders usan todo el alto de la pantalla. Delay y compresor de la app no existen en FluidSynth y no se incluyen.
 - **Presets en la microSD**: cada preset se guarda como archivo en `/var/lib/midistudio/presets`, se baja al teléfono como `.json` o se sube uno; los archivos de la microSD se importan a cualquier casilla.

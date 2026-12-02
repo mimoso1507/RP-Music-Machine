@@ -27,7 +27,7 @@ def main():
     except Exception:
         logging.getLogger("midistudio").exception("Falló el arranque; la web sigue disponible")
     app = create_app(studio)
-    port = int(os.environ.get("MIDISTUDIO_PORT", "80"))
+    port = int(os.environ.get("MIDISTUDIO_PORT") or cfg["web"]["port"])
     app.run(host="0.0.0.0", port=port, threaded=True, use_reloader=False)
 
 

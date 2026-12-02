@@ -76,6 +76,8 @@ def parse_instruments(text):
 class Synth:
     def __init__(self, settings_fn):
         self.settings_fn = settings_fn   # devuelve el dict "audio" actual
+        self.on_note = None              # función(canal, nota, encendida): luz de actividad de la Mezcla
+        self.buf_override = None         # (period, periods) temporal si la tarjeta no abre con el buffer elegido
         self.proc = None
         self.sock = None
         self.lock = threading.RLock()
@@ -90,10 +92,11 @@ class Synth:
     # --- proceso -----------------------------------------------------------
     def command_line(self, device):
         a = self.settings_fn()
+        per, pers = self.buf_override or (a["period"], a["periods"])
         return [
             "fluidsynth", "-is",
             "-a", "alsa", "-m", "alsa_seq",
-            "-r", str(a["rate"]), "-z", str(a["period"]), "-c", str(a["periods"]),
+            "-r", str(a["rate"]), "-z", str(per), "-c", str(pers),
             "-o", f"audio.alsa.device={device}",
             "-o", "audio.realtime-prio=90",
             "-o", "midi.realtime-prio=85",
@@ -169,6 +172,14 @@ class Synth:
         """Manda comandos sin esperar respuesta (para notas con tiempo exacto)."""
         if isinstance(lines, str):
             lines = [lines]
+        if self.on_note:
+            for ln in lines:
+                if ln.startswith(("noteon ", "noteoff ")):
+                    try:
+                        kind, ch, n, *vel = ln.split()
+                        self.on_note(int(ch), int(n), kind == "noteon" and (not vel or int(vel[0]) > 0))
+                    except ValueError:
+                        pass
         with self.flock:
             if self.fast:
                 try:
