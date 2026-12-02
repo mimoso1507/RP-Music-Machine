@@ -348,7 +348,6 @@
 
   <!-- LOOPER -->
   <section id="looper" class="tab">
-  <section id="looper" class="tab">
     <div class="card"><h2>Looper <span id="lp-info" class="hint"></span></h2><div id="lp-tracks" class="list"></div>
       <div class="row"><button id="lp-bounce">Mezclar pistas de audio</button><button data-act="loop_clear_all" class="danger">Borrar todo</button>
         <button data-act="loop_stop_all">Parar todo</button></div></div>
@@ -530,6 +529,11 @@
       </details>
       <h3>Control remoto de la tele</h3>
       <p class="hint">Flechas = moverse, OK = pulsar, izquierda/derecha cambia un deslizador. Botones de colores: rojo Mezcla, verde Piano, amarillo Estilos, azul Efectos. CH+ / CH− cambian de pestaña, ⏹ es Pánico y Atrás sube a las pestañas. El modo TV agranda todo y se activa solo en una tele; «Modo TV» lo prueba en cualquier navegador.</p>
+    </div>
+      <div class="card" id="hw-card">
+      <h2>Pestañas de hardware</h2>
+      <p class="hint">En la imagen de la organeta se esconden la pestaña <b>Panel</b> y la tarjeta «Botón GPIO» de Controles, porque son para la caja con botones, luces y pantalla y la organeta no los usa. Activa esta casilla para volver a verlos (se recuerda en este dispositivo).</p>
+      <label class="chk"><input type="checkbox" id="hw-show"> Mostrar las pestañas de hardware</label>
     </div>
   </section>
   <!-- MANUAL -->

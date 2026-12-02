@@ -23,3 +23,13 @@ def test_every_tab_is_documented():
     for t in tabs:
         if t != "manual":
             assert f'id="t-{t}"' in page, t
+
+
+def test_tab_sections_are_not_nested():
+    """Una etiqueta <section> repetida o sin cerrar esconde todas las pestañas que le siguen."""
+    index = open(os.path.join(STATIC, "index.html"), encoding="utf-8").read()
+    depth = 0
+    for m in re.finditer(r"<(/?)section\b", index):
+        depth += -1 if m.group(1) else 1
+        assert 0 <= depth <= 1, "secciones anidadas o sin cerrar"
+    assert depth == 0

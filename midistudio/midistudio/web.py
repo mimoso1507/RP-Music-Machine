@@ -81,6 +81,7 @@ def create_app(studio):
     @app.get("/api/config")
     def config():
         d = dict(cfg.data)
+        d["profile"] = cfg.profile
         d["wifi"] = dict(d["wifi"], password="", client_password="")      # no se mandan las claves
         return jsonify(config=d, actions=ACTIONS, actions_with_channel=ACTIONS_WITH_CHANNEL,
                        cards=hardware.sound_cards(), soundfonts=list_sf())

@@ -338,6 +338,9 @@ TABS = [
     ("Pantalla completa", "Oculta las barras del navegador (no existe en el iPhone)."),
     ("Modo TV", "Agranda todo y marca bien dónde está el foco; se activa solo en una smart TV. Control remoto: flechas, OK, botones de colores (rojo Mezcla, verde Piano, amarillo Estilos, azul Efectos), CH+/CH− cambian de pestaña, ⏹ es Pánico y Atrás sube a las pestañas. En la Mezcla, arriba/abajo mueven la perilla elegida; en el Piano, OK toca la tecla."),
     ("Cómo agregarlo", "Pasos para Android, iPhone, Windows, Mac y smart TV. Un icono en el menú principal de apps de la tele necesita una app empaquetada por marca y todavía no viene.")]),
+  ("ajustes-8", "Pestañas de hardware",
+   "Pestaña <b>Ajustes</b> → «Pestañas de hardware» (solo en la imagen de la organeta; es la última tarjeta).",
+   [("Mostrar las pestañas de hardware", "La imagen de la organeta esconde la pestaña Panel y la tarjeta «Botón GPIO» de Controles porque son para la caja con botones, luces y pantalla. Marca la casilla para volver a verlos. Se recuerda en este dispositivo.")]),
  ]),
 ]
 
@@ -422,12 +425,12 @@ code{{background:#171a5a;padding:1px 5px;border-radius:4px;font-size:12.5px}}
 <div class="box"><ol>
 <li>Enciende la RP. Aparece la red Wi-Fi <b>RP-MIDI-STUDIO</b> (clave <b>midistudio</b>; se cambia en Ajustes → Wi-Fi).</li>
 <li>Conecta el teléfono a esa red y abre <b>http://192.168.4.1</b> en el navegador.</li>
-<li>Conecta tu teclado u organeta por USB (o Bluetooth) y una tarjeta de sonido USB (por un hub si hace falta): el teclado se enlaza solo al sintetizador y la tarjeta se usa como salida de audio. Con la Yamaha PSR-E373 basta un cable USB: su USB TO HOST lleva MIDI y audio digital (44,1 kHz), así que la organeta también es la salida de audio.</li>
+<li>Conecta tu teclado u organeta por USB (o Bluetooth) y una tarjeta de sonido USB (por un hub si hace falta): el teclado se enlaza solo al sintetizador y la tarjeta se usa como salida de audio. Con la Yamaha PSR-E363 basta un cable USB: su USB TO HOST lleva MIDI y audio digital (44,1 kHz), así que la organeta también es la salida de audio.</li>
 <li>Sube tus SoundFonts en la pestaña Sonidos y asígnalos a los canales en la pestaña Canales.</li></ol></div>
 <p class="lead">La barra superior tiene las pestañas; se desliza hacia los lados en pantallas pequeñas. El rótulo verde indica el audio y el azul el modo (CONFIG con Wi-Fi o LIVE sin Wi-Fi).</p>
 <img src="/static/manual/cabecera.png" alt="Barra superior de la web" style="max-width:100%;border-radius:10px;border:1px solid var(--line)">
-<div class="box"><b>Imagen de la organeta (Yamaha PSR-E373).</b> No usa Pico, LEDs, pantalla, zumbador ni botones y siempre queda en modo CONFIG. Las pestañas útiles son Inicio, Sonidos, Canales, Efectos, Estilos, Looper, Sampler, Grabador, Extras, Controles y Ajustes. La pestaña Panel (hardware) no se usa. Los SoundFonts se suben hasta 400 MB.</div>
-<div class="box"><b>Consejos con la PSR-E373.</b> Un solo cable USB lleva MIDI y audio (según Yamaha, 44,1 kHz, 16 bits, estéreo); en Ajustes → Audio la tarjeta aparece con el nombre de la organeta y la frecuencia queda en 44100. Si oyes dos sonidos a la vez (el de la organeta y el de la RP), apaga el «Local Control» en el menú de funciones de la organeta, si lo tiene: así las teclas solo mandan MIDI y suena lo de la RP. Ajusta el volumen de la RP en Efectos → Volumen general y el de la organeta con su MASTER VOLUME. Si no suena nada, revisa en Ajustes → Audio que la tarjeta elegida sea la organeta.</div>
+<div class="box"><b>Imagen de la organeta (Yamaha PSR-E363).</b> No usa Pico, LEDs, pantalla, zumbador ni botones y siempre queda en modo CONFIG. Las pestañas útiles son Inicio, Sonidos, Canales, Efectos, Estilos, Looper, Sampler, Grabador, Extras, Controles y Ajustes. La pestaña Panel (hardware) no se usa. Los SoundFonts se suben hasta 400 MB.</div>
+<div class="box"><b>Consejos con la PSR-E363.</b> Un solo cable USB lleva MIDI y audio (según Yamaha, 44,1 kHz, 16 bits, estéreo); en Ajustes → Audio la tarjeta aparece con el nombre de la organeta y la frecuencia queda en 44100. Si oyes dos sonidos a la vez (el de la organeta y el de la RP), apaga el «Local Control» en el menú de funciones de la organeta, si lo tiene: así las teclas solo mandan MIDI y suena lo de la RP. Ajusta el volumen de la RP en Efectos → Volumen general y el de la organeta con su MASTER VOLUME. Si no suena nada, revisa en Ajustes → Audio que la tarjeta elegida sea la organeta.</div>
 <nav class="toc">{''.join(toc)}<a href="#panel-fisico">Panel físico</a><a href="#carpetas">Carpetas</a><a href="#apendice">Apéndice</a></nav>
 </section>
 {''.join(body)}

@@ -10,6 +10,7 @@
 - **Copia de seguridad** (Archivos): casillas para elegir qué guardar (ajustes y mapeos, presets, estilos, SoundFonts, MIDI, audio, grabaciones, loops, kits; sin lo que trae la imagen), descarga del .zip al dispositivo que lo pide y restauración eligiendo con casillas qué grupos devolver (la RP se reinicia). Al restaurar, cada archivo vuelve solo a su carpeta de la RP. `GET /api/backup`, `POST /api/backup/inspect` y `POST /api/backup/restore`.
 - **Buscar redes Wi-Fi** (Ajustes → Red Wi-Fi): al elegir «Conectar a mi red» la RP busca y lista las redes cercanas con su señal; tocar una rellena el nombre (`GET /api/net/scan`).
 - **Aprender tecla** (MIDI): junto a «Aprender» cada función del ritmo puede asignarse a una tecla de un teclado HID USB o Bluetooth.
+- **Imagen de la organeta**: se esconden la pestaña Panel y la tarjeta «Botón GPIO» (hardware que no usa). Ajustes → «Pestañas de hardware» los vuelve a mostrar.
 - Manual: Apéndice B con el árbol de carpetas y los formatos.
 
 ## 0.15.0
@@ -39,10 +40,10 @@
 - Manual: pestaña Mezcla, tarjeta Aspecto y presets en archivo, con pantallazos nuevos.
 
 ## 0.12.3
-- Manual: consejos para usar la PSR-E373 (un solo cable, Local Control apagado para no oír dos sonidos, volúmenes y elección de tarjeta).
+- Manual: consejos para usar la PSR-E363 (un solo cable, Local Control apagado para no oír dos sonidos, volúmenes y elección de tarjeta).
 
 ## 0.12.2
-- **Organeta como tarjeta de sonido**: según Yamaha, el USB TO HOST de la PSR-E373 lleva MIDI y audio digital (44,1 kHz, 16 bits, estéreo). El perfil «organeta» usa 44100 Hz por defecto; con un solo cable USB la organeta es entrada MIDI, salida MIDI y salida de audio (no hace falta hub ni tarjeta aparte). Si Linux no la reconoce como tarjeta, se usa una tarjeta USB aparte. Sin probar en el hardware real.
+- **Organeta como tarjeta de sonido**: según Yamaha, el USB TO HOST de la PSR-E363 lleva MIDI y audio digital (44,1 kHz, 16 bits, estéreo). El perfil «organeta» usa 44100 Hz por defecto; con un solo cable USB la organeta es entrada MIDI, salida MIDI y salida de audio (no hace falta hub ni tarjeta aparte). Si Linux no la reconoce como tarjeta, se usa una tarjeta USB aparte. Sin probar en el hardware real.
 
 ## 0.12.1
 - **Manual con enlaces**: cada parte del manual tiene «Ir a esta parte →», que abre esa pestaña de la web y marca la tarjeta. También funcionan enlaces directos como `/#ir=ajustes:3` (pestaña y número de tarjeta).
@@ -51,7 +52,7 @@
 - **Manual en la web**: pestaña «Manual» (también en `/static/manual.html`) con cada pestaña y tarjeta de la web, su pantallazo, dónde está y qué hace cada control; incluye cómo usar APRENDER, el panel físico de 30 teclas (ALT/CTRL) y el apéndice con todas las acciones. Los pantallazos y la página se regeneran con `tools/manual/shots.js` y `tools/manual/gen.py`.
 
 ## 0.11.0
-**Imagen para la organeta Yamaha PSR-E373** (perfil `organeta`). Sin probar en el hardware real.
+**Imagen para la organeta Yamaha PSR-E363** (perfil `organeta`). Sin probar en el hardware real.
 - Se genera desde Actions con "Run workflow" y el campo `perfil` = `organeta` (`gh workflow run imagen.yml --ref main -f perfil=organeta`); sale como Release `organeta-vX.Y.Z` con `rp-organeta-X.Y.Z.img.xz`.
 - La RP va por USB a la organeta (entrada y salida MIDI por el mismo cable) y se maneja solo desde la web del teléfono: sintetizador con los .sf2 de la RP, metrónomo, sliders, grabador MIDI y asignaciones con "APRENDER" para poner atajos (presets, rec, play/pausa, stop) en teclas que no uses.
 - Sin Pico, LEDs, pantalla, zumbador ni botones: el Wi-Fi siempre queda encendido (nunca pasa a LIVE).

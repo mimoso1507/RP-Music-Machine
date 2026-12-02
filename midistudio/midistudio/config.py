@@ -60,7 +60,7 @@ MATRIX_COLORS = [keycap_color(g) for g in range(N_KEYS)]
 LED_LAYOUT_KEYS = ("count", "modes", "metro", "ring", "buttons", "matrix", "matrix_colors", "status", "link", "onoff", "tracks")
 LED_LAYOUT_VERSION = 5
 
-# Perfiles de la imagen. «organeta»: la RP va por USB a una organeta (Yamaha PSR-E373) y se maneja solo por la web
+# Perfiles de la imagen. «organeta»: la RP va por USB a una organeta (Yamaha PSR-E363) y se maneja solo por la web
 # del teléfono: sin Pico, LEDs, pantalla, zumbador ni botones, siempre con el Wi-Fi encendido.
 PROFILE_PATH = "/opt/midistudio/PERFIL"
 PROFILES = {
@@ -72,7 +72,7 @@ PROFILES = {
                   "buzzer": {"enabled": False}},
         "display": {"enabled": False},
         "limits": {"sf_mb": 400},
-        "audio": {"rate": 44100},      # la PSR-E373 es una tarjeta USB de 44,1 kHz / 16 bits / estéreo
+        "audio": {"rate": 44100},      # la PSR-E363 es una tarjeta USB de 44,1 kHz / 16 bits / estéreo
     },
 }
 

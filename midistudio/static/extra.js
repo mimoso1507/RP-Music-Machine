@@ -310,3 +310,20 @@ $("#bk-go").addEventListener("click", async () => {
   toast("Restaurado. La RP se reinicia…");
   setTimeout(() => location.reload(), 15000);
 });
+
+// ---------------------------------------------------------------- Ocultar lo que la imagen no usa
+// En la imagen de la organeta no hay botones, luces ni pantalla: se esconde Panel y «Botón GPIO».
+// La casilla de Ajustes → «Pestañas de hardware» los vuelve a mostrar.
+function applyHardwareVisibility() {
+  if (!CFG) return;
+  const hide = CFG.profile === "organeta" && ST("showHw", false) !== true;
+  const tab = document.querySelector('#tabs button[data-tab="panel"]');
+  if (tab) tab.hidden = hide;
+  if (hide && $("#panel").classList.contains("on")) document.querySelector('#tabs button[data-tab="inicio"]').click();
+  $$("#controles .card").forEach((c) => { if (/Botón GPIO/.test(c.querySelector("h2")?.textContent || "")) c.hidden = hide; });
+  $("#hw-card").hidden = CFG.profile !== "organeta";
+  $("#hw-show").checked = !hide;
+}
+$("#hw-show").addEventListener("change", (e) => { SV("showHw", e.target.checked); applyHardwareVisibility(); });
+let HW_SEEN = null;
+setInterval(() => { if (CFG && HW_SEEN !== CFG) { HW_SEEN = CFG; applyHardwareVisibility(); } }, 300);
