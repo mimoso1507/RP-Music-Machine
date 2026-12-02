@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.15.0
+- **Portal cautivo**: al conectar el teléfono (o el PC) a RP-MIDI-STUDIO, cualquier nombre que pida el aparato lleva a la RP (DNS del punto de acceso: `address=/#/192.168.4.1`) y la web desvía a http://192.168.4.1; así el teléfono muestra «Iniciar sesión en la red» y abre la página solo. Solo en la red propia de la RP; en tu Wi-Fi no se desvía nada. Con otro puerto distinto de 80 las pruebas de conexión no llegan; en la red propia conviene dejar el 80. Sin probar en hardware real.
+- **Ancho completo y pantalla completa**: botones ↔ y ⛶ en la cabecera (y en Ajustes). El ancho completo quita el ancho máximo de la página; la pantalla completa oculta las barras del navegador (no existe en el iPhone). Se recuerda.
+- **Modo TV** (se activa solo en una smart TV o con el botón «Modo TV»): todo más grande, foco bien marcado y navegación con las flechas del control remoto, OK para pulsar, botones de colores (rojo Mezcla, verde Piano, amarillo Estilos, azul Efectos), CH+/CH− para cambiar de pestaña, ⏹ como Pánico y Atrás para subir a las pestañas. En Mezcla arriba/abajo mueven la perilla y en Piano OK toca la tecla. Sin probar en una tele real: los códigos de los botones cambian según la marca.
+- **Acceso directo**: ícono y `manifest.webmanifest` para «Añadir a pantalla de inicio» (Android, iPhone), botón «Instalar como app» cuando el navegador lo permite, y descarga de un acceso directo de Windows (`/atajo.url`) con la dirección que estás usando. Un ícono en el menú de apps de una tele necesita una app empaquetada por marca y no viene todavía.
+- Incluye el ícono nuevo de la 0.14.1 (favicon, pantalla de inicio y logo de la cabecera con los colores del tema).
+
 ## 0.14.1
 - **Ícono de la app**: mezclador de faders sobre un teclado con una tecla encendida. Va como favicon (SVG y PNG), ícono de pantalla de inicio del teléfono (`apple-touch-icon`, `manifest.webmanifest` con ícono normal y «maskable») y como logo en la cabecera, que toma los colores del tema elegido. Los rótulos verde y azul de la cabecera mantienen el texto blanco en el tema Claro.
 

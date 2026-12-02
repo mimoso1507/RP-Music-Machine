@@ -271,6 +271,14 @@ TABS = [
     ("Nombre de tu red (SSID) y Clave de tu red", "Los datos de tu red. La clave no se muestra; si no la cambias se queda la anterior. Si la red no existe o la clave es mala, la RP vuelve sola a RP-MIDI-STUDIO."),
     ("Puerto de la web", "Número de puerto de esta página: 80 (el normal, sin escribir nada más) o uno entre 1024 y 65535, por ejemplo 8080; entonces la dirección termina en «:8080». Al cambiarlo la RP reinicia la aplicación unos segundos."),
     ("Guardar y aplicar", "Aplica la red y el puerto. Abajo aparecen las direcciones donde abrir la web; con tu red también sirve http://midistudio.local (según el teléfono).")]),
+  ("ajustes-7", "Acceso directo y pantalla completa",
+   "Pestaña <b>Ajustes</b> → «Acceso directo y pantalla completa» (la última tarjeta). Los botones ↔ (ancho completo) y ⛶ (pantalla completa) también están arriba a la derecha, en la cabecera.",
+   [("Instalar como app", "Aparece solo si el navegador deja instalar la página; crea el icono en el menú de apps o el escritorio."),
+    ("Acceso directo de Windows (.url)", "Descarga un archivo que abre la RP con doble clic; arrástralo al escritorio."),
+    ("Ancho completo", "Quita el ancho máximo de la página para que use todo el ancho del navegador."),
+    ("Pantalla completa", "Oculta las barras del navegador (no existe en el iPhone)."),
+    ("Modo TV", "Agranda todo y marca bien dónde está el foco; se activa solo en una smart TV. Control remoto: flechas, OK, botones de colores (rojo Mezcla, verde Piano, amarillo Estilos, azul Efectos), CH+/CH− cambian de pestaña, ⏹ es Pánico y Atrás sube a las pestañas. En la Mezcla, arriba/abajo mueven la perilla elegida; en el Piano, OK toca la tecla."),
+    ("Cómo agregarlo", "Pasos para Android, iPhone, Windows, Mac y smart TV. Un icono en el menú principal de apps de la tele necesita una app empaquetada por marca y todavía no viene.")]),
  ]),
 ]
 

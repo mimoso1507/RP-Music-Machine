@@ -63,7 +63,7 @@ function renderMixer() {
   CFG.channels.forEach((ch, i) => {
     const send = (data) => { Object.assign(ch, data); return api(`/api/channel/${i}`, data); };
     const sendD = debounce((d) => send(d), 120);
-    const knob = el("div", { class: "knob" });
+    const knob = el("div", { class: "knob", tabindex: "0", "data-adjust": "1", role: "slider", "aria-label": `Canal ${i + 1}` });
     const klab = el("div", { class: "klab" });
     const paint = () => {
       knob.style.setProperty("--a", knobAngle(ch[MX_KNOB]) + "deg");
@@ -84,6 +84,17 @@ function renderMixer() {
       knob.addEventListener("pointermove", mv);
       knob.addEventListener("pointerup", up);
       knob.addEventListener("pointercancel", up);
+    });
+    knob.addEventListener("keydown", (e) => {                      // control remoto o teclado: arriba y abajo mueven la perilla
+      const step = e.key === "ArrowUp" ? 4 : e.key === "ArrowDown" ? -4 : 0;
+      if (step) {
+        e.preventDefault();
+        const v = Math.max(0, Math.min(127, ch[MX_KNOB] + step));
+        ch[MX_KNOB] = v; paint(); sendD({ [MX_KNOB]: v });
+      } else if (e.key === "Enter") {
+        const d = MX_KNOB === "pan" ? 64 : 0;
+        ch[MX_KNOB] = d; paint(); send({ [MX_KNOB]: d });
+      }
     });
     knob.addEventListener("dblclick", () => {
       const d = MX_KNOB === "pan" ? 64 : 0;
@@ -205,7 +216,7 @@ function buildVirtualPiano() {
   const note = (n, on) => api("/api/note", { ch: PV_CH, note: n, on }).catch(() => {});
   const mk = (semi, left, width, cls) => {
     const n = PV_BASE + semi;
-    const k = el("div", { class: "k " + cls, style: `left:${left}%;width:${width}%` });
+    const k = el("div", { class: "k " + cls, style: `left:${left}%;width:${width}%`, tabindex: "0" });
     k.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       if (down.has(e.pointerId)) return;
@@ -222,6 +233,12 @@ function buildVirtualPiano() {
     };
     k.addEventListener("pointerup", up);
     k.addEventListener("pointercancel", up);
+    k.addEventListener("keydown", (e) => {                       // OK del control remoto o Enter: suena mientras se mantiene
+      if ((e.key === "Enter" || e.key === " ") && !e.repeat) { e.preventDefault(); k.classList.add("down"); note(n, true); }
+    });
+    k.addEventListener("keyup", (e) => {
+      if (e.key === "Enter" || e.key === " ") { k.classList.remove("down"); note(n, false); }
+    });
     return k;
   };
   for (let i = 0; i < N; i++) keys.append(mk(Math.floor(i / 7) * 12 + white[i % 7], i * w, w, "w"));

@@ -23,6 +23,8 @@
     <rect x="33" y="50" width="7" height="6" rx="1.5" fill="var(--accent)"/>
   </svg>RP MIDI Studio</div>
   <div class="status">
+    <button id="wide-btn" class="icon" title="Ancho completo de la página" aria-label="Ancho completo">↔</button>
+    <button id="fs-btn" class="icon" title="Pantalla completa" aria-label="Pantalla completa">⛶</button>
     <span id="audio-badge" class="badge">Audio…</span>
     <span id="mode-badge" class="badge">…</span>
   </div>
@@ -448,6 +450,28 @@
         <p class="hint" id="net-info"></p>
       </div>
     </div>
+      <div class="card">
+      <h2>Acceso directo y pantalla completa</h2>
+      <p class="hint">Para abrir la RP con un toque desde el menú del teléfono, el escritorio o la tele. La dirección es la que estás usando ahora: <b id="sc-url"></b></p>
+      <div class="row">
+        <button id="sc-install" class="primary hidden">Instalar como app</button>
+        <a class="small btnlink" href="/atajo.url">Acceso directo de Windows (.url)</a>
+        <button id="sc-wide">Ancho completo</button>
+        <button id="sc-fs">Pantalla completa</button>
+        <button id="sc-tv">Modo TV</button>
+      </div>
+      <details><summary>Cómo agregarlo en cada aparato</summary>
+        <ul class="hint">
+          <li><b>Android:</b> en Chrome abre el menú ⋮ → «Añadir a pantalla de inicio» (o «Instalar app»).</li>
+          <li><b>iPhone / iPad:</b> en Safari pulsa Compartir → «Añadir a pantalla de inicio».</li>
+          <li><b>Windows:</b> descarga el acceso directo (.url) y arrástralo al escritorio; o en Chrome/Edge: menú ⋮ → «Guardar y compartir» → «Crear acceso directo» (marca «Abrir como ventana»).</li>
+          <li><b>Mac:</b> en Safari, Archivo → «Añadir al Dock»; en Chrome, menú ⋮ → «Guardar y compartir» → «Crear acceso directo».</li>
+          <li><b>Smart TV:</b> abre el navegador de la tele y guarda la dirección en favoritos o en la pantalla de inicio del navegador. Un icono en el menú principal de apps de la tele necesita una app empaquetada por marca (LG webOS, Samsung Tizen, Android TV); no viene todavía.</li>
+        </ul>
+      </details>
+      <h3>Control remoto de la tele</h3>
+      <p class="hint">Flechas = moverse, OK = pulsar, izquierda/derecha cambia un deslizador. Botones de colores: rojo Mezcla, verde Piano, amarillo Estilos, azul Efectos. CH+ / CH− cambian de pestaña, ⏹ es Pánico y Atrás sube a las pestañas. El modo TV agranda todo y se activa solo en una tele; «Modo TV» lo prueba en cualquier navegador.</p>
+    </div>
   </section>
   <!-- MANUAL -->
   <section id="manual" class="tab">
@@ -461,6 +485,7 @@
 <div id="toast" class="toast hidden"></div>
 <script src="/static/app.js"></script>
 <script src="/static/mezcla.js"></script>
+<script src="/static/tv.js"></script>
 <script src="/static/modes.js"></script>
 </body>
 </html>

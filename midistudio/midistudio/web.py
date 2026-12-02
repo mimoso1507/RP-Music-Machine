@@ -5,7 +5,7 @@ import threading
 import re
 import uuid
 
-from flask import Flask, Response, jsonify, request, send_from_directory
+from flask import Flask, Response, jsonify, redirect, request, send_from_directory
 
 from . import hardware, web_modes
 from .config import DEFAULT_SF
@@ -39,6 +39,24 @@ def create_app(studio):
 
     def body():
         return request.get_json(silent=True) or {}
+
+    @app.before_request
+    def captive_portal():
+        """En la red propia de la RP todo nombre lleva a la RP (DNS): si el teléfono pide otro sitio (la prueba de
+        conexión de Android, iPhone o Windows), se le manda a la página de la RP y el teléfono la abre solo."""
+        host = request.host.split(":")[0].lower()
+        if (re.fullmatch(r"[\d.]+", host) or host in ("localhost", "midistudio") or host.endswith(".local")
+                or host == "midi.studio" or cfg["wifi"].get("mode", "ap") != "ap"):
+            return None
+        port = cfg["web"]["port"]
+        return redirect(f"http://192.168.4.1{'' if port == 80 else ':' + str(port)}/", 302)
+
+    @app.get("/atajo.url")
+    def shortcut_url():
+        """Acceso directo de Windows (.url) a la dirección con la que estás entrando ahora."""
+        body_ = f"[InternetShortcut]\r\nURL=http://{request.host}/\r\n"
+        return Response(body_, mimetype="application/octet-stream",
+                        headers={"Content-Disposition": 'attachment; filename="RP MIDI Studio.url"'})
 
     @app.get("/")
     def index():

@@ -365,3 +365,24 @@ def test_usb_bluetooth_dongle_is_preferred(tmp_path, monkeypatch):
     monkeypatch.setattr(hardware, "bt_adapters", lambda *a, **k: [{"id": "hci0", "usb": False, "name": "Bluetooth interno"}])
     st = hardware.prefer_usb_bluetooth()
     assert st["using"] == "internal" and ("rfkill", "unblock", "0") in calls                # sin dongle: el interno
+
+
+def test_captive_portal_and_shortcut(studio, monkeypatch):
+    from midistudio import hardware, web
+    monkeypatch.setattr(hardware, "wifi_ap", lambda *a, **k: True)
+    c = web.create_app(studio).test_client()
+    # el teléfono pide la prueba de conexión (Android, iPhone, Windows): se le manda a la página de la RP
+    for host, path in (("connectivitycheck.gstatic.com", "/generate_204"), ("captive.apple.com", "/hotspot-detect.html"),
+                       ("www.msftconnecttest.com", "/connecttest.txt")):
+        r = c.get(path, headers={"Host": host})
+        assert r.status_code == 302 and r.headers["Location"] == "http://192.168.4.1/"
+    assert c.get("/", headers={"Host": "192.168.4.1"}).status_code == 200
+    assert c.get("/", headers={"Host": "midistudio.local"}).status_code == 200
+    assert c.get("/", headers={"Host": "192.168.1.50:8080"}).status_code == 200      # en tu red, por IP:puerto
+    studio.cfg["web"]["port"] = 8080
+    assert c.get("/x", headers={"Host": "example.com"}).headers["Location"] == "http://192.168.4.1:8080/"
+    studio.cfg["web"]["port"] = 80
+    studio.cfg["wifi"]["mode"] = "client"                                              # en tu red no se desvía nada
+    assert c.get("/", headers={"Host": "example.com"}).status_code == 200
+    r = c.get("/atajo.url", headers={"Host": "192.168.1.50:8080"})
+    assert b"URL=http://192.168.1.50:8080/" in r.data and "attachment" in r.headers["Content-Disposition"]

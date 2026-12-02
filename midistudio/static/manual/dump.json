@@ -1247,6 +1247,19 @@
     "button: Guardar y aplicar",
     "p: Direcciones de la RP: http://192.0.2.2"
    ]
+  },
+  {
+   "title": "Acceso directo y pantalla completa",
+   "file": "ajustes-7.png",
+   "items": [
+    "p: Para abrir la RP con un toque desde el menú del teléfono, el escritorio o la tele. La dirección es la que estás usando ahora: http://localhost:8091/",
+    "button: Instalar como app",
+    "button: Ancho completo",
+    "button: Pantalla completa",
+    "button: Modo TV",
+    "summary: Cómo agregarlo en cada aparato",
+    "h3: Control remoto de la tele"
+   ]
   }
  ],
  "manual": [
