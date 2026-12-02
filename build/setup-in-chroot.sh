@@ -11,6 +11,7 @@ apt-get install -y --no-install-recommends \
     coreutils usbutils \
     python3-pil python3-numpy python3-spidev fonts-dejavu-core python3-pip
 # Dongle Bluetooth USB (TP-Link UB500, chip RTL8761B): necesita el firmware de Realtek para funcionar
+apt-get install -y --no-install-recommends ffmpeg || echo "AVISO: no se pudo instalar ffmpeg; los .mp3 no se podrán convertir a .wav"
 apt-get install -y --no-install-recommends firmware-realtek || echo "AVISO: no se pudo instalar firmware-realtek; el dongle Bluetooth USB puede no funcionar"
 # LEDs WS2812B (GPIO13, PWM): la librería se compila al instalarla; si falla, el resto sigue funcionando
 apt-get install -y --no-install-recommends build-essential python3-dev python3-setuptools

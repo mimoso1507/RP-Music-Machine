@@ -510,3 +510,23 @@ def test_bluetooth_pin_dongle_and_detach_internal(monkeypatch, tmp_path):
     assert hardware.attach_internal_bluetooth(True, str(drv), str(dev)) is True
     assert (drv / "bind").read_text() == "serial0-0"
     assert hardware.attach_internal_bluetooth(False, str(tmp_path / "no_existe")) is False
+
+
+def test_midi_file_plays_through_recorder_and_mp3_converts(studio, monkeypatch, tmp_path):
+    import io
+    from midistudio import files, hardware, recorder as recmod, web
+    monkeypatch.setattr(hardware, "wifi_ap", lambda *a, **k: True)
+    for k, (d, ext) in list(files.KINDS.items()):
+        monkeypatch.setitem(files.KINDS, k, (str(tmp_path / "rp" / k), ext))
+    studio.recorder.dir = str(tmp_path / "rec")
+    mid = tmp_path / "x.mid"
+    recmod.write_smf(str(mid), [("Pista", [(0.0, bytes([0x90, 60, 90])), (1.0, bytes([0x80, 60, 0]))])], bpm=120)
+    c = web.create_app(studio).test_client()
+    assert c.post("/api/files/midi", data={"file": (io.BytesIO(mid.read_bytes()), "mi cancion.mid")}).get_json()["ok"]
+    r = c.post("/api/files/midi/mi cancion.mid/play", json={}).get_json()
+    assert r["ok"] and os.path.isfile(os.path.join(studio.recorder.dir, r["name"] + ".mid"))
+    assert c.post("/api/files/midi/no_existe.mid/play", json={}).status_code == 404
+    monkeypatch.setattr(files.shutil, "which", lambda n: None)                       # sin ffmpeg no se rompe
+    up = c.post("/api/files/audio", data={"file": (io.BytesIO(b"ID3"), "tema.mp3")}).get_json()
+    assert up["ok"] and up["wav"] is None
+    assert c.post("/api/files/audio/tema.mp3/convert", json={}).status_code == 400

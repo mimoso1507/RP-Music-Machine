@@ -601,7 +601,34 @@ def create_app(studio):
             except Exception as e:
                 os.remove(path)
                 return jsonify(ok=False, error=f"No es un estilo válido: {e}"), 400
+        if kind == "audio" and name.lower().endswith(".mp3"):
+            return ok(name=name, wav=filesmod.convert_mp3(name))       # el Sampler solo lee .wav
         return ok(name=name)
+
+    @app.post("/api/files/audio/<path:name>/convert")
+    def files_convert(name):
+        wav = filesmod.convert_mp3(name)
+        if not wav:
+            return jsonify(ok=False, error="No se pudo convertir (¿falta ffmpeg?)"), 400
+        return ok(wav=wav)
+
+    @app.post("/api/files/midi/<path:name>/play")
+    def files_midi_play(name):
+        """Reproduce un .mid de la carpeta midi con el Grabador (se copia a las tomas y se abre)."""
+        import shutil
+        from .recorder import safe_base
+        p = filesmod.path_of("midi", name)
+        if not p:
+            return jsonify(ok=False, error="No existe"), 404
+        base = safe_base(os.path.splitext(os.path.basename(p))[0]) or "midi"
+        os.makedirs(studio.recorder.dir, exist_ok=True)
+        shutil.copyfile(p, os.path.join(studio.recorder.dir, base + ".mid"))
+        try:
+            studio.recorder.load(base)
+        except (OSError, ValueError, IndexError):
+            return jsonify(ok=False, error="No se pudo abrir ese archivo MIDI"), 400
+        studio.recorder.play()
+        return ok(name=base)
 
     @app.get("/api/files/<kind>/<path:name>")
     def files_download(kind, name):

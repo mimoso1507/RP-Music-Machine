@@ -228,6 +228,15 @@ async function renderFiles() {
       el("div", { class: "list" }, ...(list.length ? list.map((f) => el("div", { class: "item" },
         el("div", { class: "grow" }, el("b", {}, f.name), el("small", {}, ` ${f.mb} MB`)),
         kind === "audio" && f.name.toLowerCase().endsWith(".wav") ? sampler_btn(f.name) : null,
+        kind === "audio" && f.name.toLowerCase().endsWith(".mp3") && !list.some((x) => x.name === f.name.replace(/\.mp3$/i, ".wav"))
+          ? el("button", { class: "small", onclick: async () => {
+            toast("Convirtiendo… puede tardar");
+            try { await api(`/api/files/audio/${encodeURIComponent(f.name)}/convert`, {}); toast("Listo: ya hay un .wav"); } catch (e) { toast("No se pudo convertir"); }
+            renderFiles();
+          } }, "Convertir a .wav") : null,
+        kind === "midi" ? el("button", { class: "small primary", onclick: async () => {
+          try { await api(`/api/files/midi/${encodeURIComponent(f.name)}/play`, {}); toast("Reproduciendo en el Grabador"); } catch (e) { toast("No se pudo reproducir"); }
+        } }, "▶ Reproducir") : null,
         el("a", { class: "btn small", href: `/api/files/${kind}/${encodeURIComponent(f.name)}`, download: f.name }, "Bajar"),
         el("button", { class: "small danger", onclick: async () => {
           if (confirm(`¿Borrar ${f.name}?`)) { await api(`/api/files/${kind}/${encodeURIComponent(f.name)}`, undefined, "DELETE"); renderFiles(); }

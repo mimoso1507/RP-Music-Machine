@@ -9,6 +9,7 @@ import logging
 import os
 import re
 import shutil
+import subprocess
 
 from .config import DATA_DIR, SF_DIR, STYLE_DIR
 
@@ -98,6 +99,21 @@ def sync(direction):
         except OSError:
             log.exception("No se pudo copiar %s", kind)
     return total
+
+
+def convert_mp3(name):
+    """Convierte un .mp3 de la carpeta audio a .wav (44,1 kHz estéreo) para usarlo en el Sampler. Devuelve el nombre
+    del .wav, o None si no hay ffmpeg o falló."""
+    p = path_of("audio", name)
+    if not p or not name.lower().endswith(".mp3") or not shutil.which("ffmpeg"):
+        return None
+    out = p[:-4] + ".wav"
+    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", p, "-ac", "2", "-ar", "44100", "-sample_fmt", "s16", out],
+                       capture_output=True, timeout=300)
+    if r.returncode != 0 or not os.path.isfile(out):
+        log.warning("ffmpeg no pudo convertir %s: %s", name, r.stderr.decode(errors="replace")[:200])
+        return None
+    return os.path.basename(out)
 
 
 # ---------------------------------------------------------------- copia de seguridad (zip)

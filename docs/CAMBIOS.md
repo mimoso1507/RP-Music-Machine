@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.17.0
+- **Pasar a modo LIVE** se esconde en la imagen de la organeta (con el dongle Bluetooth USB el Wi-Fi y el Bluetooth no comparten antena); Ajustes → «Pestañas de hardware» lo vuelve a mostrar.
+- **Bluetooth con dongle**: con el dongle USB puesto el Bluetooth interno se desconecta del todo (antes solo se bloqueaba y BlueZ podía quedarse con él, y «Buscar» no encontraba nada) y bluetoothctl fija la dirección del dongle. Nuevo botón «Diagnóstico» en la pestaña Bluetooth (adaptadores, rfkill, bluetoothctl y dmesg). Sin probar con el dongle real.
+- **Reproducir MIDI** (Archivos → MIDI → «▶ Reproducir»): abre el .mid en el Grabador y lo toca con tu mezcla; ahí se puede cuantizar, poner marcadores, exportar y mezclar a WAV. **mp3**: al subirlo se convierte a .wav (ffmpeg, que ahora trae la imagen) para cargarlo en un pad del Sampler (hasta 20 s por pad); «Convertir a .wav» para los que ya estaban.\n- Manual: Apéndice B con el árbol de carpetas y los formatos.
+
 ## 0.16.0
 - **Todo junto** (Mezcla): botón pequeño que hace que lo que tocas por el canal de entrada elegido (selector «Entrada», el 1 por defecto) suene a la vez en todos los canales, batería incluida, cada uno con su instrumento, volumen y efectos, como la casilla «Mezclar canales activos» de la app Android. Las copias llevan notas y pitch bend, no cambian el programa ni el volumen de los otros canales. Los demás canales de entrada (estilos de la organeta) siguen a su canal. Se guarda en los presets (`POST /api/layer_all`).
 - **M y S por canal** (Mezcla): junto a M cada canal tiene S (solo). Con S solo suenan los canales con S (con S en el 10, solo la batería); se recalcula el «Todo junto» al cambiar M o S.
@@ -10,9 +15,7 @@
 - **Copia de seguridad** (Archivos): casillas para elegir qué guardar (ajustes y mapeos, presets, estilos, SoundFonts, MIDI, audio, grabaciones, loops, kits; sin lo que trae la imagen), descarga del .zip al dispositivo que lo pide y restauración eligiendo con casillas qué grupos devolver (la RP se reinicia). Al restaurar, cada archivo vuelve solo a su carpeta de la RP. `GET /api/backup`, `POST /api/backup/inspect` y `POST /api/backup/restore`.
 - **Buscar redes Wi-Fi** (Ajustes → Red Wi-Fi): al elegir «Conectar a mi red» la RP busca y lista las redes cercanas con su señal; tocar una rellena el nombre (`GET /api/net/scan`).
 - **Aprender tecla** (MIDI): junto a «Aprender» cada función del ritmo puede asignarse a una tecla de un teclado HID USB o Bluetooth.
-- **Imagen de la organeta**: se esconden la pestaña Panel, el botón «Pasar a modo LIVE» y la tarjeta «Botón GPIO» (hardware que no usa; con el dongle Bluetooth USB ya no hace falta apagar el Wi-Fi). Ajustes → «Pestañas de hardware» los vuelve a mostrar.
-- **Bluetooth con dongle**: con el dongle USB puesto el Bluetooth interno se desconecta del todo (antes solo se bloqueaba y BlueZ podía quedarse con él, y «Buscar» no encontraba nada) y bluetoothctl fija la dirección del dongle. Nuevo botón «Diagnóstico» en la pestaña Bluetooth (adaptadores, rfkill, bluetoothctl y dmesg). Sin probar con el dongle real.
-- Manual: Apéndice B con el árbol de carpetas y los formatos.
+- **Imagen de la organeta**: se esconden la pestaña Panel y la tarjeta «Botón GPIO» (hardware que no usa). Ajustes → «Pestañas de hardware» los vuelve a mostrar.
 
 ## 0.15.0
 - **Portal cautivo**: al conectar el teléfono (o el PC) a RP-MIDI-STUDIO, cualquier nombre que pida el aparato lleva a la RP (DNS del punto de acceso: `address=/#/192.168.4.1`) y la web desvía a http://192.168.4.1; así el teléfono muestra «Iniciar sesión en la red» y abre la página solo. Solo en la red propia de la RP; en tu Wi-Fi no se desvía nada. Con otro puerto distinto de 80 las pruebas de conexión no llegan; en la red propia conviene dejar el 80. Sin probar en hardware real.
