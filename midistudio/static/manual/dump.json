@@ -42,19 +42,13 @@
    "title": "",
    "file": "mezcla-1.png",
    "items": [
-    "button: Probar 1",
-    "button: Pánico",
     "button: Piano de prueba",
     "button: M",
     "button: …",
     "button: Batería estándar",
     "button: Panpot",
     "button: Reverb",
-    "button: Chorus",
-    "button: +",
-    "span: Do4",
-    "button: −",
-    "p: Toca un canal (su número) para elegirlo: el piano suena en ese canal. Arrastra una perilla hacia arriba o abajo. M silencia el canal. «…» abre más ajustes del canal."
+    "button: Chorus"
    ]
   }
  ],

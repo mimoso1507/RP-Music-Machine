@@ -98,7 +98,6 @@ function renderMixer() {
 
 function selStrip() {
   $$("#mx-strips .strip").forEach((s) => s.classList.toggle("sel", +s.dataset.ch === MX_SEL));
-  $("#mx-test").textContent = `Probar ${MX_SEL + 1}`;
 }
 
 function mixerStatus(s) {
@@ -109,9 +108,6 @@ function mixerStatus(s) {
     st.querySelector("[data-mute]").classList.toggle("act", m);
     st.querySelector("[data-led]").classList.toggle("on", !m);
   });
-  const p = s.panel || {};
-  const load = s.system && s.system.load != null ? s.system.load : "—";
-  $("#mx-info").textContent = `Canal ${MX_SEL + 1} · ${p.bpm ? p.bpm + " BPM" : "—"} · CPU ${load}`;
 }
 
 async function openMore(i) {
@@ -161,45 +157,3 @@ $$("[data-knob]").forEach((b) => b.addEventListener("click", () => {
   $$("#mx-strips .strip").forEach((s) => s._paint());
 }));
 $("#mx-master").addEventListener("input", debounce((e) => { CFG.gain = +e.target.value; api("/api/gain", { value: CFG.gain }); }, 80));
-$("#mx-panic").addEventListener("click", () => api("/api/action", { action: "panic" }));
-$("#mx-test").addEventListener("click", () => api("/api/action", { action: "test_note", arg: MX_SEL + 1 }));
-
-// ---------- Piano en pantalla (2 octavas) ----------
-function buildPiano() {
-  const keys = $("#mx-keys");
-  keys.innerHTML = "";
-  const white = [0, 2, 4, 5, 7, 9, 11], blackAt = { 0: 1, 1: 3, 3: 6, 4: 8, 5: 10 };
-  const N = 14, w = 100 / N;
-  const down = new Map();
-  const note = (n, on) => api("/api/note", { ch: MX_SEL, note: n, on }).catch(() => {});
-  const mk = (semi, left, width, cls) => {
-    const n = MX_BASE + semi;
-    const k = el("div", { class: "k " + cls, style: `left:${left}%;width:${width}%` });
-    k.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      if (down.has(e.pointerId)) return;
-      k.setPointerCapture(e.pointerId);
-      down.set(e.pointerId, n);
-      k.classList.add("down");
-      note(n, true);
-    });
-    const up = (e) => {
-      if (!down.has(e.pointerId)) return;
-      down.delete(e.pointerId);
-      k.classList.remove("down");
-      note(n, false);
-    };
-    k.addEventListener("pointerup", up);
-    k.addEventListener("pointercancel", up);
-    return k;
-  };
-  for (let i = 0; i < N; i++) keys.append(mk(Math.floor(i / 7) * 12 + white[i % 7], i * w, w, "w"));
-  for (let i = 0; i < N - 1; i++) {
-    if (blackAt[i % 7] !== undefined) keys.append(mk(Math.floor(i / 7) * 12 + blackAt[i % 7], (i + 1) * w - w * 0.3, w * 0.6, "b"));
-  }
-}
-const showOct = () => { $("#mx-oct").textContent = `Do${Math.floor(MX_BASE / 12) - 1}`; };
-$("#mx-oct-up").addEventListener("click", () => { MX_BASE = Math.min(96, MX_BASE + 12); showOct(); buildPiano(); });
-$("#mx-oct-dn").addEventListener("click", () => { MX_BASE = Math.max(24, MX_BASE - 12); showOct(); buildPiano(); });
-buildPiano();
-showOct();

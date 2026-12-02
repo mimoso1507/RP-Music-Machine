@@ -159,3 +159,28 @@ a.btnlink { display: inline-block; text-decoration: none; background: var(--item
   .strip .fader, .mix-side .fader { height: 80px !important; }
   .keys { height: 110px; }
 }
+/* Mezcla: solo los 16 canales con su Master; 8 canales a la vista y los niveles aprovechan el alto de la pantalla */
+#mezcla .strip { flex: 0 0 12.5%; min-width: 72px; }
+#mezcla .strip .fader, #mezcla .mix-side .fader { height: max(70px, calc(100vh - 360px)) !important; }
+#mezcla .strip .inst { font-size: 11px; }
+@media (orientation: landscape) and (max-height: 520px) { #mezcla .strip { flex-basis: 12.5%; } }
+/* Mezcla: 12 canales a la vista (los 16 con desplazamiento) */
+#mezcla .strip { flex: 0 0 8.3333%; min-width: 50px; padding: 6px 2px; gap: 4px; }
+#mezcla .strip .knob { width: 40px; height: 40px; border-width: 2px; }
+#mezcla .strip .knob::after { top: 4px; height: 13px; transform-origin: 50% 16px; }
+#mezcla .strip .klab { font-size: 10px; white-space: nowrap; }
+#mezcla .strip .inst { font-size: 9px; padding: 5px 1px; }
+#mezcla .strip .btns { gap: 2px; }
+#mezcla .strip .btns button { padding: 5px 0; font-size: 11px; border-width: 1px; border-radius: 8px; }
+#mezcla .strip .led { width: 14px; height: 14px; }
+#mezcla .strip .num { font-size: 14px; }
+#mezcla .mix-side { flex-basis: 88px; padding: 8px 4px; }
+#mezcla .mix-side button { font-size: 12px; padding: 7px 2px; }
+#mezcla .mix-side .fader { writing-mode: vertical-lr; direction: rtl; width: 34px; accent-color: var(--accent); }
+@media (orientation: landscape) and (max-height: 520px) { #mezcla .strip { flex-basis: 8.3333%; } }
+/* Mezcla: los faders se alargan hasta llenar el alto de la pantalla */
+#mezcla .mix-wrap.card { padding: 6px; margin-bottom: 0; }
+#mezcla .mixer { height: calc(100vh - 150px); height: calc(100dvh - 150px); min-height: 220px; }
+#mezcla .strips, #mezcla .strip, #mezcla .mix-side { height: 100%; }
+#mezcla .strip .fader, #mezcla .mix-side .fader { flex: 1 1 0; height: auto !important; min-height: 60px; }
+#mezcla main, main:has(#mezcla.on) { padding-bottom: 12px; }

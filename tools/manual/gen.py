@@ -40,7 +40,7 @@ TABS = [
     ("Alimentación", "Aparece un aviso si la Pi detecta voltaje bajo o calor: usa una fuente de 5 V 2,5 A."),
     ("Actividad", "Registro de lo último que pasó (SoundFont cargado, dispositivos que se conectan, acciones) con la hora.")]),
  ]),
- ("mezcla", "Mezcla", "Mezclador en vivo de los 16 canales, con piano en pantalla. Se usa con el teléfono en horizontal: en vertical aparece un aviso para girarlo.", [
+ ("mezcla", "Mezcla", "Mezclador en vivo de los 16 canales. Se usa con el teléfono en horizontal: en vertical aparece un aviso para girarlo.", [
   ("mezcla-1", "Mezclador en vivo",
    "Pestaña <b>Mezcla</b> (en horizontal). Desliza hacia los lados para ver los 16 canales; el Master queda fijo a la derecha.",
    [("Perilla", "Arrástrala hacia arriba o abajo. Cambia lo que elijas a la derecha: Panpot, Reverb o Chorus del canal. Doble toque la deja en el centro (Panpot) o en 0 (envíos)."),
@@ -48,10 +48,8 @@ TABS = [
     ("Nombre del instrumento / «…»", "Abre el panel del canal: SoundFont, instrumento, volumen, paneo, envíos de reverb y chorus, e ignorar cambios de programa del teclado."),
     ("M", "Silencia el canal (se pone naranja). Vuelve a pulsar para activarlo."),
     ("Fader", "Volumen del canal. El círculo de abajo se enciende si el canal está activo."),
-    ("Número del canal", "Elige el canal donde suena el piano en pantalla y donde suena «Probar». El canal 10 es batería."),
-    ("Master", "Volumen general del sintetizador."),
-    ("Probar / Pánico", "Probar suena una nota en el canal elegido; Pánico apaga todas las notas."),
-    ("Piano en pantalla", "Dos octavas que suenan en el canal elegido. Los botones + y − de la izquierda suben o bajan una octava.")]),
+    ("Número del canal", "El canal 10 es la batería."),
+    ("Master", "Volumen general del sintetizador.")]),
  ]),
  ("sonidos", "Sonidos", "Aquí se administran los archivos de sonido (SoundFonts).", [
   ("sonidos-1", "SoundFonts",

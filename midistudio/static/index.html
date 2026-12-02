@@ -85,27 +85,17 @@
   <section id="mezcla" class="tab">
     <div class="mix-rotate"><h2>Gira el teléfono</h2><p class="hint">La mezcla se usa en horizontal. Pon el teléfono de lado.</p></div>
     <div class="mix-wrap card">
-      <div class="mix-top">
-        <button id="mx-test" title="Suena una nota de prueba en el canal elegido">Probar</button>
-        <div class="mix-info" id="mx-info">—</div>
-        <button id="mx-panic" class="danger">Pánico</button>
-      </div>
       <div class="mixer">
         <div class="strips" id="mx-strips"></div>
         <div class="mix-side">
           <button data-knob="pan" class="on">Panpot</button>
           <button data-knob="rev">Reverb</button>
           <button data-knob="cho">Chorus</button>
-          <input type="range" id="mx-master" class="fader" min="0" max="2" step="0.01" orient="vertical" style="writing-mode:vertical-lr;direction:rtl;height:120px;width:34px">
+          <input type="range" id="mx-master" class="fader" min="0" max="2" step="0.01" orient="vertical">
           <b>Master</b>
         </div>
       </div>
       <div id="mx-more" class="mix-more hidden"></div>
-      <div class="piano">
-        <div class="oct"><button id="mx-oct-up">+</button><span id="mx-oct" class="hint">Do4</span><button id="mx-oct-dn">−</button></div>
-        <div class="keys" id="mx-keys"></div>
-      </div>
-      <p class="hint">Toca un canal (su número) para elegirlo: el piano suena en ese canal. Arrastra una perilla hacia arriba o abajo. M silencia el canal. «…» abre más ajustes del canal.</p>
     </div>
   </section>
 
