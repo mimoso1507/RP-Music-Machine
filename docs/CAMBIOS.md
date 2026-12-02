@@ -3,6 +3,14 @@
 ## 0.16.0
 - **Todo junto** (Mezcla): botón pequeño que hace que lo que tocas por el canal de entrada elegido (selector «Entrada», el 1 por defecto) suene a la vez en todos los canales, batería incluida, cada uno con su instrumento, volumen y efectos, como la casilla «Mezclar canales activos» de la app Android. Las copias llevan notas y pitch bend, no cambian el programa ni el volumen de los otros canales. Los demás canales de entrada (estilos de la organeta) siguen a su canal. Se guarda en los presets (`POST /api/layer_all`).
 - **M y S por canal** (Mezcla): junto a M cada canal tiene S (solo). Con S solo suenan los canales con S (con S en el 10, solo la batería); se recalcula el «Todo junto» al cambiar M o S.
+- **Bloquear volumen de los estilos** (Mezcla): ignora el CC7 que mandan los estilos para que mande el fader.
+- **Pestaña Pads**: botones grandes de ritmo (Play, Stop, Intro A–C, Main A–D, Break, Ending A–C, tempo, tono y cuantización) que se apagan si el estilo cargado no trae esa sección; cada pad se puede redimensionar y recolorear (se recuerda en el teléfono).
+- **Pestaña MIDI**: dispositivos conectados con «Tocar y controlar / Solo control / Ignorar», «Aprender» por función del ritmo y monitor de mensajes MIDI (`GET /api/monitor`).
+- **Pestaña Archivos**: subir, bajar y borrar estilos, SoundFonts, MIDI y audio (`/api/files/<tipo>`); carpeta `RP-MIDI` en la partición de arranque de la microSD (visible desde la PC) con «Traer de la microSD» y «Enviar a la microSD»; la RP trae sola lo nuevo al encender. Los .wav se cargan a un pad del Sampler. Reproducir .mid y .mp3 queda pendiente.
+- **Copia de seguridad** (Archivos): casillas para elegir qué guardar (ajustes y mapeos, presets, estilos, SoundFonts, MIDI, audio, grabaciones, loops, kits; sin lo que trae la imagen), descarga del .zip al dispositivo que lo pide y restauración eligiendo con casillas qué grupos devolver (la RP se reinicia). Al restaurar, cada archivo vuelve solo a su carpeta de la RP. `GET /api/backup`, `POST /api/backup/inspect` y `POST /api/backup/restore`.
+- **Buscar redes Wi-Fi** (Ajustes → Red Wi-Fi): al elegir «Conectar a mi red» la RP busca y lista las redes cercanas con su señal; tocar una rellena el nombre (`GET /api/net/scan`).
+- **Aprender tecla** (MIDI): junto a «Aprender» cada función del ritmo puede asignarse a una tecla de un teclado HID USB o Bluetooth.
+- Manual: Apéndice B con el árbol de carpetas y los formatos.
 
 ## 0.15.0
 - **Portal cautivo**: al conectar el teléfono (o el PC) a RP-MIDI-STUDIO, cualquier nombre que pida el aparato lleva a la RP (DNS del punto de acceso: `address=/#/192.168.4.1`) y la web desvía a http://192.168.4.1; así el teléfono muestra «Iniciar sesión en la red» y abre la página solo. Solo en la red propia de la RP; en tu Wi-Fi no se desvía nada. Con otro puerto distinto de 80 las pruebas de conexión no llegan; en la red propia conviene dejar el 80. Sin probar en hardware real.

@@ -404,3 +404,91 @@ def test_layer_all_copies_input_to_active_channels(studio, monkeypatch):
     assert act("channel_solo", 10) and not studio.solo
     assert c.post("/api/layer_all", json={"on": False}).get_json()["ok"]
     assert studio.router_zones() == studio.cfg["zones"]
+
+
+def test_files_upload_download_and_sd_sync(studio, monkeypatch, tmp_path):
+    import io
+    from midistudio import files, hardware, web
+    monkeypatch.setattr(hardware, "wifi_ap", lambda *a, **k: True)
+    for k, (d, ext) in list(files.KINDS.items()):
+        monkeypatch.setitem(files.KINDS, k, (str(tmp_path / "rp" / k), ext))
+    boot = tmp_path / "boot"
+    boot.mkdir()
+    monkeypatch.setattr(files, "SD_DIR", str(boot / "RP-MIDI"))
+    c = web.create_app(studio).test_client()
+    r = c.post("/api/files/midi", data={"file": (io.BytesIO(b"MThd"), "cancion.mid")})
+    assert r.get_json()["ok"]
+    assert c.post("/api/files/audio", data={"file": (io.BytesIO(b"x"), "virus.exe")}).status_code == 400
+    assert [f["name"] for f in c.get("/api/files").get_json()["kinds"]["midi"]] == ["cancion.mid"]
+    assert c.get("/api/files/midi/cancion.mid").data == b"MThd"
+    assert c.get("/api/files/midi/..%2F..%2Fetc%2Fpasswd").status_code == 404
+    assert c.post("/api/files/sync", json={"dir": "out"}).get_json()["copied"] == 1       # RP -> microSD
+    assert (boot / "RP-MIDI" / "midi" / "cancion.mid").read_bytes() == b"MThd"
+    (boot / "RP-MIDI" / "audio").mkdir(parents=True, exist_ok=True)
+    (boot / "RP-MIDI" / "audio" / "bombo.wav").write_bytes(b"RIFF")                         # lo dejó la PC
+    assert c.post("/api/files/sync", json={"dir": "in"}).get_json()["copied"] == 1          # microSD -> RP
+    assert [f["name"] for f in c.get("/api/files").get_json()["kinds"]["audio"]] == ["bombo.wav"]
+    assert c.delete("/api/files/audio/bombo.wav").get_json()["ok"]
+
+
+def test_monitor_and_lock_volume_rule(studio):
+    from midistudio.synth import build_router_rules
+    studio.on_midi({"src": (20, 0), "type": "note_on", "ch": 0, "num": 60, "val": 90})
+    assert "Nota 60 ON" in studio.midi_log[-1]
+    zones = [{"in": 0, "out": 0, "lo": 0, "hi": 127, "tr": 0, "on": True}]
+    chans = studio.cfg["channels"]
+    assert "router_par1 0 6 1 0" not in "\n".join(build_router_rules(zones, chans))
+    locked = "\n".join(build_router_rules(zones, chans, lock_vol=True))
+    assert "router_par1 0 6 1 0" in locked and "router_par1 8 127 1 0" in locked
+
+
+def test_backup_choose_groups_and_restore(studio, monkeypatch, tmp_path):
+    import io
+    import zipfile
+    from midistudio import files, hardware, web
+    monkeypatch.setattr(hardware, "wifi_ap", lambda *a, **k: True)
+    monkeypatch.setenv("MIDISTUDIO_NO_RESTART", "1")
+    data = tmp_path / "data"
+    (data / "styles").mkdir(parents=True)
+    (data / "soundfonts").mkdir()
+    (data / "styles" / "mi.sty").write_bytes(b"STY")
+    (data / "soundfonts" / files.DEFAULT_SF).write_bytes(b"fabrica")
+    (data / "soundfonts" / "mio.sf2").write_bytes(b"SF2")
+    (data / "config.json").write_text("{}")
+    monkeypatch.setattr(files, "DATA_DIR", str(data))
+    c = web.create_app(studio).test_client()
+    gr = {g["id"]: g for g in c.get("/api/backup/groups").get_json()["groups"]}
+    assert gr["estilos"]["files"] == 1 and gr["soundfonts"]["files"] == 1       # el SoundFont de fábrica no cuenta
+    r = c.get("/api/backup?g=estilos,soundfonts")
+    names = zipfile.ZipFile(io.BytesIO(r.data)).namelist()
+    assert "styles/mi.sty" in names and "soundfonts/mio.sf2" in names and "config.json" not in names
+    assert c.get("/api/backup?g=").status_code == 400
+    os.remove(data / "styles" / "mi.sty")
+    ins = c.post("/api/backup/inspect", data={"file": (io.BytesIO(r.data), "c.zip")}).get_json()
+    assert sorted(g["id"] for g in ins["groups"]) == ["estilos", "soundfonts"]
+    os.remove(data / "soundfonts" / "mio.sf2")
+    assert c.post(f"/api/backup/restore?token={ins['token']}&g=estilos").get_json()["groups"] == ["estilos"]
+    assert (data / "styles" / "mi.sty").read_bytes() == b"STY"
+    assert not (data / "soundfonts" / "mio.sf2").exists()                     # solo se restauró lo elegido
+    assert c.post(f"/api/backup/restore?token={ins['token']}&g=estilos").status_code == 404   # el .zip temporal se borró
+    bad = io.BytesIO()
+    with zipfile.ZipFile(bad, "w") as z:
+        z.writestr("copia.json", "{}")
+        z.writestr("../fuera.txt", "x")
+        z.writestr("etc/passwd", "x")
+    bad.seek(0)
+    ins = c.post("/api/backup/inspect", data={"file": (bad, "m.zip")}).get_json()
+    assert ins["groups"] == []
+    assert not (tmp_path / "fuera.txt").exists() and not (data / "etc").exists()
+    assert c.post("/api/backup/inspect", data={"file": (io.BytesIO(b"no zip"), "x.zip")}).status_code == 400
+
+
+def test_wifi_scan_parses_nmcli(monkeypatch):
+    from midistudio import hardware
+    out = "Casa\\:5G:80:WPA2\nCasa\\:5G:40:WPA2\nCafe:55:\nRP-MIDI-STUDIO:99:WPA2\n:30:WPA2\nVecino:20:--\n"
+    monkeypatch.setattr(hardware, "run", lambda *a, **k: (0, out))
+    nets = hardware.wifi_scan(True)
+    assert [n["ssid"] for n in nets] == ["Casa:5G", "Cafe", "Vecino"]
+    assert nets[0]["signal"] == 80 and nets[0]["secure"] and not nets[1]["secure"] and not nets[2]["secure"]
+    monkeypatch.setattr(hardware, "run", lambda *a, **k: (1, ""))
+    assert hardware.wifi_scan() == []

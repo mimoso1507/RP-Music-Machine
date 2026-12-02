@@ -272,6 +272,7 @@ function renderLayerAll() {
   if (!b || !CFG || !CFG.layer_all) return;
   const la = CFG.layer_all;
   b.classList.toggle("on", la.on);
+  $("#mx-lock").classList.toggle("on", !!CFG.layer_lock_vol);
   if (!sel.options.length) for (let i = 1; i <= 16; i++) sel.append(el("option", { value: i }, `Entrada ${i}`));
   sel.value = la.in;
   sel.hidden = !la.on;
@@ -285,4 +286,10 @@ $("#mx-all").addEventListener("click", async () => {
 $("#mx-all-in").addEventListener("change", async (e) => {
   CFG.layer_all.in = +e.target.value;
   await api("/api/layer_all", { in: CFG.layer_all.in });
+});
+$("#mx-lock").addEventListener("click", async () => {
+  CFG.layer_lock_vol = !CFG.layer_lock_vol;
+  renderLayerAll();
+  await api("/api/layer_all", { lock_vol: CFG.layer_lock_vol });
+  toast(CFG.layer_lock_vol ? "Los estilos ya no cambian los volúmenes: mandan tus faders" : "Los estilos vuelven a poder cambiar los volúmenes");
 });

@@ -118,6 +118,7 @@ class Studio(ModesMixin):
         self.learn = None
         self.preset_index = 0
         self.muted = set()
+        self.midi_log = collections.deque(maxlen=80)
         self.solo = set()
         self.led = hardware.Led()
         self.gpio = None
@@ -507,7 +508,8 @@ class Studio(ModesMixin):
     def apply_router(self):
         sampler = self.pmode == "sampler"
         self.synth.router(build_router_rules(self.router_zones(), self.cfg["channels"],
-                                             0 if sampler else self.cfg["transpose"], notes=not self.arp.on))
+                                             0 if sampler else self.cfg["transpose"], notes=not self.arp.on,
+                                             lock_vol=self.cfg["layer_lock_vol"]))
 
     def instruments(self, sf_name):
         if not self.synth.running():
@@ -598,6 +600,7 @@ class Studio(ModesMixin):
     def on_midi(self, ev):
         dev = self.device_name(ev["src"])
         self.activity[dev] = time.time()
+        self.midi_log.append(self._monitor_line(dev, ev))
         if dev.upper().startswith(PICO_PREFIX):
             if self.cfg["panel"]["enabled"]:
                 self.panel.pico_event(dev.upper().replace(" ", "-"), ev)
@@ -631,6 +634,13 @@ class Studio(ModesMixin):
             self.do(m["action"], m.get("arg", 0))
         if ev["type"] == "cc":
             self.cc_last[(dev, ev["ch"], ev["num"])] = ev["val"]
+
+    @staticmethod
+    def _monitor_line(dev, ev):
+        t, n, v, c = ev["type"], ev.get("num", 0), ev.get("val", 0), ev.get("ch", 0) + 1
+        what = {"note_on": f"Nota {n} ON vel {v}" if v else f"Nota {n} OFF", "note_off": f"Nota {n} OFF",
+                "cc": f"CC {n} = {v}", "pc": f"Programa {n}", "bend": f"Pitch bend {v}"}.get(t, t)
+        return f"{time.strftime('%H:%M:%S')}  {dev} · canal {c} · {what}"
 
     def _match(self, m, ev, dev):
         if m.get("device") and m["device"] != dev:
@@ -1015,7 +1025,7 @@ class Studio(ModesMixin):
 
     # --- presets ---------------------------------------------------------
     PRESET_KEYS = ("channels", "zones", "reverb", "chorus", "gain", "transpose", "release", "arp",
-                   "metronome", "sustain_latch", "auto_sustain", "layer_all")
+                   "metronome", "sustain_latch", "auto_sustain", "layer_all", "layer_lock_vol")
 
     def save_preset(self, slot, name):
         snap = {k: copy.deepcopy(self.cfg[k]) for k in self.PRESET_KEYS}
@@ -1114,6 +1124,7 @@ class Studio(ModesMixin):
             "active": self.sounding_channels(),
             "solo": sorted(self.solo),
             "layer_all": self.cfg["layer_all"],
+            "layer_lock_vol": self.cfg["layer_lock_vol"],
             "preset": self.preset_index,
             "panel": {"mode": self.pmode, "screen": self.ui.screen, "nav": self.ui.nav,
                       "display": self.display.ok, "leds": bool(self.leds.strip),

@@ -3,9 +3,11 @@ import json
 import os
 import threading
 import re
+import tempfile
+import time
 import uuid
 
-from flask import Flask, Response, jsonify, redirect, request, send_from_directory
+from flask import Flask, Response, jsonify, redirect, request, send_file, send_from_directory
 
 from . import hardware, web_modes
 from .config import DEFAULT_SF
@@ -533,6 +535,11 @@ def create_app(studio):
         cfg.save()
         return ok()
 
+    @app.get("/api/net/scan")
+    def net_scan():
+        """Redes Wi-Fi cercanas para elegir la de tu casa (?rescan=1 vuelve a buscar)."""
+        return jsonify(networks=hardware.wifi_scan(bool(request.args.get("rescan"))))
+
     @app.post("/api/net")
     def net():
         """Red Wi-Fi (propia o la tuya) y puerto de la web. Se aplica a los 2 segundos para que la respuesta salga."""
@@ -560,10 +567,138 @@ def create_app(studio):
             threading.Timer(2.0, studio.apply_wifi).start()
         return jsonify(ok=True, restart=changed_port, port=port)
 
+    # --- archivos: estilos, SoundFonts, MIDI y audio (+ carpeta de la microSD) ---------------------
+    from . import files as filesmod
+
+    @app.get("/api/files")
+    def files_all():
+        return jsonify(kinds={k: filesmod.list_files(k) for k in filesmod.KINDS},
+                       sd={"dir": filesmod.SD_DIR, "ok": filesmod.sd_available(),
+                           "pending": {k: [f["name"] for f in filesmod.list_files(k, os.path.join(filesmod.SD_DIR, k))]
+                                       for k in filesmod.KINDS} if os.path.isdir(filesmod.SD_DIR) else {}})
+
+    @app.post("/api/files/<kind>")
+    def files_upload(kind):
+        if kind not in filesmod.KINDS:
+            return jsonify(ok=False, error="tipo desconocido"), 404
+        f = request.files.get("file")
+        name = filesmod.clean_name(f.filename if f else "")
+        if not f or not name or not filesmod.allowed(kind, name):
+            return jsonify(ok=False, error="Tipo de archivo no permitido: " + ", ".join(filesmod.KINDS[kind][1])), 400
+        base = filesmod.kind_dir(kind)
+        os.makedirs(base, exist_ok=True)
+        path = os.path.join(base, name)
+        f.save(path)
+        if kind == "estilos":
+            try:
+                from . import stylefile
+                stylefile.load(path)
+            except Exception as e:
+                os.remove(path)
+                return jsonify(ok=False, error=f"No es un estilo válido: {e}"), 400
+        return ok(name=name)
+
+    @app.get("/api/files/<kind>/<path:name>")
+    def files_download(kind, name):
+        p = filesmod.path_of(kind, name) if kind in filesmod.KINDS else None
+        if not p:
+            return jsonify(ok=False, error="No existe"), 404
+        return send_file(p, as_attachment=True, download_name=os.path.basename(p))
+
+    @app.delete("/api/files/<kind>/<path:name>")
+    def files_delete(kind, name):
+        p = filesmod.path_of(kind, name) if kind in filesmod.KINDS else None
+        if not p:
+            return jsonify(ok=False, error="No existe"), 404
+        os.remove(p)
+        return ok()
+
+    @app.post("/api/files/sync")
+    def files_sync():
+        n = filesmod.sync("out" if body().get("dir") == "out" else "in")
+        if n is None:
+            return jsonify(ok=False, error="No encuentro la partición de arranque de la microSD"), 400
+        return ok(copied=n)
+
+    @app.get("/api/backup/groups")
+    def backup_groups():
+        return jsonify(groups=filesmod.backup_info())
+
+    @app.get("/api/backup")
+    def backup_download():
+        """Crea el .zip con los grupos marcados (?g=config,estilos,...) y lo baja al dispositivo que lo pidió."""
+        groups = [g for g in request.args.get("g", "").split(",") if g in filesmod.BACKUP_GROUPS]
+        if not groups:
+            return jsonify(ok=False, error="Marca al menos una casilla"), 400
+        cfg.save_now()
+        path = filesmod.make_backup(groups)
+        resp = send_file(path, as_attachment=True, download_name=time.strftime("RP-MIDI-copia-%Y%m%d-%H%M%S.zip"))
+        resp.call_on_close(lambda: os.path.exists(path) and os.remove(path))
+        return resp
+
+    def _restart_soon():
+        if os.environ.get("MIDISTUDIO_NO_RESTART"):
+            return
+        threading.Timer(2.0, lambda: os._exit(0)).start()      # systemd lo vuelve a levantar con lo restaurado
+
+    def _restore_path():
+        """(ruta del .zip, es temporal): el .zip ya subido (?token=…)."""
+        token = re.sub(r"[^a-f0-9]", "", request.args.get("token", ""))
+        if token:
+            return os.path.join(os.environ.get("TMPDIR") or tempfile.gettempdir(), f"restaurar-{token}.zip"), True
+        return None, False
+
+    @app.post("/api/backup/inspect")
+    def backup_inspect():
+        """Paso 1 de restaurar: sube el .zip y devuelve qué trae para elegir qué restaurar."""
+        path, tmp = _restore_path()
+        token = ""
+        f = request.files.get("file")
+        if f:
+            token = uuid.uuid4().hex
+            path = os.path.join(os.environ.get("TMPDIR") or tempfile.gettempdir(), f"restaurar-{token}.zip")
+            f.save(path)
+        if not path or not os.path.isfile(path):
+            return jsonify(ok=False, error="No hay copia para restaurar"), 404
+        try:
+            found = filesmod.inspect_backup(path)
+        except ValueError as e:
+            if token:
+                os.remove(path)
+            return jsonify(ok=False, error=str(e)), 400
+        return ok(token=token, groups=[{"id": g, "label": filesmod.BACKUP_GROUPS[g][0], "files": n}
+                                       for g, n in found.items()])
+
+    @app.post("/api/backup/restore")
+    def backup_restore():
+        """Paso 2: restaura solo los grupos elegidos (?g=a,b) del .zip subido (?token)."""
+        path, tmp = _restore_path()
+        if not path or not os.path.isfile(path):
+            return jsonify(ok=False, error="No hay copia para restaurar"), 404
+        groups = [g for g in request.args.get("g", "").split(",") if g in filesmod.BACKUP_GROUPS]
+        if not groups:
+            return jsonify(ok=False, error="Marca al menos una casilla"), 400
+        try:
+            done = filesmod.restore_backup(path, groups)
+        except ValueError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        finally:
+            if tmp and os.path.exists(path):
+                os.remove(path)
+        _restart_soon()
+        return ok(groups=done)
+
+    @app.get("/api/monitor")
+    def monitor():
+        """Últimos mensajes MIDI recibidos (pantalla MIDI → Monitor)."""
+        return jsonify(lines=list(studio.midi_log)[-40:])
+
     @app.post("/api/layer_all")
     def layer_all():
         """«Todo junto» de la Mezcla: lo que tocas suena en todos los canales activos, cada uno con su volumen."""
         b, la = body(), cfg["layer_all"]
+        if "lock_vol" in b:
+            cfg["layer_lock_vol"] = bool(b["lock_vol"])
         if "on" in b:
             la["on"] = bool(b["on"])
         if "in" in b:

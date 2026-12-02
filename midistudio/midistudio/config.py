@@ -247,6 +247,8 @@ DEFAULTS = {
     "auto_sustain": {"on": False, "time": 2.0},
     # «Todo junto»: lo que tocas por el canal «in» suena también en todos los canales activos (no silenciados)
     "layer_all": {"on": False, "in": 1},
+    # «Bloquear volumen de los estilos»: ignora el CC7 que mandan los estilos y deja mandar los faders de la Mezcla
+    "layer_lock_vol": False,
     "display": {"enabled": False, "rotation": 0x28, "dc": 25, "rst": 26, "touch_cs": 1,
                 "touch_irq": 5, "mhz": 32,
                 "touch": {"calibrated": False, "swap_xy": True, "inv_x": False, "inv_y": False,

@@ -3,7 +3,9 @@ import logging
 import os
 import signal
 import sys
+import threading
 
+from . import files
 from .config import Config
 from .studio import Studio
 from .web import create_app
@@ -27,6 +29,8 @@ def main():
     except Exception:
         logging.getLogger("midistudio").exception("Falló el arranque; la web sigue disponible")
     app = create_app(studio)
+    # Lo que se dejó en la carpeta RP-MIDI de la microSD (desde la PC) pasa solo a la RP al encender
+    threading.Thread(target=lambda: files.sync("in"), daemon=True).start()
     port = int(os.environ.get("MIDISTUDIO_PORT") or cfg["web"]["port"])
     app.run(host="0.0.0.0", port=port, threaded=True, use_reloader=False)
 

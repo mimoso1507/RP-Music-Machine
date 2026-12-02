@@ -264,6 +264,33 @@ def wifi_client(ssid, password="", timeout=45):
     return code == 0
 
 
+AP_SSID_DEFAULT = "RP-MIDI-STUDIO"
+
+
+def wifi_scan(rescan=False):
+    """Redes Wi-Fi que la RP ve ahora: [{ssid, signal, secure}] de la más fuerte a la más débil."""
+    cmd = ["nmcli", "-t", "-f", "SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", "yes" if rescan else "no"]
+    code, out = run(*cmd, timeout=30)
+    if code != 0:
+        return []
+    best = {}
+    for line in out.splitlines():
+        parts = re.split(r"(?<!\\):", line)             # nmcli escapa los «:» del nombre como «\:»
+        if len(parts) < 3:
+            continue
+        ssid = parts[0].replace("\\:", ":").replace("\\\\", "\\")
+        if not ssid or ssid == AP_SSID_DEFAULT:
+            continue
+        try:
+            sig = int(parts[1])
+        except ValueError:
+            sig = 0
+        secure = bool(parts[2].strip()) and parts[2].strip() != "--"
+        if ssid not in best or sig > best[ssid]["signal"]:
+            best[ssid] = {"ssid": ssid, "signal": sig, "secure": secure}
+    return sorted(best.values(), key=lambda n: -n["signal"])
+
+
 def ip_addresses():
     """Direcciones IPv4 de la RP (para decirte dónde abrir la web)."""
     code, out = run("hostname", "-I")

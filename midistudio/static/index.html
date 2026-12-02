@@ -39,11 +39,14 @@
   <button data-tab="efectos">Efectos</button>
   <button data-tab="bluetooth">Bluetooth</button>
   <button data-tab="estilos">Estilos</button>
+  <button data-tab="pads">Pads</button>
   <button data-tab="looper">Looper</button>
   <button data-tab="sampler">Sampler</button>
   <button data-tab="grabador">Grabador</button>
   <button data-tab="extras">Extras</button>
   <button data-tab="panel">Panel</button>
+  <button data-tab="midi">MIDI</button>
+  <button data-tab="archivos">Archivos</button>
   <button data-tab="controles">Controles</button>
   <button data-tab="ajustes">Ajustes</button>
   <button data-tab="manual">Manual</button>
@@ -124,6 +127,7 @@
           <button data-knob="rev">Reverb</button>
           <button data-knob="cho">Chorus</button>
           <button id="mx-all" title="Lo que tocas suena en todos los canales activos, cada uno con su volumen">Todo junto</button>
+          <button id="mx-lock" title="Los estilos de la organeta no cambian los volúmenes: mandan tus faders, M y S">Bloq. vol. estilos</button>
           <select id="mx-all-in" title="Canal de entrada de tu teclado que se copia a los demás"></select>
           <input type="range" id="mx-master" class="fader" min="0" max="2" step="0.01" orient="vertical">
           <b>Master</b>
@@ -292,7 +296,58 @@
     <div class="card"><h2>Ajustes</h2><div id="st-set" class="form"></div></div>
   </section>
 
+  <!-- PADS -->
+  <section id="pads" class="tab">
+    <div class="card pads-wrap">
+      <div class="pads-head">
+        <b id="pd-title">Pads de ritmo</b>
+        <span class="grow"></span>
+        <button id="pd-q" title="Cuándo cambia la sección al pulsar un pad">Cuantizar</button>
+        <button id="pd-edit">Editar botones</button>
+        <button id="pd-reset" class="hidden">Restablecer</button>
+      </div>
+      <p id="pd-hint" class="hint hidden">Toca un botón para cambiar su tamaño y su color.</p>
+      <div id="pd-grid" class="pads-grid"></div>
+      <div id="pd-panel" class="pad-panel hidden"></div>
+    </div>
+  </section>
+
+  <!-- MIDI -->
+  <section id="midi" class="tab">
+    <div class="card"><h2>Dispositivos conectados</h2>
+      <div id="mi-devs" class="list"></div>
+      <p class="hint">Los teclados USB y BLE-MIDI se conectan solos. Para buscar uno nuevo por Bluetooth ve a la pestaña Bluetooth.</p>
+      <div class="row"><button data-goto="bluetooth">Buscar por Bluetooth</button></div></div>
+    <div class="card"><h2>Asignar botones del ritmo</h2>
+      <p class="hint">Pulsa «Aprender» y toca la tecla, pad o botón de tu dispositivo. Sirve para Play, Intro, Main, Ending y más.</p>
+      <p id="mi-wait" class="hint hidden"></p>
+      <div id="mi-fns" class="list"></div></div>
+    <div class="card"><h2>Monitor MIDI</h2>
+      <div class="row"><button id="mi-mon">Ver mensajes MIDI</button></div>
+      <pre id="mi-log" class="monitor"></pre>
+      <p class="hint">Útil para ver qué manda cada botón del teclado.</p></div>
+  </section>
+
+  <!-- ARCHIVOS -->
+  <section id="archivos" class="tab">
+    <div class="card"><h2>MicroSD y PC</h2>
+      <p class="hint">Con la microSD en la PC verás la carpeta <b>RP-MIDI</b> (en la unidad «bootfs») con las subcarpetas estilos, soundfonts, midi y audio. Deja ahí tus archivos, vuelve a poner la tarjeta y pulsa «Traer de la microSD» (o reinicia la RP: los trae sola).</p>
+      <div class="row"><button id="fl-in" class="primary">Traer de la microSD</button><button id="fl-out">Enviar a la microSD</button></div>
+      <p id="fl-sd" class="hint"></p></div>
+    <div class="card"><h2>Copia de seguridad</h2>
+      <p class="hint">Marca lo que quieres guardar (todo lo que no viene de fábrica en la imagen). «Crear copia» baja un .zip al dispositivo desde el que lo pides.</p>
+      <div id="bk-groups" class="list"></div>
+      <div class="row"><button id="bk-make" class="primary">Crear copia (.zip)</button></div>
+      <h3>Restaurar</h3>
+      <p class="hint">Sube una copia .zip y elige con casillas qué restaurar (por ejemplo solo los estilos, sin tocar tus ajustes nuevos). La RP se reinicia sola al terminar (unos 20 segundos). Después puedes crear otra copia con todo al día.</p>
+      <div class="row"><label class="upload"><span>Elegir un .zip para restaurar</span><input type="file" id="bk-file" accept=".zip"></label></div>
+      <div id="bk-pick" class="hidden"><h3>Qué restaurar</h3><div id="bk-pick-list" class="list"></div>
+        <div class="row"><button id="bk-go" class="primary">Restaurar lo marcado</button><button id="bk-cancel">Cancelar</button></div></div></div>
+    <div id="fl-cards"></div>
+  </section>
+
   <!-- LOOPER -->
+  <section id="looper" class="tab">
   <section id="looper" class="tab">
     <div class="card"><h2>Looper <span id="lp-info" class="hint"></span></h2><div id="lp-tracks" class="list"></div>
       <div class="row"><button id="lp-bounce">Mezclar pistas de audio</button><button data-act="loop_clear_all" class="danger">Borrar todo</button>
@@ -444,6 +499,8 @@
           <option value="client">Conectar a mi red Wi-Fi</option>
         </select></label>
         <div id="net-client">
+          <div class="row"><button id="net-scan">Buscar redes</button><span class="hint" id="net-scan-st"></span></div>
+          <div id="net-found" class="list"></div>
           <label>Nombre de tu red (SSID) <input type="text" id="net-ssid" maxlength="32" autocomplete="off"></label>
           <label>Clave de tu red <input type="password" id="net-pass" autocomplete="new-password" placeholder="(se deja como está si no la cambias)"></label>
         </div>
@@ -489,5 +546,6 @@
 <script src="/static/mezcla.js"></script>
 <script src="/static/tv.js"></script>
 <script src="/static/modes.js"></script>
+<script src="/static/extra.js"></script>
 </body>
 </html>

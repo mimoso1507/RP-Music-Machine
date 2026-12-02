@@ -18,7 +18,7 @@ DRUM_CH = 9
 MIDI_CHANNELS = 48     # 0-15 teclado y estilos, 16-31 looper, 32-47 sampler
 
 
-def build_router_rules(zones, channels, transpose=0, notes=True):
+def build_router_rules(zones, channels, transpose=0, notes=True, lock_vol=False):
     """Convierte las zonas en reglas del router MIDI interno de FluidSynth.
 
     El router corre dentro de FluidSynth (en C), así que el split, layer y la
@@ -58,9 +58,14 @@ def build_router_rules(zones, channels, transpose=0, notes=True):
             if not layer and not (channels[cout] if cout < len(channels) else {}).get("lock_prog"):
                 kinds.append("prog")
             for kind in kinds:
-                rules += [f"router_begin {kind}",
-                          f"router_chan {cin} {cin} 0 {cout}",
-                          "router_end"]
+                # Con el volumen bloqueado el CC7 (volumen) de los estilos no pasa: manda el fader de la Mezcla.
+                spans = [(0, 6), (8, 127)] if (kind == "cc" and lock_vol) else [None]
+                for span in spans:
+                    rules += [f"router_begin {kind}",
+                              f"router_chan {cin} {cin} 0 {cout}"]
+                    if span:
+                        rules.append(f"router_par1 {span[0]} {span[1]} 1 0")
+                    rules.append("router_end")
     return ["router_clear"] + rules
 
 

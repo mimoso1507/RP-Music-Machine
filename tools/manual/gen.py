@@ -225,6 +225,62 @@ TABS = [
    "Pestaña <b>Panel</b> → «Grabaciones».",
    [("Lista", "Las grabaciones MIDI guardadas, para descargarlas o borrarlas.")]),
  ]),
+
+ ("pads", "Pads", "Botones grandes para tocar el ritmo del estilo cargado, con tamaño y color a tu gusto (como la pantalla Pads de la app).", [
+  ("pads-1", "Pads de ritmo",
+   "Pestaña <b>Pads</b>, entre Estilos y Looper.",
+   [("Play / Pausa y Stop", "Arrancan y paran el estilo. Sync arranca el estilo al tocar la primera tecla."),
+    ("Intro A–C, Main A–D, Break, Ending A–C", "Cambian de sección. Los que el estilo cargado no trae salen apagados. El pad de la sección que suena se enciende; con borde punteado es la que está esperando su turno."),
+    ("Tempo − / +, Tono − / +", "Cambian la velocidad y el tono del estilo."),
+    ("Cuantizar", "Cuándo cambia la sección: al instante, en el siguiente beat o en el siguiente compás."),
+    ("Editar botones", "Toca un pad para cambiar su ancho, su alto y su color. «Restablecer» deja todos como de fábrica. Se recuerda en este teléfono."),
+    ("Estilos que se cargan aquí", "Los pads mandan los estilos que subiste a la RP (Estilos o Archivos). Los estilos de la propia organeta suenan por su cuenta y se controlan con la Mezcla.")]),
+ ]),
+ ("midi", "MIDI", "Dispositivos MIDI, aprender botones para el ritmo y monitor de mensajes (como la pantalla MIDI de la app).", [
+  ("midi-1", "Dispositivos conectados",
+   "Pestaña <b>MIDI</b> → primera tarjeta.",
+   [("Lista", "Cada teclado o controlador conectado con un punto que se enciende cuando manda datos."),
+    ("Tocar y controlar", "Suena y además sus teclas o botones asignados controlan el ritmo."),
+    ("Solo control", "No suena; solo sirve para controlar (pedales, pads, botoneras)."),
+    ("Ignorar", "La RP no lo usa."),
+    ("Buscar por Bluetooth", "Lleva a la pestaña Bluetooth para conectar teclados BLE-MIDI.")]),
+  ("midi-2", "Asignar botones del ritmo",
+   "Pestaña <b>MIDI</b> → «Asignar botones del ritmo».",
+   [("Aprender", "Pulsa Aprender junto a una función (Play, Intro A, Main B…) y toca la tecla, pad o botón de tu dispositivo MIDI en los 15 segundos siguientes."),
+    ("Aprender tecla", "Lo mismo con un teclado de computador (HID) conectado por USB o Bluetooth: pulsa «Aprender tecla» y luego la tecla que quieras. Los teclados Bluetooth se emparejan en la pestaña Bluetooth."),
+    ("Borrar", "Quita la asignación de esa función."),
+    ("Otras acciones", "Para el resto de acciones y por modo, usa la pestaña Controles.")]),
+  ("midi-3", "Monitor MIDI",
+   "Pestaña <b>MIDI</b> → «Monitor MIDI».",
+   [("Ver mensajes MIDI", "Muestra los últimos mensajes que llegan (nota, CC, programa, pitch bend) con el dispositivo y el canal. Sirve para ver qué manda cada botón.")]),
+ ]),
+ ("archivos", "Archivos", "Estilos, SoundFonts, MIDI y audio: subir, bajar y borrar, y pasar archivos con la microSD desde la PC.", [
+  ("archivos-1", "MicroSD y PC",
+   "Pestaña <b>Archivos</b> → primera tarjeta. El árbol completo de carpetas está en el Apéndice B.",
+   [("Traer de la microSD", "Copia a la RP lo nuevo que dejaste en la carpeta RP-MIDI de la microSD (desde la PC). La RP también lo hace sola al encender."),
+    ("Enviar a la microSD", "Copia a la carpeta RP-MIDI de la microSD lo que hay en la RP, para llevártelo a la PC."),
+    ("Antes de grabar una imagen nueva", "Grabar una imagen borra la tarjeta. Pulsa «Enviar a la microSD», copia la carpeta RP-MIDI a la PC y devuélvela a la tarjeta nueva.")]),
+  ("archivos-2", "Copia de seguridad",
+   "Pestaña <b>Archivos</b> → «Copia de seguridad».",
+   [("Casillas", "Elige qué guardar: ajustes con mapeos de botones, canales y los 16 presets; presets en archivo; estilos; SoundFonts que subiste (el de fábrica no se copia); MIDI; audio; grabaciones; looper; kits del sampler. Cada casilla dice cuántos archivos y megas tiene."),
+    ("Crear copia (.zip)", "Arma un .zip con lo marcado y el navegador lo baja al dispositivo desde el que lo pediste (teléfono o PC). Con SoundFonts o audio grandes puede tardar."),
+    ("Restaurar", "Elige un .zip: la RP lista lo que trae con casillas. Marca solo lo que quieres devolver (por ejemplo los estilos, sin tocar tus ajustes más nuevos) y pulsa «Restaurar lo marcado». Lo no marcado no se toca. Cada archivo vuelve solo a su carpeta de la RP, sin que tengas que moverlo. La RP se reinicia sola; después puedes crear otra copia con todo al día. Solo acepta copias hechas por la RP."),
+    ("Para qué sirve", "Antes de grabar una imagen nueva crea la copia (o copia la carpeta RP-MIDI a la PC) y después restáurala.")]),
+  ("archivos-3", "Estilos",
+   "Pestaña <b>Archivos</b> → «Estilos».",
+   [("Subir", "Archivos .sty, .prs o .sst (Yamaha SFF1/SFF2). Si el archivo no es un estilo válido se rechaza."),
+    ("Bajar / Borrar", "Descarga el archivo al teléfono o lo borra de la RP.")]),
+  ("archivos-4", "SoundFonts",
+   "Pestaña <b>Archivos</b> → «SoundFonts».",
+   [("Subir", "Archivos .sf2 y .sf3. Después se eligen en Sonidos y Canales. Máximo 400 MB en total.")]),
+  ("archivos-5", "MIDI",
+   "Pestaña <b>Archivos</b> → «MIDI».",
+   [("Subir / Bajar / Borrar", "Archivos .mid y .midi para guardarlos en la RP o llevarlos a la PC. Reproducirlos desde la RP todavía no está.")]),
+  ("archivos-6", "Audio (mp3, wav)",
+   "Pestaña <b>Archivos</b> → «Audio».",
+   [("Subir / Bajar / Borrar", "Archivos .mp3 y .wav."),
+    ("Al sampler", "Los .wav tienen un selector de pad (1 a 11) y el botón «Al sampler», que lo carga en ese pad. Los .mp3 se guardan pero todavía no se pueden cargar en el sampler ni reproducir.")]),
+ ]),
  ("controles", "Controles", "Botones MIDI, teclas y atajos. Aquí está la función <b>APRENDER</b>.", [
   ("controles-1", "Botones MIDI (BLE-MIDI, pedales, pads)",
    "Pestaña <b>Controles</b> → primera tarjeta.",
@@ -270,6 +326,7 @@ TABS = [
   ("ajustes-6", "Red Wi-Fi y puerto",
    "Pestaña <b>Ajustes</b> → «Red Wi-Fi y puerto» (la última tarjeta).",
    [("Red", "«Red propia de la RP» es RP-MIDI-STUDIO, como siempre. «Conectar a mi red Wi-Fi» hace que la RP se una a la red de tu casa o escenario."),
+    ("Buscar redes", "Al elegir «Conectar a mi red Wi-Fi» la RP busca sola las redes cercanas y las lista con su señal (🔒 = con clave). Toca la tuya y se escribe el nombre; solo falta la clave. «Buscar redes» vuelve a buscar. No sale la propia red de la RP."),
     ("Nombre de tu red (SSID) y Clave de tu red", "Los datos de tu red. La clave no se muestra; si no la cambias se queda la anterior. Si la red no existe o la clave es mala, la RP vuelve sola a RP-MIDI-STUDIO."),
     ("Puerto de la web", "Número de puerto de esta página: 80 (el normal, sin escribir nada más) o uno entre 1024 y 65535, por ejemplo 8080; entonces la dirección termina en «:8080». Al cambiarlo la RP reinicia la aplicación unos segundos."),
     ("Guardar y aplicar", "Aplica la red y el puerto. Abajo aparecen las direcciones donde abrir la web; con tu red también sirve http://midistudio.local (según el teléfono).")]),
@@ -371,7 +428,7 @@ code{{background:#171a5a;padding:1px 5px;border-radius:4px;font-size:12.5px}}
 <img src="/static/manual/cabecera.png" alt="Barra superior de la web" style="max-width:100%;border-radius:10px;border:1px solid var(--line)">
 <div class="box"><b>Imagen de la organeta (Yamaha PSR-E373).</b> No usa Pico, LEDs, pantalla, zumbador ni botones y siempre queda en modo CONFIG. Las pestañas útiles son Inicio, Sonidos, Canales, Efectos, Estilos, Looper, Sampler, Grabador, Extras, Controles y Ajustes. La pestaña Panel (hardware) no se usa. Los SoundFonts se suben hasta 400 MB.</div>
 <div class="box"><b>Consejos con la PSR-E373.</b> Un solo cable USB lleva MIDI y audio (según Yamaha, 44,1 kHz, 16 bits, estéreo); en Ajustes → Audio la tarjeta aparece con el nombre de la organeta y la frecuencia queda en 44100. Si oyes dos sonidos a la vez (el de la organeta y el de la RP), apaga el «Local Control» en el menú de funciones de la organeta, si lo tiene: así las teclas solo mandan MIDI y suena lo de la RP. Ajusta el volumen de la RP en Efectos → Volumen general y el de la organeta con su MASTER VOLUME. Si no suena nada, revisa en Ajustes → Audio que la tarjeta elegida sea la organeta.</div>
-<nav class="toc">{''.join(toc)}<a href="#panel-fisico">Panel físico</a><a href="#apendice">Apéndice</a></nav>
+<nav class="toc">{''.join(toc)}<a href="#panel-fisico">Panel físico</a><a href="#carpetas">Carpetas</a><a href="#apendice">Apéndice</a></nav>
 </section>
 {''.join(body)}
 <section id="panel-fisico"><h2>Panel físico (solo imagen completa)</h2>
@@ -387,6 +444,41 @@ code{{background:#171a5a;padding:1px 5px;border-radius:4px;font-size:12.5px}}
 <tr><td>ALT + CTRL + tecla 0 a 14</td><td>Elige el canal 1 a 15 (el 16 con la tecla 15); el 9 y el 10 son batería</td></tr></table></article>
 <div class="box"><b>Apagado seguro:</b> mantén ALT + CTRL + UNIFICAR 5 s; aparece un aviso; pulsa MODO; aparece un segundo aviso; pulsa MODO otra vez. Cualquier otra tecla lo cancela.</div>
 <h3>Botones f1 a f11 de fábrica por modo</h3>{panel_tables()}
+</section>
+
+<section id="carpetas"><h2>Apéndice B: carpetas y archivos</h2>
+<p class="lead">Dónde está cada cosa y qué formatos acepta. Los nombres de archivo solo pueden llevar letras, números, espacio, punto, guion y paréntesis; lo demás se cambia por «_».</p>
+<h3>Lo que ves en la PC con la microSD puesta</h3>
+<p>Windows muestra la unidad pequeña llamada <b>bootfs</b>. Dentro la RP crea sola esta carpeta al encender:</p>
+<pre class="tree">bootfs
+└─ RP-MIDI
+   ├─ estilos        .sty  .prs  .sst
+   ├─ soundfonts     .sf2  .sf3
+   ├─ midi           .mid  .midi
+   └─ audio          .mp3  .wav</pre>
+<p>En la RP la misma carpeta es <code>/boot/firmware/RP-MIDI</code>. Lo que dejes ahí se copia a la RP al encender o con «Traer de la microSD»; «Enviar a la microSD» hace lo contrario. No se pisa un archivo que ya está con el mismo nombre y tamaño.</p>
+<h3>Dentro de la RP (partición de Linux; Windows no la ve)</h3>
+<pre class="tree">/var/lib/midistudio/
+├─ config.json                 todos los ajustes (se guarda sola)
+├─ soundfonts/                 .sf2  .sf3        (GeneralUser-GS.sf2 viene de fábrica)
+├─ styles/                     .sty  .prs  .sst
+├─ midi/                       .mid  .midi
+├─ audio/                      .mp3  .wav
+├─ presets/                    &lt;nombre&gt;.json    (Inicio → Presets → «A la microSD»)
+├─ recordings/                 &lt;nombre&gt;.mid     (Grabador; también .wav del audio de entrada)
+├─ loops/
+│  ├─ slot1/ … slot8/          t0.wav … t7.wav y loops.json  (Looper guardado)
+│  └─ &lt;nombre&gt;.wav / .mid       pistas exportadas del Looper
+└─ kits/
+   └─ &lt;nombre del kit&gt;/        pad0.wav … pad10.wav y kit.json  (Sampler)</pre>
+<h3>Formatos</h3>
+<table class="tbl"><tr><th>Archivo</th><th>Formatos</th><th>Para qué</th></tr>
+<tr><td>Estilos</td><td>.sty .prs .sst</td><td>Pestañas Estilos y Pads</td></tr>
+<tr><td>SoundFonts</td><td>.sf2 .sf3</td><td>Sonidos de los canales (máximo 400 MB en total)</td></tr>
+<tr><td>MIDI</td><td>.mid .midi</td><td>Guardarlos y llevarlos a la PC; el Grabador y el Looper exportan en .mid</td></tr>
+<tr><td>Audio</td><td>.wav .mp3</td><td>.wav se carga en un pad del Sampler; .mp3 solo se guarda por ahora</td></tr>
+<tr><td>Presets</td><td>.json</td><td>Ajustes completos de sonido (Inicio)</td></tr></table>
+<div class="box"><b>Recuerda:</b> grabar una imagen nueva borra la tarjeta. Antes de actualizar usa «Enviar a la microSD» y copia la carpeta RP-MIDI a la PC.</div>
 </section>
 
 <section id="apendice"><h2>Apéndice A: lista de acciones</h2>

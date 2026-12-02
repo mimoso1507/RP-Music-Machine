@@ -24,7 +24,7 @@ const OUT=process.env.OUT||'midistudio/static/manual';
       e.querySelectorAll('label,button,summary,h3,.hint,option,th,span.value').forEach(x=>{const s=x.innerText.trim().replace(/\s+/g,' ');if(s&&s.length<300)o.push(x.tagName.toLowerCase()+': '+s)});
       return o});
     const f=`${t}-${i}.png`;
-    await c.screenshot({path:`${OUT}/${f}`});
+    await c.screenshot({path:`${OUT}/${f}`,timeout:8000}).catch(e=>console.log('SKIP',f,e.message.split('\n')[0]));
     dump[t].push({title,file:f,items:[...new Set(txt)]});
   }
   if(t==='mezcla'||t==='piano')await p.setViewportSize({width:430,height:900});

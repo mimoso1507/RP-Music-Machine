@@ -253,6 +253,13 @@ def register(app, studio, ok, body, num):
                 return bad("No existe esa grabación en WAV", 404)
             studio.sampler.import_wav(i, path)
             return ok()
+        if b.get("source") == "file":
+            from . import files as filesmod
+            path = filesmod.path_of("audio", os.path.basename(str(b.get("name", ""))))
+            if not path or not path.lower().endswith(".wav"):
+                return bad("Solo se cargan archivos .wav de la carpeta audio", 404)
+            studio.sampler.import_wav(i, path)
+            return ok()
         return bad("Origen desconocido")
 
     @app.post("/api/sampler/capture")

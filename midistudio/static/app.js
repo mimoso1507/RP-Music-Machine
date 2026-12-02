@@ -760,6 +760,24 @@ window.addEventListener("hashchange", goHash);
 if (location.hash) setTimeout(goHash, 600);
 
 // ---------- Red Wi-Fi y puerto ----------
+// Redes Wi-Fi cercanas: se buscan solas al elegir «Conectar a mi red»; tocar una rellena el nombre
+let NET_SCANNED = false;
+async function scanNets(rescan) {
+  NET_SCANNED = true;
+  const st = $("#net-scan-st"), box = $("#net-found");
+  st.textContent = "Buscando redes…";
+  try {
+    const j = await api("/api/net/scan" + (rescan ? "?rescan=1" : ""));
+    box.innerHTML = "";
+    for (const n of j.networks) {
+      box.append(el("button", { class: "item", onclick: () => { $("#net-ssid").value = n.ssid; $("#net-pass").focus(); } },
+        el("b", { class: "grow" }, (n.secure ? "🔒 " : "") + n.ssid), el("small", {}, `${n.signal}%`)));
+    }
+    st.textContent = j.networks.length ? "Toca la tuya." : (rescan ? "No veo redes." : "Pulsa «Buscar redes».");
+    if (!j.networks.length && !rescan) scanNets(true);
+  } catch (e) { st.textContent = "No se pudo buscar."; }
+}
+$("#net-scan").addEventListener("click", () => scanNets(true));
 function renderNet() {
   const w = CFG.wifi, mode = $("#net-mode");
   if (!mode) return;
@@ -767,7 +785,10 @@ function renderNet() {
   $("#net-ssid").value = w.client_ssid || "";
   $("#net-pass").value = "";
   $("#net-port").value = (CFG.web && CFG.web.port) || 80;
-  const show = () => { $("#net-client").style.display = mode.value === "client" ? "" : "none"; };
+  const show = () => {
+    $("#net-client").style.display = mode.value === "client" ? "" : "none";
+    if (mode.value === "client" && !NET_SCANNED) scanNets(false);
+  };
   mode.onchange = show;
   show();
 }
