@@ -13,6 +13,7 @@ REC_DIR = os.path.join(DATA_DIR, "recordings")
 STYLE_DIR = os.path.join(DATA_DIR, "styles")
 LOOP_DIR = os.path.join(DATA_DIR, "loops")
 KIT_DIR = os.path.join(DATA_DIR, "kits")
+PRESET_DIR = os.path.join(DATA_DIR, "presets")
 SAMPLE_DIR = os.path.join(DATA_DIR, "samples")
 
 

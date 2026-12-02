@@ -65,6 +65,7 @@ async function loadConfig() {
   CFG = j.config; ACTIONS = j.actions; ACT_CH = j.actions_with_channel; SFS = j.soundfonts; CARDS = j.cards;
   renderSoundfonts();
   renderChannels();
+  renderMixer();
   renderZones();
   renderEffects();
   renderPresets();
@@ -84,6 +85,7 @@ async function poll() {
     ab.className = "badge " + (s.audio_ok ? "ok" : "bad");
     $("#transpose-val").textContent = (s.transpose > 0 ? "+" : "") + s.transpose;
     renderMidi(s.midi);
+    mixerStatus(s);
     $("#hid-names").textContent = s.hid.length ? s.hid.join(", ") : "ninguno";
     const sys = s.system;
     $("#sys-info").innerHTML = "";
@@ -274,8 +276,51 @@ function renderPresets() {
           await api(`/api/presets/${i}/save`, { name });
           await loadConfig();
         } }, "Guardar aquí"),
-        p ? el("button", { class: "small danger", onclick: () => api(`/api/presets/${i}/delete`, {}).then(loadConfig) }, "Borrar") : null)));
+        p ? el("button", { class: "small danger", onclick: () => api(`/api/presets/${i}/delete`, {}).then(loadConfig) }, "Borrar") : null),
+      el("div", { class: "row" },
+        p ? el("button", { class: "small", onclick: async () => {
+          await api(`/api/presets/${i}/tofile`, {});
+          toast("Guardado en la microSD");
+          loadPresetFiles();
+        } }, "A la microSD") : null,
+        p ? el("a", { class: "small btnlink", href: `/api/presets/${i}/download`, download: "" }, "Bajar") : null,
+        el("button", { class: "small", onclick: () => pickPresetFile(i) }, "Subir archivo"))));
   });
+  loadPresetFiles();
+}
+function pickPresetFile(slot) {
+  const inp = el("input", { type: "file", accept: ".json,application/json" });
+  inp.onchange = async () => {
+    const fd = new FormData();
+    fd.append("file", inp.files[0]);
+    const r = await fetch(`/api/presets/${slot}/upload`, { method: "POST", body: fd });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.ok === false) return toast(j.error || "Error");
+    toast("Preset importado");
+    loadConfig();
+  };
+  inp.click();
+}
+async function loadPresetFiles() {
+  const box = $("#preset-files");
+  if (!box) return;
+  const j = await api("/api/presetfiles").catch(() => ({ files: [] }));
+  box.innerHTML = "";
+  if (!j.files.length) { box.append(el("p", { class: "hint" }, "No hay presets guardados en la microSD.")); return; }
+  for (const name of j.files) {
+    const slot = el("select", {}, Array.from({ length: 16 }, (_, k) => el("option", { value: k }, `al preset ${k + 1}`)));
+    box.append(el("div", { class: "item" }, el("b", {}, name),
+      slot,
+      el("button", { class: "small primary", onclick: async () => {
+        await api(`/api/presets/${slot.value}/fromfile`, { name });
+        toast("Preset importado");
+        loadConfig();
+      } }, "Importar"),
+      el("button", { class: "small danger", onclick: async () => {
+        await api(`/api/presets/0/deletefile`, { name });
+        loadPresetFiles();
+      } }, "Borrar archivo")));
+  }
 }
 
 // ---------- Bluetooth ----------

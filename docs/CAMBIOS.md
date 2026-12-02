@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.13.0
+- **Pestaña Mezcla** (en horizontal; en vertical pide girar el teléfono): mezclador en vivo de los 16 canales, inspirado en la app Midi Fluido Synth. Cada canal tiene perilla (Panpot, Reverb o Chorus a elegir), instrumento, M (silenciar), fader de volumen y luz de actividad; abajo, Master, Probar, Pánico y un piano en pantalla de dos octavas que suena en el canal elegido (`POST /api/note`). Delay y compresor de la app no existen en FluidSynth y no se incluyen.
+- **Presets en la microSD**: cada preset se guarda como archivo en `/var/lib/midistudio/presets`, se baja al teléfono como `.json` o se sube uno; los archivos de la microSD se importan a cualquier casilla.
+- **6 temas de color** en Ajustes → Aspecto: Azul marino (el de la app), Noche verde, Atardecer, Bosque, Escenario rojo y Claro.
+- Manual: pestaña Mezcla, tarjeta Aspecto y presets en archivo, con pantallazos nuevos.
+
 ## 0.12.3
 - Manual: consejos para usar la PSR-E373 (un solo cable, Local Control apagado para no oír dos sonidos, volúmenes y elección de tarjeta).
 

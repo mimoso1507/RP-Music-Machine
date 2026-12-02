@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RP MIDI Studio</title>
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -17,6 +18,7 @@
 
 <nav id="tabs">
   <button data-tab="inicio" class="on">Inicio</button>
+  <button data-tab="mezcla">Mezcla</button>
   <button data-tab="sonidos">Sonidos</button>
   <button data-tab="canales">Canales</button>
   <button data-tab="efectos">Efectos</button>
@@ -53,6 +55,9 @@
     <div class="card">
       <h2>Presets</h2>
       <div id="preset-list" class="presets"></div>
+      <h3>Archivos en la microSD</h3>
+      <p class="hint">«A la microSD» guarda el preset como archivo en la carpeta presets de la tarjeta. «Bajar» lo descarga al teléfono y «Subir archivo» lo trae de vuelta. Aquí abajo se importan los de la microSD.</p>
+      <div id="preset-files" class="list"></div>
     </div>
     <div class="card">
       <h2>Sistema</h2>
@@ -73,6 +78,34 @@
       </label>
       <div id="upload-progress" class="progress hidden"><div></div></div>
       <p class="hint">Con 512 MB de RAM conviene usar SoundFonts de menos de 150 MB. Los .sf3 (comprimidos) cargan más lento.</p>
+    </div>
+  </section>
+
+  <!-- MEZCLA -->
+  <section id="mezcla" class="tab">
+    <div class="mix-rotate"><h2>Gira el teléfono</h2><p class="hint">La mezcla se usa en horizontal. Pon el teléfono de lado.</p></div>
+    <div class="mix-wrap card">
+      <div class="mix-top">
+        <button id="mx-test" title="Suena una nota de prueba en el canal elegido">Probar</button>
+        <div class="mix-info" id="mx-info">—</div>
+        <button id="mx-panic" class="danger">Pánico</button>
+      </div>
+      <div class="mixer">
+        <div class="strips" id="mx-strips"></div>
+        <div class="mix-side">
+          <button data-knob="pan" class="on">Panpot</button>
+          <button data-knob="rev">Reverb</button>
+          <button data-knob="cho">Chorus</button>
+          <input type="range" id="mx-master" class="fader" min="0" max="2" step="0.01" orient="vertical" style="writing-mode:vertical-lr;direction:rtl;height:120px;width:34px">
+          <b>Master</b>
+        </div>
+      </div>
+      <div id="mx-more" class="mix-more hidden"></div>
+      <div class="piano">
+        <div class="oct"><button id="mx-oct-up">+</button><span id="mx-oct" class="hint">Do4</span><button id="mx-oct-dn">−</button></div>
+        <div class="keys" id="mx-keys"></div>
+      </div>
+      <p class="hint">Toca un canal (su número) para elegirlo: el piano suena en ese canal. Arrastra una perilla hacia arriba o abajo. M silencia el canal. «…» abre más ajustes del canal.</p>
     </div>
   </section>
 
@@ -366,6 +399,11 @@
         <button id="poweroff" class="danger">Apagar</button>
       </div>
     </div>
+      <div class="card">
+      <h2>Aspecto</h2>
+      <p class="hint">Color de toda la web. Se recuerda en este teléfono o navegador.</p>
+      <div id="theme-list" class="themes"></div>
+    </div>
   </section>
   <!-- MANUAL -->
   <section id="manual" class="tab">
@@ -378,6 +416,7 @@
 </main>
 <div id="toast" class="toast hidden"></div>
 <script src="/static/app.js"></script>
+<script src="/static/mezcla.js"></script>
 <script src="/static/modes.js"></script>
 </body>
 </html>

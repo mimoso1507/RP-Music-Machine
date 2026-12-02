@@ -1,4 +1,5 @@
 """Interfaz web (solo en modo CONFIG, por el Wi-Fi RP-MIDI-STUDIO)."""
+import json
 import os
 import threading
 import re
@@ -490,6 +491,18 @@ def create_app(studio):
         studio.recorder.delete(name)
         return ok()
 
+    @app.post("/api/note")
+    def note():
+        """Piano en pantalla de la pestaña Mezcla: toca una nota directo en un canal."""
+        b = body()
+        ch = int(num(b.get("ch", 0), 0, 15, int))
+        n = int(num(b.get("note", 60), 0, 127, int))
+        if b.get("on", True):
+            studio.synth.noteon(ch, n, int(num(b.get("vel", 100), 1, 127, int)))
+        else:
+            studio.synth.noteoff(ch, n)
+        return ok()
+
     # --- presets ---------------------------------------------------------
     @app.post("/api/presets/<int:slot>/<op>")
     def preset(slot, op):
@@ -503,6 +516,80 @@ def create_app(studio):
             cfg["presets"][slot] = None
             cfg.save()
         return ok()
+
+
+    # --- presets como archivo (microSD, bajar y subir) ---------------------
+    from .config import PRESET_DIR
+
+    def preset_file(name):
+        name = re.sub(r"[^\w\- ]", "", name or "").strip()[:40]
+        return name, os.path.join(PRESET_DIR, name + ".json")
+
+    @app.get("/api/presetfiles")
+    def presetfiles():
+        os.makedirs(PRESET_DIR, exist_ok=True)
+        names = sorted(f[:-5] for f in os.listdir(PRESET_DIR) if f.endswith(".json"))
+        return jsonify(files=names, dir=PRESET_DIR)
+
+    @app.post("/api/presets/<int:slot>/tofile")
+    def preset_tofile(slot):
+        if not 0 <= slot < 16 or not cfg["presets"][slot]:
+            return jsonify(ok=False, error="ese preset está vacío"), 400
+        name, path = preset_file(body().get("name") or cfg["presets"][slot].get("name"))
+        if not name:
+            return jsonify(ok=False, error="nombre inválido"), 400
+        os.makedirs(PRESET_DIR, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"rpmidistudio_preset": 1, "preset": cfg["presets"][slot]}, f, ensure_ascii=False, indent=1)
+        return jsonify(ok=True, name=name)
+
+    @app.post("/api/presets/<int:slot>/fromfile")
+    def preset_fromfile(slot):
+        if not 0 <= slot < 16:
+            return jsonify(ok=False, error="preset inválido"), 400
+        name, path = preset_file(body().get("name"))
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            return jsonify(ok=False, error="no se pudo leer el archivo"), 400
+        return store_preset(slot, data)
+
+    @app.post("/api/presets/<int:slot>/deletefile")
+    def preset_deletefile(slot):
+        name, path = preset_file(body().get("name"))
+        if name and os.path.isfile(path):
+            os.unlink(path)
+        return ok()
+
+    @app.get("/api/presets/<int:slot>/download")
+    def preset_download(slot):
+        p = cfg["presets"][slot] if 0 <= slot < 16 else None
+        if not p:
+            return jsonify(ok=False, error="ese preset está vacío"), 404
+        name = re.sub(r"[^\w\- ]", "", p.get("name", "")).strip() or f"preset{slot + 1}"
+        r = jsonify({"rpmidistudio_preset": 1, "preset": p})
+        r.headers["Content-Disposition"] = f'attachment; filename="{name}.json"'
+        return r
+
+    def store_preset(slot, data):
+        p = data.get("preset") if isinstance(data, dict) else None
+        if not isinstance(p, dict) or not isinstance(p.get("channels"), list) or len(p["channels"]) != 16:
+            return jsonify(ok=False, error="no es un preset de RP MIDI Studio"), 400
+        cfg["presets"][slot] = p
+        cfg.save_now()
+        return ok()
+
+    @app.post("/api/presets/<int:slot>/upload")
+    def preset_upload(slot):
+        if not 0 <= slot < 16:
+            return jsonify(ok=False, error="preset inválido"), 400
+        f = request.files.get("file")
+        try:
+            data = json.loads(f.read().decode("utf-8")) if f else None
+        except ValueError:
+            data = None
+        return store_preset(slot, data)
 
     # --- ajustes ---------------------------------------------------------
     @app.post("/api/mode")

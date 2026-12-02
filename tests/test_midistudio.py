@@ -220,3 +220,32 @@ def test_synth_without_echo(studio, monkeypatch):
     assert len(insts) == 4
     studio.synth.cmd("gain 0.5")
     assert time.time() - t < 6
+
+
+def test_mixer_piano_and_preset_files(studio, monkeypatch, tmp_path):
+    import io
+    from midistudio import hardware, web
+    monkeypatch.setattr(hardware, "wifi_ap", lambda *a, **k: True)
+    monkeypatch.setattr("midistudio.config.PRESET_DIR", str(tmp_path / "presets"))
+    c = web.create_app(studio).test_client()
+    assert c.post("/api/note", json={"ch": 2, "note": 64, "on": True}).get_json()["ok"]
+    assert c.post("/api/note", json={"ch": 2, "note": 64, "on": False}).get_json()["ok"]
+    assert c.post("/api/action", json={"action": "channel_mute", "arg": 3}).get_json()["ok"]
+    assert 2 in c.get("/api/status").get_json()["muted"]
+    # presets: a la microSD, bajar, subir
+    assert c.post("/api/presets/0/tofile", json={}).status_code == 400            # casilla vacía
+    c.post("/api/presets/0/save", json={"name": "Mi mezcla"})
+    assert c.post("/api/presets/0/tofile", json={}).get_json()["name"] == "Mi mezcla"
+    assert c.get("/api/presetfiles").get_json()["files"] == ["Mi mezcla"]
+    assert c.post("/api/presets/4/fromfile", json={"name": "Mi mezcla"}).get_json()["ok"]
+    assert studio.cfg["presets"][4]["name"] == "Mi mezcla"
+    dl = c.get("/api/presets/0/download")
+    assert dl.status_code == 200 and "attachment" in dl.headers["Content-Disposition"]
+    up = c.post("/api/presets/7/upload", data={"file": (io.BytesIO(dl.data), "x.json")},
+                content_type="multipart/form-data")
+    assert up.get_json()["ok"] and studio.cfg["presets"][7]["name"] == "Mi mezcla"
+    bad = c.post("/api/presets/8/upload", data={"file": (io.BytesIO(b'{"a":1}'), "x.json")},
+                 content_type="multipart/form-data")
+    assert bad.status_code == 400
+    assert c.post("/api/presets/0/deletefile", json={"name": "Mi mezcla"}).get_json()["ok"]
+    assert c.get("/api/presetfiles").get_json()["files"] == []
