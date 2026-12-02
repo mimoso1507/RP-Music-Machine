@@ -5,11 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RP MIDI Studio</title>
 <script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+<link rel="icon" type="image/png" sizes="64x64" href="/static/favicon-64.png">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="manifest" href="/static/manifest.webmanifest">
+<meta name="theme-color" content="#02021a">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <header>
-  <div class="brand">RP MIDI Studio</div>
+  <div class="brand"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+    <rect x="1.5" y="1.5" width="61" height="61" rx="14" fill="var(--card)" stroke="var(--edge)" stroke-width="2"/>
+    <g stroke="var(--line)" stroke-width="3" stroke-linecap="round"><path d="M16 10v24M27 10v24M38 10v24M49 10v24"/></g>
+    <g fill="var(--accent)"><rect x="12" y="19" width="8" height="5" rx="2"/><rect x="23" y="13" width="8" height="5" rx="2"/><rect x="34" y="23" width="8" height="5" rx="2"/><rect x="45" y="15" width="8" height="5" rx="2"/></g>
+    <rect x="9" y="40" width="46" height="16" rx="3" fill="var(--text)"/>
+    <g fill="var(--deep)"><rect x="17" y="40" width="5" height="9" rx="1.5"/><rect x="25" y="40" width="5" height="9" rx="1.5"/><rect x="38" y="40" width="5" height="9" rx="1.5"/><rect x="46" y="40" width="5" height="9" rx="1.5"/></g>
+    <rect x="33" y="50" width="7" height="6" rx="1.5" fill="var(--accent)"/>
+  </svg>RP MIDI Studio</div>
   <div class="status">
     <span id="audio-badge" class="badge">Audio…</span>
     <span id="mode-badge" class="badge">…</span>

@@ -1,5 +1,8 @@
 # Cambios
 
+## 0.14.1
+- **Ícono de la app**: mezclador de faders sobre un teclado con una tecla encendida. Va como favicon (SVG y PNG), ícono de pantalla de inicio del teléfono (`apple-touch-icon`, `manifest.webmanifest` con ícono normal y «maskable») y como logo en la cabecera, que toma los colores del tema elegido. Los rótulos verde y azul de la cabecera mantienen el texto blanco en el tema Claro.
+
 ## 0.14.0
 - **Arreglo de audio con la organeta**: al apagar y encender la organeta (o desconectar el USB) la tarjeta vuelve con el mismo nombre pero FluidSynth quedaba pegado a la anterior y no sonaba. Ahora la RP detecta que la tarjeta se reconectó y reinicia el sintetizador. Además, si FluidSynth no lograba abrir la tarjeta, la RP agrandaba el buffer y lo dejaba grande (512 x 4, mucha latencia): ahora reintenta primero con el buffer elegido en Ajustes y el buffer mayor es solo temporal. El ciclo del sintetizador revisa la tarjeta cada 2 s (antes 2 s también, con reintentos de 1,5 s).
 - **Luz de actividad en Mezcla**: la luz verde de cada canal se enciende fuerte mientras suena (teclado, estilos, looper, arpegiador; respeta splits y layers) y el nombre del instrumento se pone verde. Consulta `GET /api/activity` cuatro veces por segundo solo con la pestaña abierta.
