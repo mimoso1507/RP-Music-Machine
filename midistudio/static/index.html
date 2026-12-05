@@ -510,6 +510,15 @@
       </div>
     </div>
       <div class="card">
+      <h2>Conexión USB con la app</h2>
+      <p class="hint">Conecta el puerto USB de datos de la RP a la PC o al teléfono con un cable: las apps de RP MIDI Studio
+        (Windows y Android) la encuentran por el cable antes que por Wi-Fi. La RP queda en <b>10.55.0.1</b>.
+        <b>Ojo:</b> la RP tiene un solo puerto USB de datos; mientras esto esté encendido, ese puerto ya no sirve para
+        la organeta, teclados, hubs ni tarjetas de sonido USB (el sonido sale por el DAC I2S, si lo tienes). El Wi-Fi sigue funcionando.</p>
+      <label class="chk"><input type="checkbox" id="usb-app"> Usar el puerto USB para conectar la app (pide reiniciar la RP)</label>
+      <p class="hint" id="usb-app-state"></p>
+    </div>
+      <div class="card">
       <h2>Acceso directo y pantalla completa</h2>
       <p class="hint">Para abrir la RP con un toque desde el menú del teléfono, el escritorio o la tele. La dirección es la que estás usando ahora: <b id="sc-url"></b></p>
       <div class="row">

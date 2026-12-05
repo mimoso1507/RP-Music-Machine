@@ -1,0 +1,13 @@
+[Unit]
+Description=RP MIDI Studio: conexión USB con la app (red por cable)
+After=local-fs.target systemd-modules-load.service
+Before=midistudio.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/midistudio-usb
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

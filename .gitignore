@@ -7,3 +7,7 @@ android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
+android/app/*.keystore
+*.jks
+windows/node_modules/
+windows/dist/

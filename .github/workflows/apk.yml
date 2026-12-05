@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     paths: ['android/**', '.github/workflows/apk.yml']
+  pull_request:
+    paths: ['android/**', '.github/workflows/apk.yml']
   workflow_dispatch:
 
 jobs:
@@ -20,6 +22,22 @@ jobs:
           yes | "$SDKM" --licenses > /dev/null || true
           "$SDKM" "platforms;android-35" "build-tools;35.0.0" > /dev/null
       - uses: gradle/actions/setup-gradle@v4
+      # La llave de firma NO está en el repositorio (es público): viene del secreto ANDROID_KEYSTORE_B64.
+      # Sin el secreto (o en un pull request) se firma con una llave de prueba y la APK no se publica.
+      - name: Llave de firma
+        id: llave
+        env: { KS: '${{ secrets.ANDROID_KEYSTORE_B64 }}' }
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "real=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Falta el secreto ANDROID_KEYSTORE_B64: APK de prueba, no se publica"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/release.keystore" -storepass rpmidistudio -keypass rpmidistudio \
+              -alias rpmidistudio -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=RP MIDI Studio prueba" > /dev/null
+            echo "real=0" >> "$GITHUB_OUTPUT"
+          fi
+          echo "RP_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
       - name: Compilar APK
         working-directory: android
         run: |
@@ -32,7 +50,10 @@ jobs:
           V=$(cat android/VERSION)
           mkdir -p dist
           cp android/app/build/outputs/apk/release/app-release.apk "dist/RP-MIDI-Studio-$V.apk"
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: dist/*.apk }
       - name: Publicar en Releases
+        if: github.event_name != 'pull_request' && steps.llave.outputs.real == '1'
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           V=$(cat android/VERSION)

@@ -131,7 +131,7 @@ systemctl --global disable fluidsynth.service 2>/dev/null || true
 rm -f /etc/systemd/user/default.target.wants/fluidsynth.service
 
 # --- Servicios ---------------------------------------------------------------
-systemctl enable midistudio.service midistudio-wifi.service midistudio-diag.service cpu-performance.service bluetooth.service NetworkManager.service
+systemctl enable midistudio.service midistudio-wifi.service midistudio-usb.service midistudio-diag.service cpu-performance.service bluetooth.service NetworkManager.service
 systemctl enable rtirq.service 2>/dev/null || true
 # Lo que no hace falta en un instrumento (menos carga y menos sorpresas en vivo)
 for s in apt-daily.timer apt-daily-upgrade.timer man-db.timer e2scrub_reap.service \

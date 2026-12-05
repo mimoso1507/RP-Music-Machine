@@ -89,6 +89,7 @@ async function poll() {
     renderMidi(s.midi);
     mixerStatus(s);
     netStatus(s);
+    usbAppStatus(s);
     const ba = s.bt_adapter, bx = $("#bt-adapter");
     if (ba && bx) {
       bx.textContent = ba.using === "usb" ? `Adaptador: dongle USB «${ba.name}». Con el dongle el Wi-Fi y el Bluetooth funcionan a la vez; no hace falta el modo LIVE.`
@@ -798,6 +799,20 @@ $("#net-save").addEventListener("click", async () => {
   const r = await api("/api/net", { mode, ssid: $("#net-ssid").value, password: $("#net-pass").value, port });
   toast(r.restart ? "Reiniciando con el puerto nuevo…" : "Aplicando la red…");
   setTimeout(loadConfig, 4000);
+});
+function usbAppStatus(s) {
+  const u = s.usb_app, box = $("#usb-app"), st = $("#usb-app-state");
+  if (!u || !box) return;
+  if (document.activeElement !== box) box.checked = u.on;
+  st.textContent = u.reboot ? "Reinicia la RP para que el puerto USB cambie de papel."
+    : u.on && u.active ? `Activa: conecta el cable y abre la app (o http://${u.ip}).`
+    : u.on ? "Encendida, pero el puerto todavía no está listo: reinicia la RP." : "";
+}
+$("#usb-app").addEventListener("change", async (e) => {
+  const on = e.target.checked;
+  if (on && !confirm("El puerto USB de la RP dejará de servir para la organeta, teclados o tarjetas de sonido USB y pasará a conectarse con la PC o el teléfono. ¿Seguir?")) { e.target.checked = false; return; }
+  const r = await api("/api/usb_app", { on });
+  if (r.reboot && confirm("Hay que reiniciar la RP para aplicarlo. ¿Reiniciar ahora?")) api("/api/system/reboot", {});
 });
 function netStatus(s) {
   const n = s.net, box = $("#net-info");

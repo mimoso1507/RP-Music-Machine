@@ -179,6 +179,7 @@ class Studio(ModesMixin):
                 self.ui.open("calib")
             self._safe("zumbador", self.buzzer.play, "boot")
         self._safe("enlace de las Pico", self.setup_picolink)
+        self._safe("conexión USB con la app", self.setup_usb_app)
         self._safe("Bluetooth", self.bt.start)
         self._safe("teclado HID", self.hid.start)
         self._safe("monitor MIDI", self.monitor.start)
@@ -209,6 +210,12 @@ class Studio(ModesMixin):
         return self.picolink_reboot
 
     picolink_reboot = False
+    usb_app_reboot = False
+
+    def setup_usb_app(self):
+        """Conexión USB con la app (Ajustes): cambia config.txt y pide reiniciar la RP."""
+        self.usb_app_reboot = hardware.set_usb_gadget(bool(self.cfg["usb_app"].get("on")))
+        return self.usb_app_reboot
 
     def onoff_leds(self):
         """Estado de los 4 LED de encendido: miniatura, zumbador, LEDs principales y pantalla."""
@@ -1121,6 +1128,8 @@ class Studio(ModesMixin):
             "muted": sorted(self.muted),
             "net": {"mode": self.cfg["wifi"].get("mode", "ap"), "ssid": self.cfg["wifi"].get("client_ssid", ""),
                     "ips": hardware.ip_addresses(), "port": self.cfg["web"]["port"]},
+            "usb_app": {"on": bool(self.cfg["usb_app"].get("on")), "active": hardware.usb_gadget_active(),
+                        "reboot": bool(self.usb_app_reboot), "ip": hardware.USB_GADGET_IP},
             "active": self.sounding_channels(),
             "solo": sorted(self.solo),
             "layer_all": self.cfg["layer_all"],

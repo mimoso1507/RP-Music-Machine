@@ -1,0 +1,56 @@
+#!/bin/bash
+# Conexión USB con la app (se enciende en la web, Ajustes): con «dtoverlay=dwc2,dr_mode=peripheral» en config.txt,
+# el puerto USB de datos de la RP es un dispositivo de red USB (NCM). La PC o el teléfono la ven como una red
+# por cable: la RP queda en 10.55.0.1 y les da una dirección (10.55.0.2–20) sin puerta de enlace ni DNS,
+# así no les quita el internet. Windows 10/11 la reconoce sola (descriptor WINNCM); Android y Linux también.
+set -u
+CONFIG=/boot/firmware/config.txt
+IP=10.55.0.1
+grep -qx 'dtoverlay=dwc2,dr_mode=peripheral' "$CONFIG" 2>/dev/null || { echo "Conexión USB con la app apagada"; exit 0; }
+
+modprobe libcomposite || exit 1
+mountpoint -q /sys/kernel/config || mount -t configfs none /sys/kernel/config
+G=/sys/kernel/config/usb_gadget/rpmidi
+if [ ! -d "$G" ]; then
+    mkdir -p "$G" && cd "$G" || exit 1
+    echo 0x1d6b > idVendor          # Linux Foundation
+    echo 0x0104 > idProduct         # Multifunction Composite Gadget
+    echo 0x0100 > bcdDevice
+    echo 0x0200 > bcdUSB
+    echo 0xEF > bDeviceClass
+    echo 0x02 > bDeviceSubClass
+    echo 0x01 > bDeviceProtocol
+    mkdir -p strings/0x409
+    SERIAL=$(awk '/Serial/ {print $3}' /proc/cpuinfo)
+    echo "${SERIAL:-0000000000000001}" > strings/0x409/serialnumber
+    echo "RP MIDI Studio" > strings/0x409/manufacturer
+    echo "RP MIDI Studio (red USB)" > strings/0x409/product
+    # Descriptores de Microsoft: Windows instala solo su controlador NCM
+    echo 1 > os_desc/use
+    echo 0xcd > os_desc/b_vendor_code
+    echo MSFT100 > os_desc/qw_sign
+    mkdir -p functions/ncm.usb0
+    echo 02:52:50:4d:00:02 > functions/ncm.usb0/host_addr
+    echo 02:52:50:4d:00:01 > functions/ncm.usb0/dev_addr
+    echo WINNCM > functions/ncm.usb0/os_desc/interface.ncm/compatible_id 2>/dev/null || true
+    mkdir -p configs/c.1/strings/0x409
+    echo "Red USB" > configs/c.1/strings/0x409/configuration
+    echo 250 > configs/c.1/MaxPower
+    ln -s functions/ncm.usb0 configs/c.1/
+    ln -s configs/c.1 os_desc/
+fi
+cd "$G" || exit 1
+UDC=$(ls /sys/class/udc 2>/dev/null | head -n1)
+[ -n "$UDC" ] || { echo "No hay controlador USB en modo dispositivo (¿falta reiniciar?)" >&2; exit 1; }
+[ -n "$(cat UDC 2>/dev/null)" ] || echo "$UDC" > UDC
+
+IF=$(cat functions/ncm.usb0/ifname 2>/dev/null)
+IF=${IF:-usb0}
+for i in $(seq 1 20); do [ -e "/sys/class/net/$IF" ] && break; sleep 0.5; done
+ip addr replace "$IP/24" dev "$IF"
+ip link set "$IF" up
+echo "Conexión USB con la app lista: la RP está en http://$IP por el cable"
+# DHCP solo en el cable, sin DNS (port=0), sin puerta de enlace (3) ni servidor DNS (6)
+exec dnsmasq -k --conf-file=/dev/null --port=0 --interface="$IF" --bind-dynamic --except-interface=lo \
+    --dhcp-range=10.55.0.2,10.55.0.20,255.255.255.0,12h --dhcp-option=3 --dhcp-option=6 \
+    --dhcp-authoritative --leasefile-ro
