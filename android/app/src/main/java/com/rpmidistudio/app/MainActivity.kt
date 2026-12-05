@@ -45,6 +45,7 @@ class MainActivity : Activity() {
     private lateinit var wifi: WifiLink
     private lateinit var usb: UsbLink
     private lateinit var updater: Updater
+    private lateinit var respaldo: Respaldo
     private lateinit var bridge: MidiBridge
     private lateinit var web: WebView
     private lateinit var status: TextView
@@ -67,6 +68,8 @@ class MainActivity : Activity() {
         wifi = WifiLink(this)
         usb = UsbLink(this)
         updater = Updater(this)
+        respaldo = Respaldo(this, prefs)
+        respaldo.start()
         bridge = MidiBridge(this, net) { runOnUiThread { refresh() } }
         applyOrientation()
         if (prefs.getBoolean("skip_start", false)) startApp() else showStart()
@@ -422,7 +425,7 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- menú
     private fun menu() {
         val items = arrayOf("Recargar", "Pantalla (vertical u horizontal)", "Conexión (Wi-Fi o Bluetooth)", "Dirección de la RP",
-            "Olvidar controladores Bluetooth", "Buscar actualización", "Versión ${BuildConfig.APP_VERSION}")
+            "Olvidar controladores Bluetooth", "Buscar actualización", "Carpeta de ajustes", "Versión ${BuildConfig.APP_VERSION}")
         AlertDialog.Builder(this).setItems(items) { _, i ->
             when (i) {
                 0 -> load()
@@ -431,6 +434,7 @@ class MainActivity : Activity() {
                 3 -> askHost()
                 4 -> { bridge.forget(); Toast.makeText(this, "Controladores olvidados", Toast.LENGTH_SHORT).show() }
                 5 -> updater.check(silent = false)
+                6 -> respaldo.ask()
             }
         }.show()
     }
@@ -470,7 +474,12 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- ciclo de vida
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode == REQ_FILE) {
+        if (requestCode == Respaldo.REQ_TREE) {
+            if (resultCode == RESULT_OK && respaldo.onPicked(data?.data)) {
+                // Ajustes recuperados: se vuelve a abrir con ellos
+                recreate()
+            }
+        } else if (requestCode == REQ_FILE) {
             val r = if (resultCode == RESULT_OK && data != null) android.webkit.WebChromeClient.FileChooserParams.parseResult(resultCode, data) else null
             chooser?.onReceiveValue(r)
             chooser = null
@@ -490,6 +499,7 @@ class MainActivity : Activity() {
         bridge.stop()
         wifi.release()
         usb.stop()
+        respaldo.stop()
         super.onDestroy()
     }
 

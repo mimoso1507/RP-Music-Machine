@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.19.0
+- La imagen no cambia: sube junto con las apps para que las tres lleven el mismo número.
+
+### App Android
+- **Ajustes en una carpeta visible** (por ejemplo Documentos/RP-MIDI-Studio/ajustes.json): pantalla, conexión, dirección de la RP y controladores Bluetooth se guardan ahí con cada cambio. Al instalar la app pregunta una vez qué carpeta usar (Android solo deja entrar a una carpeta elegida por ti); si ya tenía un ajustes.json de antes, los recupera sola. Se cambia en ⋮ → «Carpeta de ajustes». Así no se pierde nada aunque haya que desinstalarla.
+
+### App Windows
+- **Ajustes en Documentos\RP-MIDI-Studio\ajustes.json** (antes en la carpeta interna de la app; se pasan solos la primera vez). Se ven desde el Explorador y quedan aunque se desinstale.
+
 ## 0.18.0
 - **Conexión USB con la app** (Ajustes): interruptor que pone el puerto USB de datos de la RP como dispositivo de red USB (NCM, `dtoverlay=dwc2,dr_mode=peripheral`, pide reiniciar). Con un cable a la PC o al teléfono, la RP queda en **http://10.55.0.1** y da dirección por el cable (10.55.0.2–20) sin puerta de enlace ni DNS, así la PC o el teléfono no pierden su internet. Windows 10/11 la reconoce sola (descriptor WINNCM); Android y Linux también. Mientras está encendido, ese puerto no sirve para la organeta, teclados, hubs ni tarjetas de sonido USB (el Wi-Fi sigue). Servicio `midistudio-usb`, `POST /api/usb_app`, estado en `/api/status` (`usb_app`). Sin probar en hardware real.
 
