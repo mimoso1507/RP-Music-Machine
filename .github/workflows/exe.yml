@@ -3,9 +3,9 @@ name: EXE RP MIDI Studio
 on:
   push:
     branches: [main]
-    paths: ['windows/**', '.github/workflows/exe.yml']
+    paths: ['windows/**', 'VERSION', '.github/workflows/exe.yml']
   pull_request:
-    paths: ['windows/**', '.github/workflows/exe.yml']
+    paths: ['windows/**', 'VERSION', '.github/workflows/exe.yml']
   workflow_dispatch:
 
 jobs:
@@ -20,7 +20,7 @@ jobs:
       - name: Compilar el .exe
         working-directory: windows
         run: |
-          V=$(cat VERSION)
+          V=$(cat ../VERSION)
           npm version "$V" --no-git-tag-version --allow-same-version
           npm install --no-audit --no-fund
           npm run dist
@@ -31,7 +31,7 @@ jobs:
         if: github.event_name != 'pull_request'
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          V=$(cat windows/VERSION)
-          awk -v v="## EXE $V" '$0==v{f=1;next} /^## /{f=0} f' docs/CAMBIOS.md > notas-exe.md
+          V=$(cat VERSION)
+          awk -v v="## $V" '$0==v{f=1;next} /^## /{f=0} f' docs/CAMBIOS.md > notas-exe.md
           gh release view "exe-v$V" >/dev/null 2>&1 || gh release create "exe-v$V" --title "App Windows $V" --notes-file notas-exe.md --target "$GITHUB_SHA"
           gh release upload "exe-v$V" "windows/dist/RP-MIDI-Studio-Setup-$V.exe" --clobber
