@@ -1,7 +1,7 @@
 {
   "name": "rp-midi-studio",
   "productName": "RP MIDI Studio",
-  "version": "0.2.0",
+  "version": "0.18.0",
   "description": "Control de RP MIDI Studio desde Windows",
   "main": "main.js",
   "author": "RP MIDI Studio",

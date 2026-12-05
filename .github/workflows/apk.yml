@@ -3,9 +3,9 @@ name: APK RP MIDI Studio
 on:
   push:
     branches: [main]
-    paths: ['android/**', '.github/workflows/apk.yml']
+    paths: ['android/**', 'VERSION', '.github/workflows/apk.yml']
   pull_request:
-    paths: ['android/**', '.github/workflows/apk.yml']
+    paths: ['android/**', 'VERSION', '.github/workflows/apk.yml']
   workflow_dispatch:
 
 jobs:
@@ -47,7 +47,7 @@ jobs:
             exit 1; }
       - name: Nombrar la APK con la versión
         run: |
-          V=$(cat android/VERSION)
+          V=$(cat VERSION)
           mkdir -p dist
           cp android/app/build/outputs/apk/release/app-release.apk "dist/RP-MIDI-Studio-$V.apk"
       - uses: actions/upload-artifact@v4
@@ -56,7 +56,7 @@ jobs:
         if: github.event_name != 'pull_request' && steps.llave.outputs.real == '1'
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          V=$(cat android/VERSION)
-          awk -v v="## APK $V" '$0==v{f=1;next} /^## /{f=0} f' docs/CAMBIOS.md > notas-apk.md
+          V=$(cat VERSION)
+          awk -v v="## $V" '$0==v{f=1;next} /^## /{f=0} f' docs/CAMBIOS.md > notas-apk.md
           gh release view "apk-v$V" >/dev/null 2>&1 || gh release create "apk-v$V" --title "App Android $V" --notes-file notas-apk.md --target "$GITHUB_SHA"
           gh release upload "apk-v$V" dist/* --clobber

@@ -5,8 +5,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// android/VERSION manda en versionName y versionCode.
-val appVersion: String = File(rootDir, "VERSION").readText().trim()
+// La versión es la misma de la imagen: el archivo VERSION de la raíz del repositorio manda en versionName y
+// versionCode (si el proyecto se abre suelto, sin el repositorio, se usa android/VERSION).
+val versionFile = File(rootDir.parentFile, "VERSION").takeIf { it.exists() } ?: File(rootDir, "VERSION")
+val appVersion: String = versionFile.readText().trim()
 val versionParts = appVersion.split(".").map { it.toInt() }
 val appVersionCode = versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
 
