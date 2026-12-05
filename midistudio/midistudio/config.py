@@ -257,6 +257,8 @@ DEFAULTS = {
              # mode «ap»: la RP crea su propia red; «client»: se conecta a tu red (si falla, vuelve a la propia)
              "mode": "ap", "client_ssid": "", "client_password": ""},
     "web": {"port": 80},
+    # Conexión USB con la app: el puerto USB de la RP se conecta a la PC o al teléfono (red por cable, 10.55.0.1)
+    "usb_app": {"on": False},
 }
 
 

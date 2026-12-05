@@ -680,3 +680,16 @@ def test_config_migrates_old_led_chain(tmp_path):
     leds = Config(str(p)).data["panel"]["leds"]
     assert leds["count"] == 54 and len(leds["matrix"]) == 30 and leds["onoff"] == [12, 13, 14, 15]
     assert leds["brightness"] == 0.1 and leds["main_on"] is False                     # lo que eligió el usuario se queda
+
+
+def test_web_usb_app_toggle(client, st, tmp_path, monkeypatch):
+    boot = tmp_path / "config.txt"
+    boot.write_text("[all]\ndtparam=audio=off\n")
+    monkeypatch.setenv("MIDISTUDIO_BOOT_CONFIG", str(boot))
+    j = client.post("/api/usb_app", json={"on": True}).get_json()
+    assert j["ok"] and j["reboot"] and st.cfg["usb_app"]["on"] is True
+    assert "dtoverlay=dwc2,dr_mode=peripheral" in boot.read_text()
+    s = client.get("/api/status").get_json()["usb_app"]
+    assert s["on"] and s["reboot"] and s["ip"] == "10.55.0.1"
+    assert client.post("/api/usb_app", json={"on": False}).get_json()["reboot"]
+    assert "peripheral" not in boot.read_text()

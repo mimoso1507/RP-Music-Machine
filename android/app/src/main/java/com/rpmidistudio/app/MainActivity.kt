@@ -43,6 +43,8 @@ import android.widget.Toast
 class MainActivity : Activity() {
     private lateinit var net: Net
     private lateinit var wifi: WifiLink
+    private lateinit var usb: UsbLink
+    private lateinit var updater: Updater
     private lateinit var bridge: MidiBridge
     private lateinit var web: WebView
     private lateinit var status: TextView
@@ -63,10 +65,13 @@ class MainActivity : Activity() {
         runCatching { hideBars() }
         net = Net(this)
         wifi = WifiLink(this)
+        usb = UsbLink(this)
+        updater = Updater(this)
         bridge = MidiBridge(this, net) { runOnUiThread { refresh() } }
         applyOrientation()
         if (prefs.getBoolean("skip_start", false)) startApp() else showStart()
         handler.post { showLastCrash() }
+        handler.postDelayed({ runCatching { updater.checkOnStart() } }, 4000)
     }
 
     /** Guarda el motivo del cierre inesperado y lo muestra al volver a abrir la app. */
@@ -172,7 +177,7 @@ class MainActivity : Activity() {
             listOf(Triple("v", "Vertical", "Teléfono de pie"), Triple("h", "Horizontal", "Más espacio, teclado ancho")),
             { orient }, { orient = it; prefs.edit().putString("orient", it).apply(); applyOrientation() }))
         root.addView(choices("¿Cómo te conectas?",
-            listOf(Triple("wifi", "Wi‑Fi", "A la red RP-MIDI-STUDIO"), Triple("bt", "Bluetooth", "Controladores MIDI"), Triple("both", "Ambos", "Wi‑Fi y Bluetooth")),
+            listOf(Triple("wifi", "USB / Wi‑Fi", "Cable USB primero; si no, RP-MIDI-STUDIO"), Triple("bt", "Bluetooth", "Controladores MIDI"), Triple("both", "Ambos", "Wi‑Fi y Bluetooth")),
             { conn }, { conn = it }))
         val remember = CheckBox(this).apply {
             text = "Recordar mi elección y no preguntar al abrir"
@@ -219,7 +224,62 @@ class MainActivity : Activity() {
         runCatching { bridge.start() }
         load()
         handler.post(pinger)
-        if (conn != "bt") runCatching { connectWifi() }
+        if (conn != "bt") {
+            // Primero el cable USB; si en unos segundos no aparece, Wi-Fi. Si el cable llega después, se pasa a él.
+            wifiText = "Buscando la RP por USB…"
+            refresh()
+            runCatching { usb.watch(net.port, ::onUsbUp, ::onUsbDown) }
+            handler.postDelayed({ if (!net.usb) findRP() }, 2500)
+        }
+    }
+
+    // ---------------------------------------------------------------- buscar la RP en el Wi-Fi actual
+    private val finder by lazy { Finder(this) }
+    @Volatile private var finding = false
+
+    /** Sin cable: busca la RP en el Wi-Fi donde ya está el teléfono (su red propia o tu red de casa). Si no está, conecta a RP-MIDI-STUDIO. */
+    private fun findRP() {
+        if (finding || net.usb) return
+        finding = true
+        wifiText = "Buscando la RP en tu Wi-Fi…"
+        refresh()
+        kotlin.concurrent.thread(name = "finder") {
+            val p = if (net.port == 80) "" else ":${net.port}"
+            val r = runCatching { finder.find(listOf(net.host, Net.DEFAULT_HOST + p), net.port) }.getOrNull()
+            runOnUiThread {
+                finding = false
+                if (net.usb) return@runOnUiThread
+                if (r != null) {
+                    net.host = r.first
+                    r.second?.let { usb.bind(it) }
+                    net.reachable = true
+                    wifiText = "Wi-Fi: RP encontrada en ${r.first}"
+                    refresh()
+                    load()
+                } else {
+                    runCatching { connectWifi() }
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- USB
+    private fun onUsbUp(n: android.net.Network) = runOnUiThread {
+        wifi.release()
+        usb.bind(n)
+        net.usb = true
+        net.reachable = true
+        wifiText = "USB: RP conectada por cable"
+        refresh()
+        load()
+    }
+
+    private fun onUsbDown() = runOnUiThread {
+        net.usb = false
+        usb.bind(null)
+        wifiText = "USB desconectado: se vuelve al Wi-Fi"
+        refresh()
+        findRP()
     }
 
     private fun button(text: String, click: () -> Unit) = Button(this).apply {
@@ -250,8 +310,8 @@ class MainActivity : Activity() {
                     loadedOk = false
                     view.loadData(
                         "<html><body style='background:#00007a;color:#f2f3ff;font-family:sans-serif;padding:24px'>" +
-                            "<h2>No se encuentra la RP</h2><p>Toca <b>Wi-Fi</b> para conectarte a ${Net.SSID}, " +
-                            "o revisa la dirección en ⋮ → Dirección de la RP.</p><p>Dirección actual: ${net.host}</p></body></html>",
+                            "<h2>No se encuentra la RP</h2><p>Conecta el cable USB (con «Conexión USB con la app» encendida en la RP) o toca <b>Wi-Fi</b> para conectarte a ${Net.SSID}, " +
+                            "o revisa la dirección en ⋮ → Dirección de la RP.</p><p>Dirección actual: ${net.activeHost}</p></body></html>",
                         "text/html", "utf-8")
                     refresh()
                 }
@@ -299,7 +359,11 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        val wifiPart = if (net.reachable) "Wi-Fi: RP conectada (${net.host})" else wifiText
+        val wifiPart = when {
+            net.usb -> "USB: RP conectada por cable (${net.activeHost})"
+            net.reachable -> "Wi-Fi: RP conectada (${net.host})"
+            else -> wifiText
+        }
         val devs = bridge.connected
         val btPart = if (devs.isEmpty()) "Controladores: ninguno" else "Controladores: " + devs.joinToString(", ")
         val extra = if (bridge.message.isNotEmpty()) "\n${bridge.message}" else ""
@@ -308,12 +372,13 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- Wi-Fi
     private fun connectWifi() {
+        if (net.usb) { Toast.makeText(this, "Ya estás conectado por USB", Toast.LENGTH_SHORT).show(); return }
         wifiText = "Wi-Fi: conectando a ${Net.SSID}…"
         refresh()
         wifi.connect { ok, text ->
             runOnUiThread {
                 wifiText = "Wi-Fi: $text"
-                if (ok) { net.host = Net.DEFAULT_HOST; handler.postDelayed({ load() }, 800) }
+                if (ok && !net.usb) { net.host = Net.DEFAULT_HOST + (if (net.port == 80) "" else ":${net.port}"); handler.postDelayed({ load() }, 800) }
                 refresh()
             }
         }
@@ -357,7 +422,7 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- menú
     private fun menu() {
         val items = arrayOf("Recargar", "Pantalla (vertical u horizontal)", "Conexión (Wi-Fi o Bluetooth)", "Dirección de la RP",
-            "Olvidar controladores Bluetooth", "Versión ${BuildConfig.APP_VERSION}")
+            "Olvidar controladores Bluetooth", "Buscar actualización", "Versión ${BuildConfig.APP_VERSION}")
         AlertDialog.Builder(this).setItems(items) { _, i ->
             when (i) {
                 0 -> load()
@@ -365,6 +430,7 @@ class MainActivity : Activity() {
                 2 -> connMenu()
                 3 -> askHost()
                 4 -> { bridge.forget(); Toast.makeText(this, "Controladores olvidados", Toast.LENGTH_SHORT).show() }
+                5 -> updater.check(silent = false)
             }
         }.show()
     }
@@ -394,7 +460,7 @@ class MainActivity : Activity() {
         val input = EditText(this).apply { setText(net.host) }
         AlertDialog.Builder(this)
             .setTitle("Dirección de la RP")
-            .setMessage("Con su Wi-Fi propia es ${Net.DEFAULT_HOST}. Si la RP está en tu red, escribe su IP.")
+            .setMessage("Con su Wi-Fi propia es ${Net.DEFAULT_HOST} (por cable USB, ${Net.USB_HOST}). Si la RP está en tu red, escribe su IP. Si cambiaste el puerto, agrégalo así: 192.168.4.1:8080")
             .setView(input)
             .setPositiveButton("Guardar") { _, _ -> net.host = input.text.toString(); load() }
             .setNegativeButton("Cancelar", null)
@@ -423,6 +489,7 @@ class MainActivity : Activity() {
         handler.removeCallbacksAndMessages(null)
         bridge.stop()
         wifi.release()
+        usb.stop()
         super.onDestroy()
     }
 

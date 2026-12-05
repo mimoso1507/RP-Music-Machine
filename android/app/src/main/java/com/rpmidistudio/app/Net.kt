@@ -18,7 +18,15 @@ class Net(ctx: Context) {
         get() = prefs.getString("host", DEFAULT_HOST) ?: DEFAULT_HOST
         set(v) { prefs.edit().putString("host", v.trim().ifEmpty { DEFAULT_HOST }.removePrefix("http://").trimEnd('/')).apply() }
 
-    val baseUrl: String get() = "http://$host"
+    /** Dirección en uso ahora: la del cable USB cuando está activo; si no, la guardada (Wi-Fi). */
+    @Volatile var usb = false
+
+    /** Puerto de la web: el que tenga la dirección guardada (192.168.4.1:8080), o 80. */
+    val port: Int get() = host.substringAfter(':', "80").toIntOrNull() ?: 80
+
+    val activeHost: String get() = if (usb) USB_HOST + (if (port == 80) "" else ":$port") else host
+
+    val baseUrl: String get() = "http://$activeHost"
 
     /** Manda un evento MIDI a /api/inject (en un hilo aparte para no frenar el teclado). */
     fun inject(device: String, type: String, ch: Int, num: Int, value: Int) {
@@ -64,6 +72,8 @@ class Net(ctx: Context) {
 
     companion object {
         const val DEFAULT_HOST = "192.168.4.1"
+        /** La RP por el cable USB (modo «Conexión USB con la app»). */
+        const val USB_HOST = "10.55.0.1"
         const val SSID = "RP-MIDI-STUDIO"
         const val PASS = "midistudio"
     }

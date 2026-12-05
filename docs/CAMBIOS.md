@@ -1,5 +1,19 @@
 # Cambios
 
+## 0.18.0
+- **Conexión USB con la app** (Ajustes): interruptor que pone el puerto USB de datos de la RP como dispositivo de red USB (NCM, `dtoverlay=dwc2,dr_mode=peripheral`, pide reiniciar). Con un cable a la PC o al teléfono, la RP queda en **http://10.55.0.1** y da dirección por el cable (10.55.0.2–20) sin puerta de enlace ni DNS, así la PC o el teléfono no pierden su internet. Windows 10/11 la reconoce sola (descriptor WINNCM); Android y Linux también. Mientras está encendido, ese puerto no sirve para la organeta, teclados, hubs ni tarjetas de sonido USB (el Wi-Fi sigue). Servicio `midistudio-usb`, `POST /api/usb_app`, estado en `/api/status` (`usb_app`). Sin probar en hardware real.
+
+## APK 0.3.0
+- **Ícono propio** (el mismo de la web: faders sobre un teclado), adaptable a la forma de cada teléfono.
+- **Busca la RP sola**: primero por el cable USB (con «Conexión USB con la app» encendida en la RP, desde la imagen 0.18.0), después en el Wi-Fi donde ya está el teléfono (la red propia RP-MIDI-STUDIO o tu red de casa si la RP está conectada a ella: revisa toda la red y guarda la dirección) y, si no la encuentra, conecta el teléfono a RP-MIDI-STUDIO. Si enchufas el cable con la app abierta, se pasa al cable; si lo quitas, vuelve al Wi-Fi.
+- **Actualizaciones**: al abrir (una vez cada 12 horas) y en ⋮ → «Buscar actualización» revisa las Releases de GitHub; si hay una APK nueva la descarga y abre el instalador, que la instala encima sin perder los ajustes. La primera vez Android pide permitir instalar desde esta app.
+- La llave de firma ya no va en el repositorio: GitHub Actions la toma del secreto `ANDROID_KEYSTORE_B64`.
+
+## EXE 0.2.0
+- **Instalador** (`RP-MIDI-Studio-Setup-X.Y.Z.exe`) en vez del .exe portátil: se instala para tu usuario sin pedir administrador, con acceso directo en el escritorio y el menú Inicio, y con el **ícono** de la RP.
+- **Busca la RP sola**: cable USB (10.55.0.1) → última dirección → RP-MIDI-STUDIO → tu red (revisa toda la red y guarda la dirección) → si no la encuentra, conecta el Wi-Fi de la PC a RP-MIDI-STUDIO. Si enchufas o quitas el cable con la app abierta, cambia sola. El título de la ventana dice si vas por USB o Wi-Fi.
+- **Actualizaciones**: al abrir (una vez cada 12 horas) y en el menú (Alt) → «Buscar actualización»; descarga el instalador nuevo de GitHub Releases, cierra la app, la actualiza y la vuelve a abrir. Windows puede avisar con SmartScreen porque la app no está firmada: «Más información» → «Ejecutar de todas formas».
+
 ## 0.17.0
 - **Pasar a modo LIVE** se esconde en la imagen de la organeta (con el dongle Bluetooth USB el Wi-Fi y el Bluetooth no comparten antena); Ajustes → «Pestañas de hardware» lo vuelve a mostrar.
 - **Bluetooth con dongle**: con el dongle USB puesto el Bluetooth interno se desconecta del todo (antes solo se bloqueaba y BlueZ podía quedarse con él, y «Buscar» no encontraba nada) y bluetoothctl fija la dirección del dongle. Nuevo botón «Diagnóstico» en la pestaña Bluetooth (adaptadores, rfkill, bluetoothctl y dmesg). Sin probar con el dongle real.

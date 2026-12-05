@@ -23,13 +23,15 @@ android {
         buildConfigField("String", "APP_VERSION", "\"$appVersion\"")
     }
 
-    // Llave fija: cada versión se instala sobre la anterior.
+    // Llave fija: cada versión se instala sobre la anterior (y la app se puede actualizar sola).
+    // La llave NO está en el repositorio: GitHub Actions la escribe desde el secreto ANDROID_KEYSTORE_B64.
+    // Sin ese secreto se usa una llave de prueba y esa APK no se publica.
     signingConfigs {
         create("fixed") {
-            storeFile = file("release.keystore")
-            storePassword = "rpmidistudio"
-            keyAlias = "rpmidistudio"
-            keyPassword = "rpmidistudio"
+            storeFile = file(System.getenv("RP_KEYSTORE") ?: "release.keystore")
+            storePassword = System.getenv("RP_KEYSTORE_PASS") ?: "rpmidistudio"
+            keyAlias = System.getenv("RP_KEY_ALIAS") ?: "rpmidistudio"
+            keyPassword = System.getenv("RP_KEY_PASS") ?: "rpmidistudio"
         }
     }
 

@@ -25,14 +25,14 @@
 </div>
 <h2>¿Cómo te conectas?</h2>
 <div class="row" id="conn">
-  <div class="opt" data-v="wifi"><div class="i">📶</div><b>Wi‑Fi</b><small>A la red RP-MIDI-STUDIO</small></div>
+  <div class="opt" data-v="wifi"><div class="i">📶</div><b>USB / Wi‑Fi</b><small>Busca la RP sola: cable, su red o la tuya</small></div>
   <div class="opt" data-v="bt"><div class="i">🎹</div><b>Bluetooth</b><small>Controladores MIDI</small></div>
   <div class="opt" data-v="both"><div class="i">🔗</div><b>Ambos</b><small>Wi‑Fi y Bluetooth</small></div>
 </div>
 <div class="hint" id="bthint">Bluetooth: empareja tu controlador en Configuración de Windows; lo que toques viaja a la RP.</div>
 <label class="chk"><input type="checkbox" id="skip"> Recordar mi elección y no preguntar al abrir</label>
 <div class="hint">Puedes cambiarlo después en el menú (Alt) → Pantalla de inicio.</div>
-<details><summary>Dirección de la RP</summary><input type="text" id="host" size="22"></details>
+<details><summary>Dirección de la RP</summary><input type="text" id="host" size="22"><div class="hint">Normalmente no hace falta: la app la busca sola. Si cambiaste el puerto, escríbelo así: 192.168.4.1:8080</div></details>
 <button class="go" id="go">Entrar</button>
 <script>
   const st = { orient: "h", conn: "wifi" };

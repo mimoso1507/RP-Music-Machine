@@ -167,3 +167,18 @@ def test_link_leds_show_union_mode():
     leds.link_state = 1
     f = leds.compose(0)
     assert f[60] == (0, 0, 0) and f[61] != (0, 0, 0)
+
+
+def test_usb_app_toggle(tmp_path):
+    cfg = tmp_path / "config.txt"
+    base = "[cm5]\ndtoverlay=dwc2,dr_mode=host\n\n[all]\ndtparam=audio=off\n"
+    cfg.write_text(base)
+    assert hardware.set_usb_gadget(True, str(cfg)) is True
+    t = cfg.read_text()
+    assert t.rstrip().endswith("[all]\n" + hardware.USB_GADGET_NOTE + "\ndtoverlay=dwc2,dr_mode=peripheral")
+    assert "dtoverlay=dwc2,dr_mode=host" in t                                # lo de otros modelos no se toca
+    assert hardware.set_usb_gadget(True, str(cfg)) is False                  # ya estaba: no hay que reiniciar
+    assert hardware.set_usb_gadget(False, str(cfg)) is True
+    t = cfg.read_text()
+    assert "peripheral" not in t and hardware.USB_GADGET_NOTE not in t and t.rstrip() == base.rstrip()
+    assert hardware.set_usb_gadget(False, str(cfg)) is False

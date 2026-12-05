@@ -388,6 +388,53 @@ def set_pico_uart(on, path=None):
     return True
 
 
+# --- Conexión USB con la app ----------------------------------------------------
+USB_GADGET_LINE = "dtoverlay=dwc2,dr_mode=peripheral"
+USB_GADGET_IP = "10.55.0.1"
+USB_GADGET_NOTE = "# Conexión USB con la app: la RP es un dispositivo de red USB (10.55.0.1)"
+
+
+def set_usb_gadget(on, path=None):
+    """Conexión USB con la app: el puerto USB de datos de la RP pasa a ser «dispositivo» y la PC o el teléfono la ven
+    como una red por cable (la RP en 10.55.0.1). Mientras está encendida, ese puerto ya no sirve para teclados, hubs
+    ni tarjetas de sonido USB. Devuelve True si cambió config.txt, y entonces hay que reiniciar."""
+    path = path or os.environ.get("MIDISTUDIO_BOOT_CONFIG", "/boot/firmware/config.txt")
+    try:
+        with open(path) as f:
+            lines = f.read().split("\n")
+    except OSError as e:
+        log.warning("No se pudo leer %s: %s", path, e)
+        return False
+    block = ["[all]", USB_GADGET_NOTE, USB_GADGET_LINE]
+    new = []
+    for ln in lines:
+        k = ln.strip()
+        if k in (USB_GADGET_NOTE, USB_GADGET_LINE):
+            if new and new[-1].strip() == "[all]" and k == USB_GADGET_NOTE:
+                new.pop()
+            continue
+        new.append(ln)
+    if on:
+        while new and not new[-1].strip():
+            new.pop()
+        new += block + [""]
+    text = "\n".join(new)
+    if text == "\n".join(lines):
+        return False
+    try:
+        with open(path, "w") as f:
+            f.write(text)
+    except OSError as e:
+        log.warning("No se pudo escribir %s: %s", path, e)
+        return False
+    return True
+
+
+def usb_gadget_active():
+    """True si la RP ya arrancó como dispositivo de red USB (existe la interfaz usb0)."""
+    return os.path.exists("/sys/class/net/usb0")
+
+
 # --- Sistema -----------------------------------------------------------------
 def system_info():
     info = {}

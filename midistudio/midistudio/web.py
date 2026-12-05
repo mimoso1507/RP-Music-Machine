@@ -572,6 +572,14 @@ def create_app(studio):
             threading.Timer(2.0, studio.apply_wifi).start()
         return jsonify(ok=True, restart=changed_port, port=port)
 
+    @app.post("/api/usb_app")
+    def usb_app():
+        """Conexión USB con la app: encender o apagar. Hay que reiniciar la RP para que el puerto USB cambie de papel."""
+        cfg["usb_app"]["on"] = bool(body().get("on"))
+        cfg.save_now()
+        reboot = studio.setup_usb_app()
+        return jsonify(ok=True, reboot=reboot)
+
     # --- archivos: estilos, SoundFonts, MIDI y audio (+ carpeta de la microSD) ---------------------
     from . import files as filesmod
 
