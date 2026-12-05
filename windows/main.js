@@ -16,12 +16,18 @@ const SIZES = { v: { width: 480, height: 900 }, h: { width: 1280, height: 780 } 
 
 let win = null;
 let retry = null;
-const file = () => path.join(app.getPath("userData"), "ajustes.json");
+// Ajustes en Documentos\RP-MIDI-Studio\ajustes.json: se ven desde el Explorador y no se pierden al desinstalar o
+// reinstalar la app. Si existe el archivo viejo (carpeta interna de la app), se pasa ahí la primera vez.
+const file = () => path.join(app.getPath("documents"), "RP-MIDI-Studio", "ajustes.json");
+const oldFile = () => path.join(app.getPath("userData"), "ajustes.json");
 function load() {
-  try { return { ...DEFAULTS, ...JSON.parse(fs.readFileSync(file(), "utf8")) }; } catch { return { ...DEFAULTS }; }
+  for (const f of [file(), oldFile()]) {
+    try { const v = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(f, "utf8")) }; if (f !== file()) save(v); return v; } catch {}
+  }
+  return { ...DEFAULTS };
 }
 function save(v) {
-  try { fs.mkdirSync(path.dirname(file()), { recursive: true }); fs.writeFileSync(file(), JSON.stringify(v)); } catch {}
+  try { fs.mkdirSync(path.dirname(file()), { recursive: true }); fs.writeFileSync(file(), JSON.stringify(v, null, 2)); } catch {}
 }
 let cfg = DEFAULTS;
 
