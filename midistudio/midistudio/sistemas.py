@@ -500,6 +500,7 @@ class Installer:
                 cmd = open(cl).read().strip()
                 cmd = re.sub(r"root=\S+", f"root=PARTUUID={partuuid(disk, data_n)}", cmd)
                 cmd = re.sub(r"\s*init=/usr/lib/raspberrypi-sys-mods/firstboot", "", cmd)
+                cmd = re.sub(r"\s+resize\b", "", cmd)     # Trixie: agrandaría la raíz y cambiaría el disk-id
                 with open(cl, "w") as f:
                     f.write(cmd + "\n")
             # LibreELEC busca sus particiones por UUID del sistema de archivos: la copia los conserva.

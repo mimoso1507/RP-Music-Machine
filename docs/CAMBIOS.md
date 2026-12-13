@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.22.1
+- **Arreglo:** al instalar el Escritorio (Raspberry Pi OS Trixie) se quita también «resize» de su cmdline.txt: en su primer arranque habría intentado agrandar su raíz y cambiar el identificador de la microSD, y los otros sistemas ya no arrancarían.
+- Sin probar en hardware real.
+
 ## 0.22.0
 - **Imagen «todo junto»** (Release `todo-vX.Y.Z`, workflow «Imagen todo junto»): RP MIDI Studio con las imágenes oficiales de Escritorio, Kodi (LibreELEC) y Batocera adentro, en pedazos .7z de 1,9 GB. Se extrae con 7-Zip y se quema una sola vez. Al primer arranque la RP instala sola los tres sistemas en el espacio libre (la pantallita y la web muestran el avance) y borra los archivos.
 - La instalación de la web y la automática usan el mismo instalador (no pueden correr dos a la vez).
