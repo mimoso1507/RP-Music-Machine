@@ -131,6 +131,7 @@ class Display:
                     if h != self.last_hash:
                         self.blit(img)
                         self.last_hash = h
+                        self.last_img = img          # la salida HDMI copia esta misma imagen
                     last = now
             except Exception:
                 log.exception("Error dibujando la pantalla")

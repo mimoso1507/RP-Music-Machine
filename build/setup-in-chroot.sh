@@ -8,7 +8,7 @@ apt-get install -y --no-install-recommends \
     fluidsynth alsa-utils \
     python3 python3-flask python3-evdev python3-gpiozero python3-lgpio \
     bluez rfkill iw network-manager dnsmasq-base avahi-daemon \
-    coreutils usbutils \
+    coreutils usbutils parted xz-utils unzip dosfstools fdisk \
     python3-pil python3-numpy python3-spidev fonts-dejavu-core python3-pip
 # Dongle Bluetooth USB (TP-Link UB500, chip RTL8761B): necesita el firmware de Realtek para funcionar
 apt-get install -y --no-install-recommends ffmpeg || echo "AVISO: no se pudo instalar ffmpeg; los .mp3 no se podrán convertir a .wav"
@@ -142,6 +142,8 @@ rm -f /etc/systemd/user/default.target.wants/fluidsynth.service
 # --- Servicios ---------------------------------------------------------------
 systemctl enable midistudio.service midistudio-wifi.service midistudio-usb.service midistudio-diag.service cpu-performance.service bluetooth.service NetworkManager.service
 systemctl enable rtirq.service 2>/dev/null || true
+# Multiarranque: el selector solo actúa si hay otros sistemas instalados (registro en bootfs/RP-SISTEMAS)
+systemctl enable rp-selector.service
 # Lo que no hace falta en un instrumento (menos carga y menos sorpresas en vivo)
 for s in apt-daily.timer apt-daily-upgrade.timer man-db.timer e2scrub_reap.service \
          ModemManager.service triggerhappy.service triggerhappy.socket cups.service \

@@ -7,7 +7,7 @@ import threading
 
 from flask import Response, jsonify, request
 
-from . import config as cfgmod, player as playermod
+from . import config as cfgmod, hdmi as hdmimod, player as playermod, sistemas
 from .config import HW_PROFILES, MODULES
 from .drums import STEPS, VOICES
 from .metro4 import LEVEL_NAMES
@@ -34,7 +34,8 @@ def register(app, studio, ok, body, num):
         return jsonify(**studio.v21_status(), hw_profile=cfg.profile, hw_profiles=HW_PROFILES,
                        module_names=MODULES, module_profiles=studio.module_profiles(),
                        audio_order=cfg["audio"].get("order"), metro4_cfg=cfg["metro4"], levels=LEVEL_NAMES,
-                       rp_buzzer=cfg["rp_buzzer"], screen=cfg["screen"], themes=THEMES,
+                       rp_buzzer=cfg["rp_buzzer"], screen=cfg["screen"], themes=THEMES, hdmi_modes=hdmimod.MODES,
+                       hdmi_connected=studio.hdmi.connected,
                        chord_types=list(CHORD_TYPES), note_names=NOTE_NAMES,
                        styles={k: cfg["styles"].get(k) for k in ("chord_only", "panel_chords", "key_chords", "chord_mode")},
                        player_cfg=cfg["player"], drum_voices=[n for n, _ in VOICES], steps=STEPS)
@@ -123,6 +124,8 @@ def register(app, studio, ok, body, num):
         b, sc = body(), cfg.data["screen"]
         if b.get("theme") in THEMES:
             sc["theme"] = b["theme"]
+        if b.get("hdmi") in hdmimod.MODES:
+            sc["hdmi"] = b["hdmi"]
         if "split_view" in b:
             sc["split_view"] = bool(b["split_view"])
         studio.ui.dirty = True
@@ -238,6 +241,54 @@ def register(app, studio, ok, body, num):
         if not path.startswith(os.path.normpath(studio.music.root) + os.sep) or not os.path.isfile(path):
             return bad("No existe")
         os.remove(path)
+        return ok()
+
+    # --- multiarranque: sistemas en la misma microSD -----------------------------------------
+    installer = sistemas.Installer()
+
+    @app.get("/api/sistemas")
+    def sistemas_state():
+        try:
+            st = sistemas.status()
+        except Exception as e:
+            st = {"error": str(e)}
+        return jsonify(**st, instalacion=installer.view())
+
+    @app.post("/api/sistemas/instalar")
+    def sistemas_install():
+        b = body()
+        src = b.get("archivo") or None
+        if src and not any(os.path.realpath(src).startswith(os.path.realpath(d)) for d in sistemas.IMG_DIRS):
+            return bad("Archivo no válido")
+        try:
+            installer.start(b.get("sistema", ""), src)
+        except RuntimeError as e:
+            return bad(str(e))
+        return ok()
+
+    @app.post("/api/sistemas/subir")
+    def sistemas_upload():
+        f = request.files.get("file")
+        if not f or not re.search(r"\.(img|img\.gz|img\.xz|zip)$", f.filename or "", re.I):
+            return bad("Sube un archivo .img, .img.gz, .img.xz o .zip")
+        dest = sistemas.IMG_DIRS[1]
+        os.makedirs(dest, exist_ok=True)
+        path = os.path.join(dest, _safe_part(f.filename))
+        f.save(path)
+        return ok(path=path, sistema=sistemas.guess_system(f.filename))
+
+    @app.post("/api/sistemas/arrancar")
+    def sistemas_boot():
+        name = body().get("sistema")
+        try:
+            sistemas.boot_into(name)
+        except RuntimeError as e:
+            return bad(str(e))
+        return ok()
+
+    @app.post("/api/sistemas/menu")
+    def sistemas_menu():
+        sistemas.request_menu()
         return ok()
 
     # --- respaldo del panel de 30 teclas -----------------------------------------------------

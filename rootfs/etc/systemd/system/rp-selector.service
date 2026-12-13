@@ -1,0 +1,17 @@
+[Unit]
+Description=RP MIDI Studio: selector de sistemas (multiarranque)
+DefaultDependencies=no
+After=local-fs.target boot-firmware.mount systemd-udev-trigger.service
+Wants=systemd-udev-trigger.service
+Before=basic.target midistudio.service
+ConditionPathExists=/boot/firmware/RP-SISTEMAS/sistemas.json
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/midistudio
+Environment=PYTHONPATH=/opt/midistudio PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 -m midistudio.selector
+TimeoutStartSec=200
+
+[Install]
+WantedBy=sysinit.target

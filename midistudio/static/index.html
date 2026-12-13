@@ -43,6 +43,8 @@
   <button data-tab="looper">Looper</button>
   <button data-tab="sampler">Sampler</button>
   <button data-tab="grabador">Grabador</button>
+  <button data-tab="ritmos">Ritmos</button>
+  <button data-tab="musica">Música</button>
   <button data-tab="extras">Extras</button>
   <button data-tab="panel">Panel</button>
   <button data-tab="midi">MIDI</button>
@@ -378,6 +380,22 @@
   </section>
 
   <!-- EXTRAS DEL SINTETIZADOR -->
+  <!-- RITMOS (caja de ritmos) -->
+  <section id="ritmos" class="tab">
+    <div class="card"><h2>Caja de ritmos</h2><div id="dr-ctl" class="row"></div>
+      <p class="hint">8 sonidos × 16 pasos. Toca una casilla: vacía → normal → fuerte → vacía. Usa el tempo general (el mismo del metrónomo y los estilos).</p>
+      <div id="dr-grid" class="drgrid"></div></div>
+  </section>
+  <!-- MÚSICA (reproductor) -->
+  <section id="musica" class="tab">
+    <div class="card"><h2>Reproductor</h2><div id="mu-now" class="mu-now"></div><div id="mu-ctl" class="row"></div>
+      <label>Salida <select id="mu-out"><option value="bt">Bluetooth (audífonos o bocina)</option><option value="card">Tarjeta de sonido USB</option></select></label>
+      <p class="hint">Las carpetas, listas, modos, búsqueda y el emparejado Bluetooth están en la pantallita.</p></div>
+    <div class="card"><h2>Subir música</h2>
+      <label>Carpeta <input type="text" id="mu-folder" placeholder="Música" maxlength="60"></label>
+      <label class="upload"><span>Subir canciones (.mp3 .ogg .flac .wav .m4a) o listas .m3u de VLC</span><input type="file" id="mu-file" accept=".mp3,.ogg,.flac,.wav,.m4a,.opus,.m3u,.m3u8" multiple></label>
+      <p class="hint" id="mu-up"></p><div id="mu-list" class="list"></div></div>
+  </section>
   <section id="extras" class="tab">
     <div class="card"><h2>Arpegiador</h2><div id="ex-arp" class="form"></div></div>
     <div class="card"><h2>Metrónomo y tempo</h2><div id="ex-metro" class="form"></div></div>
@@ -565,5 +583,6 @@
 <script src="/static/tv.js"></script>
 <script src="/static/modes.js"></script>
 <script src="/static/extra.js"></script>
+<script src="/static/v21.js"></script>
 </body>
 </html>

@@ -8,6 +8,7 @@ from .buzzer import Buzzer
 from .chord import detect_chord
 from .config import MODULE_DEFAULTS, MODULE_PROFILES, MODULES
 from .drums import Drums
+from .hdmi import Hdmi
 from .metro4 import Metro4
 from .player import MUSIC_DIR, Player
 
@@ -48,6 +49,7 @@ class V21Mixin:
         self.music.on_state = lambda: setattr(self.ui, "dirty", True)
         self.metro4 = Metro4(cfg["metro4"])
         self.panel30 = panel30.Panel30(self)
+        self.hdmi = Hdmi(self)
         self.transport.listeners.append(self._metro4_tick)
         rb = cfg["rp_buzzer"]
         if rb.get("enabled") and not self.buzzer.enabled:
@@ -55,12 +57,40 @@ class V21Mixin:
         self.web_seen = 0.0               # última vez que la web pidió el estado (vista dividida)
 
     def start_v21(self):
+        self._safe("salida HDMI", self.hdmi.start)
+        import threading
+        threading.Thread(target=self._power_button_loop, daemon=True, name="boton-encendido").start()
         if self.cfg["metro4"].get("enabled"):
             self._safe("metrónomo de 4 LEDs", self.metro4.start, self.metro4_cycle)
         try:
             os.makedirs(MUSIC_DIR, exist_ok=True)
         except OSError:
             pass
+
+    def _power_button_loop(self):
+        """Botón de GPIO3 con la RP encendida: menú en la pantallita (apagar, reiniciar, cambiar de sistema).
+        Sin pantallita apaga como siempre. El apagado directo de systemd queda desactivado (HandlePowerKey=ignore)."""
+        import time
+        from . import selector
+        try:
+            import evdev
+        except ImportError:
+            return
+        while True:
+            dev = selector.power_button_device()
+            if dev is None:
+                time.sleep(30)
+                continue
+            try:
+                for ev in dev.read_loop():
+                    if ev.type == evdev.ecodes.EV_KEY and ev.code == evdev.ecodes.KEY_POWER and ev.value == 1:
+                        if getattr(self.display, "ok", False):
+                            self.ui.open_system_menu()
+                        else:
+                            self.note("Botón de encendido: apagando")
+                            hardware.power("poweroff")
+            except OSError:
+                time.sleep(5)
 
     # --- módulos -----------------------------------------------------------
     def module_on(self, name):

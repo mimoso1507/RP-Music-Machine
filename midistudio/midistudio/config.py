@@ -332,7 +332,7 @@ DEFAULTS = {
     # Reproductor de música
     "player": {"mode": "normal", "folder": "", "volume": 80, "output": "bt"},   # bt = audífonos/bocina Bluetooth si hay
     # Pantallita: tema de color y qué muestra cuando alguien usa la web
-    "screen": {"theme": "azul", "split_view": True},
+    "screen": {"theme": "azul", "split_view": True, "hdmi": "off"},
 }
 
 

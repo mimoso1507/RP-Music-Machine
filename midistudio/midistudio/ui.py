@@ -336,6 +336,18 @@ class Ui:
                 self.stage_off_until = time.time() + 120
                 self.dirty = True
                 return
+            if self.screen == "sistemas":
+                from . import selector
+                key = selector.hit(self.sys_items, x, y)
+                if key == "__cancelar":
+                    self.screen = "home"
+                elif key == "midistudio":
+                    self.screen = "home"
+                elif key:
+                    self.alert = ("Cambiando…", [dict(self.sys_items).get(key, key)])
+                    selector.run_choice(key)
+                self.dirty = True
+                return
             if self.screen == "drums":
                 ui_v21.tap_drums(self, x, y)
                 self.dirty = True
@@ -524,6 +536,18 @@ class Ui:
                    fill=self.U.GREEN if w.get("on") else self.U.TEXT, anchor="lm")
             d.ellipse((w["r"][0] + 8, w["r"][1] + 12, w["r"][0] + 22, w["r"][1] + 26),
                       fill=self.U.GREEN if w.get("on") else (40, 44, 58))
+
+    def open_system_menu(self):
+        """Botón de encendido con la RP ya prendida: menú Apagar / Reiniciar / cambiar de sistema."""
+        from . import selector, sistemas
+        self.sys_items = [it for it in selector.menu_items(sistemas.load_reg())] + [("__cancelar", "Cancelar")]
+        self.stage_off_until = __import__("time").time() + 120
+        self.screen = "sistemas"
+        self.dirty = True
+
+    def _draw_sistemas(self, d, info):
+        from . import selector
+        d._image.paste(selector.draw_menu(self.sys_items, "midistudio", title="Apagar o cambiar"), (0, 0))
 
     def _draw_drums(self, d, info):
         ui_v21.draw_drums(self, d, info)
