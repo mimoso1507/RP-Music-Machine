@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.21.1
+- **Arreglo del multiarranque:** Raspberry Pi OS Trixie agranda la raíz a toda la microSD en el primer arranque (parámetro «resize»), y así no quedaba espacio para los otros sistemas. Ahora se quita y el servicio nuevo `rp-resize` la agranda solo hasta 32 GB (en tarjetas más chicas, a toda la tarjeta).
+- Sin probar en hardware real.
+
 ## 0.21.0
 - **Una sola imagen** para la organeta y la caja completa: el **perfil del equipo** (Completo u Organeta) se cambia en Ajustes y reinicia el programa. `POST /api/hw_profile`.
 - **Módulos:** Estilos, Looper, Sampler, Grabador, Caja de ritmos y Reproductor de música se encienden o apagan (Ajustes → Módulos); los apagados desaparecen de la web y de la pantallita. Perfiles de módulos con nombre (Completo, Organeta, Panel en vivo, Looper + ritmos y los tuyos). `POST /api/modules`, `/api/module_profiles`.

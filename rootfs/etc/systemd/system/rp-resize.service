@@ -1,0 +1,13 @@
+[Unit]
+Description=RP MIDI Studio: agrandar la raíz a 32 GB en el primer arranque
+DefaultDependencies=no
+After=local-fs.target
+Before=basic.target
+ConditionPathExists=!/var/lib/midistudio/.raiz-agrandada
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/rp-resize
+
+[Install]
+WantedBy=sysinit.target
