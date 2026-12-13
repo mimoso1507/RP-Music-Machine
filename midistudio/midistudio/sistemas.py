@@ -33,6 +33,7 @@ REG = os.path.join(DIR, "sistemas.json")
 MENU_FLAG = os.path.join(DIR, "menu")
 IMG_DIRS = [os.path.join(BOOT, "RP-MIDI", "sistemas"), "/var/lib/midistudio/sistemas", "/media"]
 WORK = "/var/lib/midistudio/sistemas-tmp"
+AUTO_DIR = "/var/lib/midistudio/sistemas/auto"     # imagen «todo junto»: se instalan solas al primer arranque
 IMAGER_LIST = "https://downloads.raspberrypi.com/os_list_imagingutility_v4.json"
 GB = 1024 ** 3
 
@@ -404,6 +405,22 @@ class Installer:
             shutil.rmtree(WORK, ignore_errors=True)
             self.lock.release()
 
+    def run_sync(self, name, source):
+        """Instala sin hilo propio (para la instalación automática). Devuelve True si salió bien."""
+        with self.lock:
+            self.state = {"running": True, "system": name, "step": "Empezando", "pct": 0, "error": None, "done": False}
+            try:
+                self._install(name, source)
+                self._set(step="Listo", pct=100, done=True)
+                return True
+            except Exception as e:
+                log.exception("Instalación de %s", name)
+                self._set(error=str(e), step="Error")
+                return False
+            finally:
+                self.state["running"] = False
+                shutil.rmtree(WORK, ignore_errors=True)
+
     def _download(self, url):
         os.makedirs(WORK, exist_ok=True)
         dest = os.path.join(WORK, os.path.basename(url.split("?")[0]) or "imagen.img.xz")
@@ -528,6 +545,37 @@ class Installer:
                 os.makedirs(fw, exist_ok=True)
                 with open(os.path.join(fw, "rp-ili9341.bin"), "wb") as f:
                     f.write(ILI9341_BIN)
+
+
+def auto_pending(d=AUTO_DIR):
+    """Imágenes que trae la imagen «todo junto», en el orden de instalación (Batocera al final: toma el resto)."""
+    try:
+        files = [os.path.join(d, f) for f in sorted(os.listdir(d))]
+    except OSError:
+        return []
+    out = [(guess_system(os.path.basename(f)), f) for f in files if os.path.isfile(f)]
+    out = [(n, f) for n, f in out if n in SYSTEMS]
+    return sorted(out, key=lambda it: SYSTEMS[it[0]].get("order", 9))
+
+
+def auto_install(installer, notify=lambda msg: None):
+    """Primer arranque de la imagen «todo junto»: instala cada sistema desde su archivo y lo borra."""
+    pend = auto_pending()
+    for i, (name, path) in enumerate(pend, 1):
+        if name in load_reg()["sistemas"]:
+            os.remove(path)
+            continue
+        notify(f"Instalando {SYSTEMS[name]['name'].split(' (')[0]} ({i} de {len(pend)}), no apagues")
+        ok = installer.run_sync(name, path)
+        if ok:
+            os.remove(path)
+        notify(f"{SYSTEMS[name]['name'].split(' (')[0]}: {'listo' if ok else 'error: ' + str(installer.state.get('error'))}")
+    if pend and not auto_pending():
+        try:
+            os.rmdir(AUTO_DIR)
+        except OSError:
+            pass
+        notify("Sistemas instalados. Mantén el botón al encender para elegir")
 
 
 def status():
