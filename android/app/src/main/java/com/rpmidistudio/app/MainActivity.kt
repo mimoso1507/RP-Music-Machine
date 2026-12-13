@@ -119,7 +119,15 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Android TV (o Google TV): siempre horizontal y todo se maneja con el control remoto. */
+    private val isTv by lazy {
+        val ui = getSystemService(UI_MODE_SERVICE) as android.app.UiModeManager
+        ui.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
+            packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+    }
+
     private fun applyOrientation() {
+        if (isTv) { requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE; return }
         requestedOrientation = if (prefs.getString("orient", "v") == "h") ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
     }
@@ -156,7 +164,7 @@ class MainActivity : Activity() {
             val cards = ArrayList<Pair<String, LinearLayout>>()
             fun paint() = cards.forEach { (id, c) ->
                 val sel = id == current()
-                c.background = card(sel)
+                c.background = card(sel).apply { if (c.isFocused) setStroke(dp(4), Color.WHITE) }
                 (c.getChildAt(1) as TextView).setTextColor(if (sel) Color.BLACK else Color.WHITE)
                 (c.getChildAt(2) as TextView).setTextColor(if (sel) Color.rgb(20, 40, 60) else MUTED)
             }
@@ -167,8 +175,10 @@ class MainActivity : Activity() {
                     addView(label(if (id in setOf("v")) "📱" else if (id == "h") "🖥️" else if (id == "wifi") "📶" else if (id == "bt") "🎹" else "🔗", 32f, Color.WHITE))
                     addView(label(name, 18f, Color.WHITE, true))
                     addView(label(hint, 12f, MUTED))
+                    isFocusable = true
                     setOnClickListener { pick(id); paint() }
                 }
+                c.setOnFocusChangeListener { _, _ -> paint() }
                 cards.add(id to c)
                 row.addView(c, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5); marginEnd = dp(5) })
             }
@@ -176,7 +186,8 @@ class MainActivity : Activity() {
             box.addView(row)
             return box
         }
-        root.addView(choices("¿Cómo quieres usar la app?",
+        if (isTv) root.addView(label("📺 Modo televisor: usa las flechas del control y OK", 15f, MUTED), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        if (!isTv) root.addView(choices("¿Cómo quieres usar la app?",
             listOf(Triple("v", "Vertical", "Teléfono de pie"), Triple("h", "Horizontal", "Más espacio, teclado ancho")),
             { orient }, { orient = it; prefs.edit().putString("orient", it).apply(); applyOrientation() }))
         root.addView(choices("¿Cómo te conectas?",
@@ -189,15 +200,18 @@ class MainActivity : Activity() {
         }
         root.addView(remember, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(24) })
         root.addView(label("Puedes cambiarlo después en ⋮ → Pantalla.", 13f, MUTED), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        root.addView(Button(this).apply {
+        val enter = Button(this).apply {
             text = "Entrar"; isAllCaps = false; textSize = 18f; setTextColor(Color.BLACK)
             background = card(true)
             setOnClickListener {
                 prefs.edit().putString("orient", orient).putString("conn", conn).putBoolean("skip_start", remember.isChecked).apply()
                 startApp()
             }
-        }, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(24) })
+            setOnFocusChangeListener { v, f -> v.background = card(true).apply { if (f) setStroke(dp(4), Color.WHITE) } }
+        }
+        root.addView(enter, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(24) })
         setContentView(scroll)
+        if (isTv) enter.requestFocus()
     }
 
     // ---------------------------------------------------------------- pantalla principal
@@ -292,7 +306,9 @@ class MainActivity : Activity() {
         minWidth = 0
         minimumWidth = 0
         setTextColor(Color.WHITE)
-        background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(CARD); setStroke(dp(2), EDGE) }
+        fun bg(f: Boolean) = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(CARD); setStroke(dp(if (f) 4 else 2), if (f) Color.WHITE else EDGE) }
+        background = bg(false)
+        setOnFocusChangeListener { v, f -> v.background = bg(f) }
         setOnClickListener { click() }
     }
 
@@ -307,7 +323,7 @@ class MainActivity : Activity() {
         }
         CookieManager.getInstance().setAcceptCookie(true)
         web.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView, url: String) { loadedOk = true; refresh() }
+            override fun onPageFinished(view: WebView, url: String) { loadedOk = true; refresh(); if (isTv) view.requestFocus() }
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) {
                     loadedOk = false
@@ -347,7 +363,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun load() { web.loadUrl(net.baseUrl) }
+    private fun load() { web.loadUrl(if (isTv) net.baseUrl + "/?tv=1" else net.baseUrl) }
 
     private val pinger = object : Runnable {
         override fun run() {

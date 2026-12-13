@@ -34,4 +34,4 @@ jobs:
           V=$(cat VERSION)
           awk -v v="## $V" '$0==v{f=1;next} /^## /{f=0} f' docs/CAMBIOS.md > notas-exe.md
           gh release view "exe-v$V" >/dev/null 2>&1 || gh release create "exe-v$V" --title "App Windows $V" --notes-file notas-exe.md --target "$GITHUB_SHA"
-          gh release upload "exe-v$V" "windows/dist/RP-MIDI-Studio-Setup-$V.exe" --clobber
+          gh release upload "exe-v$V" "windows/dist/RP-MIDI-Studio-Setup-$V.exe" windows/RP-MIDI-Studio.html --clobber

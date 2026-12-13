@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.23.0
+- **App Android también para Android TV / Google TV:** la misma APK aparece en el menú de la tele (con su banner), no pide pantalla táctil, queda siempre horizontal y se maneja con el control remoto: las tarjetas y botones se marcan con borde blanco al pasar con las flechas, y la web de la RP abre en modo TV (CH+/CH−, colores, Atrás).
+- **RP-MIDI-Studio.html** (en el Release `exe-vX.Y.Z`): para usar la RP desde cualquier navegador sin instalar nada. Busca la RP sola (última dirección, cable USB, 192.168.4.1, midistudio.local) y abre su página; si no la encuentra, se escribe la dirección.
+- La imagen no cambia de funciones: sube a 0.23.0 para llevar el mismo número que las apps.
+- Sin probar en hardware real.
+
 ## 0.22.1
 - **Arreglo:** al instalar el Escritorio (Raspberry Pi OS Trixie) se quita también «resize» de su cmdline.txt: en su primer arranque habría intentado agrandar su raíz y cambiar el identificador de la microSD, y los otros sistemas ya no arrancarían.
 - Sin probar en hardware real.
