@@ -1,0 +1,51 @@
+<!doctype html>
+<!-- RP MIDI Studio sin instalar nada: abre este archivo en cualquier navegador (PC, Mac, tablet).
+     Busca la RP en las direcciones conocidas y abre su página. -->
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RP MIDI Studio</title>
+<style>
+  body { margin:0; min-height:100vh; background:#00007a; color:#f2f3ff; font:16px "Segoe UI",system-ui,sans-serif;
+         display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; box-sizing:border-box; }
+  h1 { margin:0; color:#3ddcff; font-size:34px; } p { color:#a9abd6; text-align:center; max-width:560px; }
+  #st { font-size:18px; margin:18px 0; color:#f2f3ff; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+  button, input { font-size:17px; border-radius:14px; padding:12px 16px; }
+  button { background:#3ddcff; border:0; cursor:pointer; font-weight:600; }
+  input { background:#050528; color:#fff; border:2px solid #a9a9d6; width:220px; }
+</style></head><body>
+<h1>RP MIDI Studio</h1>
+<div id="st">Buscando la RP…</div>
+<div class="row">
+  <input id="host" placeholder="192.168.4.1" aria-label="Dirección de la RP">
+  <button id="go">Abrir</button>
+  <button id="again">Buscar otra vez</button>
+</div>
+<p>Conecta la PC al Wi‑Fi <b>RP-MIDI-STUDIO</b> (clave <b>midistudio</b>) o a la misma red de tu casa donde está la RP.
+   Si la RP usa otro puerto, escríbelo así: 192.168.1.50:8080</p>
+<script>
+  const st = document.getElementById("st"), hostIn = document.getElementById("host");
+  const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const put = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* sin almacenamiento */ } };
+  const open = (h) => { put("rp_host", h); location.href = "http://" + h + "/"; };
+  // Una imagen de la RP carga sin problemas de CORS aunque este archivo se abra desde el disco.
+  const probe = (h, ms) => new Promise((ok) => {
+    const img = new Image(), t = setTimeout(() => { img.src = ""; ok(false); }, ms);
+    img.onload = () => { clearTimeout(t); ok(true); };
+    img.onerror = () => { clearTimeout(t); ok(false); };
+    img.src = "http://" + h + "/static/favicon-64.png?" + Date.now();
+  });
+  async function find() {
+    const list = [get("rp_host"), "10.55.0.1", "192.168.4.1", "midistudio.local"].filter(Boolean);
+    for (const h of [...new Set(list)]) {
+      st.textContent = "Probando " + h + "…";
+      if (await probe(h, 2500)) { st.textContent = "RP encontrada en " + h; open(h); return; }
+    }
+    st.textContent = "No encontré la RP. Escribe su dirección y toca Abrir.";
+  }
+  hostIn.value = get("rp_host") || "";
+  document.getElementById("go").onclick = () => open((hostIn.value || "192.168.4.1").trim().replace(/^https?:\/\//, "").replace(/\/$/, ""));
+  document.getElementById("again").onclick = find;
+  hostIn.addEventListener("keydown", (e) => { if (e.key === "Enter") document.getElementById("go").click(); });
+  find();
+</script>
+</body></html>
