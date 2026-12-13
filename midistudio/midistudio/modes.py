@@ -900,10 +900,16 @@ class ModesMixin:
         if la["on"]:
             # Lo que entra por el canal «in» se copia a cada canal que suena (sin silenciar, respetando el solo,
             # batería incluida); los demás canales de entrada (estilos de la organeta) siguen a su canal.
+            # Solo los canales con la casilla «Junto» marcada entran en la mezcla.
             src = int(la["in"])
-            zones = [{"in": 0, "out": 0, "lo": 0, "hi": 127, "tr": 0, "on": True}]
+            chans = set(la.get("chans", range(16)))
+            if src - 1 in chans:
+                zones = [{"in": 0, "out": 0, "lo": 0, "hi": 127, "tr": 0, "on": True}]
+            else:                           # el canal de entrada no suena por sí mismo; los demás siguen a su canal
+                zones = [{"in": c + 1, "out": c + 1, "lo": 0, "hi": 127, "tr": 0, "on": True}
+                         for c in range(16) if c != src - 1]
             for c in range(16):
-                if c != src - 1 and not self.silent(c):
+                if c != src - 1 and c in chans and not self.silent(c):
                     zones.append({"in": src, "out": c + 1, "lo": 0, "hi": 127, "tr": 0, "on": True, "layer": True})
             return zones
         return self.cfg["zones"]

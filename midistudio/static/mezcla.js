@@ -45,6 +45,7 @@ $("#mx-vis-up").addEventListener("click", () => { MX_VIS = Math.min(16, MX_VIS +
 $("#mx-vis-dn").addEventListener("click", () => { MX_VIS = Math.max(4, MX_VIS - 1); store.set("mx-vis", MX_VIS); showVis(); });
 showVis();
 const MX_LAB = { pan: "Panpot", rev: "Reverb", cho: "Chorus" };
+const FX_DEF = { expr: 127, bright: 64, reso: 0, atk: 64, dec: 64, rel: 64, mod: 0, pbr: 2, fine: 0, coarse: 0 };
 const instName = {};
 
 async function chInstName(i) {
@@ -104,13 +105,16 @@ function renderMixer() {
     chInstName(i).then((n) => { inst.textContent = n; });
     const mute = el("button", { "data-mute": i, onclick: () => api("/api/action", { action: "channel_mute", arg: i + 1 }) }, "M");
     const solo = el("button", { "data-solo": i, title: "Solo: suena solo este canal", onclick: () => api("/api/action", { action: "channel_solo", arg: i + 1 }) }, "S");
+    // Con «Todo junto» encendido la S se cambia por esta casilla: marcado = suena junto con los demás
+    const junto = el("label", { class: "junto", "data-junto": i, title: "Suena junto con los demás canales marcados" },
+      el("input", { type: "checkbox", onchange: (e) => setJunto(i, e.target.checked) }));
     const fader = el("input", { type: "range", class: "fader", min: 0, max: 127, value: ch.vol, orient: "vertical" });
     fader.addEventListener("input", () => { ch.vol = +fader.value; sendD({ vol: ch.vol }); });
     const strip = el("div", { class: "strip" + (i === 9 ? " drums" : ""), "data-ch": i },
       knob, klab, inst,
-      el("div", { class: "btns" }, mute, solo, el("button", { onclick: () => openMore(i) }, "…")),
+      el("div", { class: "btns" }, mute, solo, junto, el("button", { onclick: () => openMore(i) }, "…")),
       fader, el("div", { class: "led", "data-led": i }),
-      el("div", { class: "num", onclick: () => { MX_SEL = i; selStrip(); } }, i + 1));
+      el("div", { class: "num", onclick: () => openMore(i) }, i + 1));
     strip._paint = paint;
     paint();
     box.append(strip);
@@ -177,21 +181,37 @@ async function openMore(i) {
   };
   sfSel.addEventListener("change", async () => { await fill(); apply(); });
   instSel.addEventListener("change", apply);
-  const sl = (key, label) => {
-    const span = el("span", {}, ch[key]);
-    const inp = el("input", { type: "range", min: 0, max: 127, value: ch[key] });
+  const sl = (key, label, min = 0, max = 127, show = (v) => v) => {
+    const val = ch[key] !== undefined ? ch[key] : FX_DEF[key];
+    const span = el("span", {}, show(val));
+    const inp = el("input", { type: "range", min, max, value: val });
     const d = debounce((v) => send({ [key]: v }));
-    inp.addEventListener("input", () => { span.textContent = inp.value; d(+inp.value); });
+    inp.addEventListener("input", () => { span.textContent = show(+inp.value); d(+inp.value); });
+    if (key in FX_DEF) {
+      inp.addEventListener("dblclick", () => { inp.value = FX_DEF[key]; span.textContent = show(FX_DEF[key]); send({ [key]: FX_DEF[key] }); });
+    }
     return el("div", { class: "slider mini" }, el("label", {}, label), inp, span);
   };
+  const rel = (v) => (v === 64 ? "normal" : (v > 64 ? "+" : "") + (v - 64));
+  const sign = (u) => (v) => (v > 0 ? "+" : "") + v + u;
   box.innerHTML = "";
   box.append(
     el("div", { class: "row" }, el("b", {}, `Canal ${i + 1}`), sfSel, instSel,
       el("button", { class: "small", onclick: () => box.classList.add("hidden") }, "Cerrar")),
-    sl("vol", "Volumen"), sl("pan", "Paneo"), sl("rev", "Envío reverb"), sl("cho", "Envío chorus"),
+    sl("vol", "Volumen"), sl("pan", "Paneo"), sl("expr", "Expresión"), sl("rev", "Envío reverb"), sl("cho", "Envío chorus"),
+    el("h3", { class: "fx-h" }, "Efectos de este canal"),
+    el("p", { class: "hint" }, "Doble toque en una barra la regresa a lo normal. Los efectos generales siguen en la pestaña Efectos."),
+    sl("bright", "Brillo (filtro)", 0, 127, rel), sl("reso", "Resonancia"),
+    sl("atk", "Ataque", 0, 127, rel), sl("dec", "Decaimiento", 0, 127, rel), sl("rel", "Liberación", 0, 127, rel),
+    sl("mod", "Vibrato"), sl("pbr", "Rango del pitch bend", 0, 24, (v) => v + " st"),
+    sl("fine", "Afinación fina", -100, 100, sign(" ¢")), sl("coarse", "Transposición", -24, 24, sign(" st")),
+    el("div", { class: "row" }, el("button", { class: "small", onclick: async () => { await send({ ...FX_DEF }); openMore(i); } },
+      "Efectos a lo normal")),
     el("label", { class: "chk" }, el("input", { type: "checkbox", checked: ch.lock_prog,
       onchange: (e) => send({ lock_prog: e.target.checked }) }), "Ignorar cambios de programa del teclado"));
   box.classList.remove("hidden");
+  // Directo a los parámetros del canal elegido, sin tener que bajar la pantalla
+  requestAnimationFrame(() => box.scrollIntoView({ behavior: "smooth", block: "start" }));
   fill();
 }
 
@@ -271,12 +291,58 @@ function renderLayerAll() {
   const b = $("#mx-all"), sel = $("#mx-all-in");
   if (!b || !CFG || !CFG.layer_all) return;
   const la = CFG.layer_all;
+  if (!Array.isArray(la.chans)) la.chans = [...Array(16).keys()];
   b.classList.toggle("on", la.on);
   $("#mx-lock").classList.toggle("on", !!CFG.layer_lock_vol);
   if (!sel.options.length) for (let i = 1; i <= 16; i++) sel.append(el("option", { value: i }, `Entrada ${i}`));
   sel.value = la.in;
   sel.hidden = !la.on;
+  $("#mx-lp").hidden = !la.on;
+  $$("#mx-strips [data-junto]").forEach((j) => {
+    const i = +j.dataset.junto;
+    j.hidden = !la.on;
+    j.querySelector("input").checked = la.chans.includes(i);
+    j.closest(".strip").querySelector("[data-solo]").hidden = la.on;
+  });
+  if (la.on) loadLayerPresets();
 }
+
+async function setJunto(i, on) {
+  const s = new Set(CFG.layer_all.chans);
+  if (on) s.add(i); else s.delete(i);
+  CFG.layer_all.chans = [...s].sort((a, b) => a - b);
+  await api("/api/layer_all", { chans: CFG.layer_all.chans });
+}
+
+// Presets de «Todo junto»: canales marcados, instrumentos, volumen, efectos, reverb, chorus y SoundFonts
+async function loadLayerPresets(selected) {
+  const sel = $("#mx-lp-sel");
+  const j = await api("/api/layer_presets").catch(() => ({ presets: [] }));
+  const cur = selected !== undefined ? selected : sel.value;
+  sel.innerHTML = "";
+  sel.append(el("option", { value: "" }, j.presets.length ? "Presets…" : "Sin presets"));
+  for (const n of j.presets) sel.append(el("option", { value: n, selected: n === cur }, n));
+}
+$("#mx-lp-sel").addEventListener("change", async (e) => {
+  const name = e.target.value;
+  if (!name) return;
+  await api("/api/layer_presets/load", { name });
+  toast(`Preset «${name}» cargado`);
+  await loadConfig();
+});
+$("#mx-lp-save").addEventListener("click", async () => {
+  const name = (prompt("Nombre del preset de «Todo junto»:", $("#mx-lp-sel").value || "") || "").trim();
+  if (!name) return;
+  await api("/api/layer_presets", { name });
+  toast(`Guardado «${name}»`);
+  loadLayerPresets(name);
+});
+$("#mx-lp-del").addEventListener("click", async () => {
+  const name = $("#mx-lp-sel").value;
+  if (!name || !confirm(`¿Borrar el preset «${name}»?`)) return;
+  await api("/api/layer_presets/delete", { name });
+  loadLayerPresets("");
+});
 $("#mx-all").addEventListener("click", async () => {
   CFG.layer_all.on = !CFG.layer_all.on;
   renderLayerAll();

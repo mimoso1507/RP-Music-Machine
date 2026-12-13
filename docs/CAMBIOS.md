@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.20.0
+- **Arreglo:** «Bloq. vol. estilos» (Mezcla) daba «Error» y no se guardaba.
+- **«Todo junto» con casillas:** con «Todo junto» encendido, la S de cada canal se cambia por una casilla; solo los canales marcados suenan juntos (los demás quedan fuera sin silenciarlos). Si desmarcas el canal de entrada, ese canal no suena por sí mismo. `POST /api/layer_all` con `chans`.
+- **Presets de «Todo junto»** (menú debajo de «Entrada», con Guardar y Borrar; elegir uno lo carga): guardan los canales marcados, el SoundFont, instrumento, volumen y efectos de cada canal, la reverb y el chorus generales y el canal de entrada. Hasta 50, con nombre. `GET/POST /api/layer_presets`, `/load`, `/delete`.
+- **Efectos por canal** (Mezcla → «…» o número del canal): expresión, brillo (filtro) y resonancia, ataque, decaimiento y liberación (generadores SF2 por NRPN), vibrato, rango del pitch bend, afinación fina y transposición del canal (RPN). Doble toque en una barra la regresa a lo normal; botón «Efectos a lo normal». Se guardan en los presets. La pestaña Efectos sigue con los efectos generales.
+- **Ir directo al canal:** al tocar el número o el «…» de un canal, la página baja sola hasta sus parámetros.
+- **Sustain automático que se desvanece:** al soltar la última tecla las notas siguen y bajan poco a poco (expresión, CC11) hasta apagarse justo en el tiempo elegido; el tiempo no corre mientras mantienes la tecla, y una nota nueva corta el desvanecimiento. Solo afecta a los canales donde suena lo que tocaste (no a la batería ni a los estilos de otros canales).
+- Las apps de Android y Windows suben a 0.20.0 sin cambios propios.
+- Sin probar en hardware real.
+
 ## 0.19.0
 - La imagen no cambia: sube junto con las apps para que las tres lleven el mismo número.
 
