@@ -10,7 +10,7 @@ import uuid
 
 from flask import Flask, Response, jsonify, redirect, request, send_file, send_from_directory
 
-from . import hardware, web_modes
+from . import hardware, web_modes, web_v21
 from .config import DEFAULT_SF
 from .panel import parse_action
 from .studio import ACTIONS, ACTIONS_WITH_CHANNEL, SLIDER_TARGETS, clamp
@@ -72,6 +72,7 @@ def create_app(studio):
     # --- estado ----------------------------------------------------------
     @app.get("/api/status")
     def status():
+        studio.web_seen = time.time()          # alguien usa la web: la pantallita puede mostrar otra vista
         return jsonify(studio.status())
 
     @app.get("/api/activity")
@@ -956,4 +957,5 @@ def create_app(studio):
         return ok()
 
     web_modes.register(app, studio, ok, body, num)
+    web_v21.register(app, studio, ok, body, num)
     return app

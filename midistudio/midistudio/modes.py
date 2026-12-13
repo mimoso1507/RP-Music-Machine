@@ -143,9 +143,9 @@ class ModesMixin:
             ai = self.cfg["audio_in"]
             dev = ai["device"]
             if not dev:
-                cards = hardware.capture_cards()
-                if cards:                                  # la tarjeta USB solo se usa como entrada
-                    dev = f"plughw:CARD={cards[0]['id']},DEV=0"
+                cap = hardware.pick_capture(self.cfg["audio"].get("order") or ("organeta", "usb", "dac"))
+                if cap:                                    # la organeta primero, luego la tarjeta USB
+                    dev = f"plughw:CARD={cap['id']},DEV=0"
                 elif self.card:
                     dev = f"plughw:CARD={self.card['id']},DEV=0"
             self.capture = audioio.Capture(dev or "default", channels=int(ai["channels"]),
@@ -184,7 +184,7 @@ class ModesMixin:
     # --- transporte compartido ---------------------------------------------------
     def _transport_users(self):
         return (self.style.playing or self.looper.any_playing() or self.recorder.active or self.recorder.playing
-                or self.cfg["metronome"]["on"] or self.arp.running)
+                or self.cfg["metronome"]["on"] or self.arp.running or self.drums.playing)
 
     def _engine_changed(self):
         self.ui.dirty = True
@@ -193,6 +193,7 @@ class ModesMixin:
     def _maybe_stop_transport(self):
         if self.transport.running and not self._transport_users():
             self.transport.stop()
+            self.metro4.stopped()
             self.leds.metro = None
             self.leds.ring_dot = None
             self.leds.ring_cells = None
@@ -398,6 +399,18 @@ class ModesMixin:
 
     def _chord_input(self):
         st = self.cfg["styles"]
+        if self.chord_only_active():
+            # Solo acordes: todo el teclado da el acorde y queda retenido hasta el siguiente
+            notes = sorted(self.held)
+            if st.get("chord_mode") == "single":
+                found = chordmod.single_finger(notes) if notes else None
+            else:
+                found = self.chord_from_notes(notes)
+            if found and found[2] != self.chord_last:
+                self.chord_last = found[2]
+                ctype = stylefile.SUFFIX_TYPE.get(found[1], 0)
+                self.style.chord_in(found[2], found[0], ctype)
+            return
         split = int(st["split"])
         notes = [n for n in self.held if n <= split]
         if st.get("chord_mode") == "single":

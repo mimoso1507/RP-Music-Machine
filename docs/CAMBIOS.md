@@ -1,5 +1,22 @@
 # Cambios
 
+## 0.21.0
+- **Una sola imagen** para la organeta y la caja completa: el **perfil del equipo** (Completo u Organeta) se cambia en Ajustes y reinicia el programa. `POST /api/hw_profile`.
+- **Módulos:** Estilos, Looper, Sampler, Grabador, Caja de ritmos y Reproductor de música se encienden o apagan (Ajustes → Módulos); los apagados desaparecen de la web y de la pantallita. Perfiles de módulos con nombre (Completo, Organeta, Panel en vivo, Looper + ritmos y los tuyos). `POST /api/modules`, `/api/module_profiles`.
+- **Prioridad del audio:** organeta primero (entrada y salida), luego la tarjeta USB y el DAC; cambia solo al conectar o desconectar. Orden editable. La entrada del Grabador, Looper y Sampler sigue el mismo orden. `POST /api/audio_order`.
+- **Estilos solo acordes** (de fábrica): todo el teclado solo elige el acorde y solo suena el acompañamiento, con el acorde retenido. Mapa de acordes del panel de 30 teclas y teclas del teclado de computadora con acorde (como One Man Band). `POST /api/styles/chords`.
+- **Caja de ritmos** (8 × 16, ritmos A y B, relleno) en la web (pestaña Ritmos) y en la pantallita. `POST /api/drums`.
+- **Reproductor de música:** carpetas, listas .m3u de VLC, modos, salida Bluetooth o tarjeta USB (la tarjeta se comparte con el sintetizador). Web sencilla (pestaña Música); la pantallita tiene todo. DLNA (minidlna) para verla en VLC del teléfono. `GET/POST /api/music`, `/api/music/upload`.
+- **Metrónomo de 4 LEDs** WS2812B en GPIO13 con botón de brillo en GPIO16 (alto, medio, bajo, apagado) y colores por tiempo en la web. **Zumbador de la RP** en GPIO27.
+- **Pantallita:** 6 temas de color, vista de escenario cuando se usa la web, acorde grande en Estilos.
+- **Salida HDMI:** la misma vista de la pantallita, en grande, si hay una pantalla conectada (Ajustes → Pantallita y HDMI; apagada de fábrica).
+- **Panel de 30 teclas v9.0** (`docs/pico/PICO_PANEL_v9.0.ino` y los `.uf2` listos): las dos Pico unidas por UART y un solo USB («RP-PANEL-30»), botón Config, 30 escalas, acordes por canal, split por pares, giro, sustain que se desvanece, rasgueo, arpegiador, layer, bloqueo, memorias, 3 pedales, LED y zumbador. La RP le manda el tempo y el modo de Estilos; respaldo desde la web (pestaña Panel).
+- **Varios sistemas en la microSD (multiarranque):** RP MIDI Studio ocupa 32 GB y deja el resto libre. Ajustes → Sistemas instala Escritorio (32 GB), Kodi/LibreELEC (16 GB) y Batocera (el resto) desde internet o desde un archivo, sin reflashear la tarjeta. Al encender arranca el último sistema; con el botón apretado aparece el menú táctil. Con la RP encendida, el botón abre «Apagar o cambiar». Sin pantalla en el HDMI, los otros sistemas se configuran para la pantallita (en prueba).
+- Bluetooth interno apagado en todos los sistemas (solo el dongle).
+- Manual con índice y temas nuevos: pantallita y HDMI, panel de 30 teclas, cartucho y soldaduras, multiarranque, audio.
+- Las apps de Android y Windows suben a 0.21.0 sin cambios propios.
+- Sin probar en hardware real.
+
 ## 0.20.0
 - **Arreglo:** «Bloq. vol. estilos» (Mezcla) daba «Error» y no se guardaba.
 - **«Todo junto» con casillas:** con «Todo junto» encendido, la S de cada canal se cambia por una casilla; solo los canales marcados suenan juntos (los demás quedan fuera sin silenciarlos). Si desmarcas el canal de entrada, ese canal no suena por sí mismo. `POST /api/layer_all` con `chans`.

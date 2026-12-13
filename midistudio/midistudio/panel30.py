@@ -1,0 +1,139 @@
+"""Enlace con el panel de 30 teclas (firmware Pico v9.0, un solo USB: «RP-PANEL-30»).
+
+El panel resuelve solo casi todo (octava, transpose, escalas, acordes, split, layer...). Con la RP habla por
+el canal 16 del mismo USB MIDI:
+
+  Panel -> RP   CC 102 = 65 / 63   volumen general + / −
+                CC 103 = 127       apagado confirmado (Config 10 s + toque)
+                Nota (canal 16)    en Estilos: número de tecla 0–29 (la RP pone el acorde de esa tecla)
+                SysEx F0 7D 02 ... respaldo de acordes y memorias (respuesta a una petición)
+  RP -> Panel   CC 110 = 127 / 0   Estilos «solo acordes» encendido / apagado
+                CC 111 / 112       tempo (MSB / LSB, en décimas de BPM) para el arpegiador
+                SysEx F0 7D 01 F7  pedir respaldo · F0 7D 03 ... F7 restaurar respaldo
+"""
+import logging
+import re
+import subprocess
+
+log = logging.getLogger("panel30")
+
+PREFIX = "RP-PANEL"
+CH = 15                       # canal 16
+CC_VOL, CC_OFF, CC_STYLES, CC_TEMPO_MSB, CC_TEMPO_LSB = 102, 103, 110, 111, 112
+SYSEX_REQ = bytes([0xF0, 0x7D, 0x01, 0xF7])
+
+
+def is_panel(devname):
+    return (devname or "").upper().replace(" ", "-").startswith(PREFIX)
+
+
+def find_port(listing=None):
+    """Puerto rawmidi (hw:X,Y,Z) del panel en la salida de «amidi -l»."""
+    if listing is None:
+        try:
+            listing = subprocess.run(["amidi", "-l"], capture_output=True, text=True, timeout=3).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+    for line in listing.splitlines():
+        m = re.match(r"\s*IO\s+(hw:\d+,\d+(?:,\d+)?)\s+(.*)$", line)
+        if m and is_panel(m.group(2).strip()):
+            return m.group(1)
+    return None
+
+
+def tempo_cc(bpm):
+    v = max(0, min(16383, int(round(float(bpm) * 10))))
+    return [(CC_TEMPO_MSB, v >> 7), (CC_TEMPO_LSB, v & 127)]
+
+
+def encode_nibbles(data):
+    """Bytes de 8 bits a nibbles para SysEx (cada byte en dos datos de 4 bits)."""
+    out = bytearray()
+    for b in data:
+        out += bytes([b >> 4, b & 15])
+    return bytes(out)
+
+
+def decode_nibbles(data):
+    return bytes(((data[i] & 15) << 4) | (data[i + 1] & 15) for i in range(0, len(data) - 1, 2))
+
+
+class Panel30:
+    def __init__(self, studio, runner=subprocess.run):
+        self.s = studio
+        self.runner = runner
+        self.port = None
+        self.styles_on = None
+
+    # --- salida -------------------------------------------------------------
+    def _send(self, data):
+        port = self.port or find_port()
+        if not port:
+            return False
+        self.port = port
+        try:
+            self.runner(["amidi", "-p", port, "-S", data.hex().upper()], capture_output=True, timeout=3)
+            return True
+        except (OSError, subprocess.TimeoutExpired):
+            self.port = None
+            return False
+
+    def cc(self, num, val):
+        return self._send(bytes([0xB0 | CH, num & 127, val & 127]))
+
+    def sync(self, force=False):
+        """Avisa al panel si Estilos «solo acordes» está activo y el tempo."""
+        st = self.s.cfg["styles"]
+        on = self.s.pmode == "styles" and bool(st.get("chord_only", True)) and self.s.module_on("styles")
+        if force or on != self.styles_on:
+            if self.cc(CC_STYLES, 127 if on else 0):
+                self.styles_on = on
+        for num, val in tempo_cc(self.s.transport.bpm):
+            self.cc(num, val)
+
+    def connected(self):
+        self.port = None
+        self.styles_on = None
+        self.sync(force=True)
+
+    # --- entrada ------------------------------------------------------------
+    def handle(self, ev):
+        """Eventos del canal 16 del panel. Devuelve True si eran mensajes para la RP."""
+        if ev.get("ch") != CH:
+            return False
+        t = ev["type"]
+        if t == "cc" and ev["num"] == CC_VOL:
+            self.s.do("gain_up" if ev["val"] >= 64 else "gain_down")
+            return True
+        if t == "cc" and ev["num"] == CC_OFF and ev["val"] >= 64:
+            self.s.note("Panel: apagado confirmado")
+            self.s.buzzer.play("config_off")
+            from . import hardware
+            hardware.power("poweroff")
+            return True
+        if t == "note_on" and ev.get("val", 1) > 0:
+            self.s.panel_chord(int(ev["num"]))
+            return True
+        return t in ("note_on", "note_off")
+
+    # --- respaldo -------------------------------------------------------------
+    def backup(self, timeout=4):
+        """Pide al panel sus acordes y memorias. Devuelve los bytes o None."""
+        port = self.port or find_port()
+        if not port:
+            return None
+        try:
+            r = self.runner(["amidi", "-p", port, "-S", SYSEX_REQ.hex().upper(), "-d", "-t", str(timeout)],
+                            capture_output=True, text=True, timeout=timeout + 3)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        hexes = re.findall(r"[0-9A-Fa-f]{2}", r.stdout or "")
+        raw = bytes(int(h, 16) for h in hexes)
+        i = raw.find(bytes([0xF0, 0x7D, 0x02]))
+        j = raw.find(b"\xF7", i + 3) if i >= 0 else -1
+        if i < 0 or j < 0:
+            return None
+        return decode_nibbles(raw[i + 3:j])
+
+    def restore(self, data):
+        return self._send(bytes([0xF0, 0x7D, 0x03]) + encode_nibbles(data) + bytes([0xF7]))

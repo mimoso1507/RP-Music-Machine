@@ -126,6 +126,35 @@ TABS = [
    "Pestaña <b>Estilos</b> → «Ajustes».",
    [("Acordes", "Completos (fingered) o Un dedo."), ("Punto de división (nota MIDI)", "Nota que separa la mano izquierda (acordes) de la derecha."),
     ("Cambios de parte", "Cuándo se aplica un cambio de parte: Instantáneo, Siguiente beat o Siguiente compás."), ("Volumen del estilo", "Volumen del acompañamiento.")]),
+  ("estilos-5", "Solo acordes",
+   "Pestaña <b>Estilos</b> → «Solo acordes» (la última tarjeta).",
+   [("Todo el teclado solo manda acordes", "Encendido de fábrica. Todo lo que tocas (organeta, teclado USB o Bluetooth, panel de 30 teclas) solo elige el acorde y <b>solo suena el acompañamiento</b>: tus teclas no suenan. No hay punto de división. El acorde queda retenido hasta que tocas otro. Con una nota sola: mayor de esa nota (o el modo «Un dedo» de Ajustes)."),
+    ("Acorde grande", "El acorde que está sonando ahora; también sale grande en la pantallita."),
+    ("Panel de 30 teclas", "Un acorde por tecla (nota y tipo). La tecla 1 es la de abajo a la izquierda. De fábrica: fila 1 mayores Do-Re-Mi-Fa-Sol-La, fila 2 menores, fila 3 séptimas, filas 4 y 5 las notas con bemol y sostenido. Los cambios se guardan solos y se mandan al panel."),
+    ("Teclas del teclado de computadora", "Como en One Man Band: «Aprender tecla» y tocas una tecla (por ejemplo A) en el teclado USB o Bluetooth; luego eliges el acorde. «Quitar» la borra.")]),
+ ]),
+ ("ritmos", "Ritmos", "Caja de ritmos de 8 sonidos × 16 pasos (módulo «Caja de ritmos»). También se maneja desde la pantallita.", [
+  ("ritmos-1", "Caja de ritmos",
+   "Pestaña <b>Ritmos</b>.",
+   [("▶ Tocar / ■ Parar", "Arranca o detiene el ritmo, al tempo general (el mismo de los estilos, el looper y el metrónomo)."),
+    ("Ritmo A / Ritmo B", "Dos patrones. Si ya suena, el cambio entra al terminar el compás (el botón queda marcado con raya mientras espera)."),
+    ("Relleno", "Un compás de relleno y vuelve al patrón."),
+    ("Borrar A / B", "Vacía el patrón que estás viendo."),
+    ("Volumen y Tempo", "Volumen de la batería y tempo en BPM."),
+    ("Cuadrícula", "Una fila por sonido (bombo, tarola, aro, hi-hat cerrado y abierto, tom, conga, crash) y 16 pasos; los de borde claro son los tiempos. Toca una casilla: vacía → normal (celeste) → fuerte (rosa) → vacía.")]),
+ ]),
+ ("musica", "Música", "Reproductor de música (módulo «Reproductor de música», apagado de fábrica: se enciende en Ajustes → Módulos). La web es sencilla: lo demás está en la pantallita.", [
+  ("musica-1", "Reproductor",
+   "Pestaña <b>Música</b> → primera tarjeta.",
+   [("⏮ / ▶ Play / ❚❚ Pausa / ⏭", "Canción anterior, tocar o pausar y siguiente."),
+    ("Salida", "Bluetooth (audífonos o bocina emparejados en la pantallita; es lo de fábrica) o la tarjeta de sonido USB. El sintetizador nunca sale por Bluetooth (tendría retraso)."),
+    ("En la pantallita", "Carpetas, listas, modos (normal, repetir una, repetir carpeta, aleatorio, una y parar), volumen, búsqueda y emparejar audífonos o bocinas Bluetooth.")]),
+  ("musica-2", "Subir música",
+   "Pestaña <b>Música</b> → «Subir música».",
+   [("Carpeta", "Nombre de la carpeta donde quedan las canciones (de fábrica «Música»)."),
+    ("Subir canciones", "Archivos .mp3, .ogg, .flac, .wav, .m4a u .opus. Las listas .m3u de VLC van solas a la carpeta «Listas»."),
+    ("Lista", "Cada carpeta y lista con el botón Tocar."),
+    ("VLC en el teléfono", "La música de la RP aparece en VLC → Explorar → Red local → «RP MIDI Studio» (DLNA), conectado a la misma red.")]),
  ]),
  ("looper", "Looper", "Grabación de capas (loops) de audio o MIDI, hasta 8 pistas.", [
   ("looper-1", "Looper",
@@ -224,6 +253,10 @@ TABS = [
   ("panel-8", "Grabaciones",
    "Pestaña <b>Panel</b> → «Grabaciones».",
    [("Lista", "Las grabaciones MIDI guardadas, para descargarlas o borrarlas.")]),
+  ("panel-9", "Panel de 30 teclas (respaldo)",
+   "Pestaña <b>Panel</b> → «Panel de 30 teclas (respaldo)» (la última tarjeta).",
+   [("Bajar respaldo", "Le pide a la Pico del panel sus 480 acordes, los de los pedales, las 16 memorias y los ajustes, y los guarda en un archivo .txt."),
+    ("Subir respaldo", "Devuelve un respaldo al panel (por ejemplo después de cambiar la Pico).")]),
  ]),
 
  ("pads", "Pads", "Botones grandes para tocar el ritmo del estilo cargado, con tamaño y color a tu gusto (como la pantalla Pads de la app).", [
@@ -310,7 +343,7 @@ TABS = [
    [("Modo al encender", "Usar el último modo, Siempre CONFIG (Wi-Fi) o Siempre LIVE (sin Wi-Fi). La imagen de la organeta siempre arranca en CONFIG.")]),
   ("ajustes-2", "Audio",
    "Pestaña <b>Ajustes</b> → «Audio». Se guarda con «Guardar ajustes».",
-   [("Tarjeta", "Automática (el DAC I2S si está activo; si no, la primera tarjeta USB) o la que elijas."), ("Frecuencia", "44100 o 48000 Hz."),
+   [("Tarjeta", "Automática (sigue el orden de «Prioridad del audio»: organeta, tarjeta USB, DAC) o la que elijas."), ("Frecuencia", "44100 o 48000 Hz."),
     ("Buffer", "32 × 3 (2 ms, puede cortarse), 64 × 3 (4 ms, recomendado), 64 × 2, 128 × 2 (más estable) o 256 × 2."), ("Polifonía", "Notas simultáneas (8 a 256)."),
     ("Núcleos de CPU", "1 a 4. Si hay chasquidos, sube el buffer o baja la polifonía. Cambiar esto reinicia el sintetizador.")]),
   ("ajustes-3", "Wi-Fi",
@@ -331,7 +364,10 @@ TABS = [
     ("Nombre de tu red (SSID) y Clave de tu red", "Los datos de tu red. La clave no se muestra; si no la cambias se queda la anterior. Si la red no existe o la clave es mala, la RP vuelve sola a RP-MIDI-STUDIO."),
     ("Puerto de la web", "Número de puerto de esta página: 80 (el normal, sin escribir nada más) o uno entre 1024 y 65535, por ejemplo 8080; entonces la dirección termina en «:8080». Al cambiarlo la RP reinicia la aplicación unos segundos."),
     ("Guardar y aplicar", "Aplica la red y el puerto. Abajo aparecen las direcciones donde abrir la web; con tu red también sirve http://midistudio.local (según el teléfono).")]),
-  ("ajustes-7", "Acceso directo y pantalla completa",
+  ("ajustes-7", "Conexión USB con la app",
+   "Pestaña <b>Ajustes</b> → «Conexión USB con la app».",
+   [("Usar el puerto USB para conectar la app", "Convierte el puerto USB de datos de la RP en una red por cable con la PC o el teléfono (la RP queda en 10.55.0.1). Mientras está encendido, ese puerto no sirve para el hub, teclados ni tarjetas USB.")]),
+  ("ajustes-8", "Acceso directo y pantalla completa",
    "Pestaña <b>Ajustes</b> → «Acceso directo y pantalla completa» (la última tarjeta). Los botones ↔ (ancho completo) y ⛶ (pantalla completa) también están arriba a la derecha, en la cabecera.",
    [("Instalar como app", "Aparece solo si el navegador deja instalar la página; crea el icono en el menú de apps o el escritorio."),
     ("Acceso directo de Windows (.url)", "Descarga un archivo que abre la RP con doble clic; arrástralo al escritorio."),
@@ -339,11 +375,132 @@ TABS = [
     ("Pantalla completa", "Oculta las barras del navegador (no existe en el iPhone)."),
     ("Modo TV", "Agranda todo y marca bien dónde está el foco; se activa solo en una smart TV. Control remoto: flechas, OK, botones de colores (rojo Mezcla, verde Piano, amarillo Estilos, azul Efectos), CH+/CH− cambian de pestaña, ⏹ es Pánico y Atrás sube a las pestañas. En la Mezcla, arriba/abajo mueven la perilla elegida; en el Piano, OK toca la tecla."),
     ("Cómo agregarlo", "Pasos para Android, iPhone, Windows, Mac y smart TV. Un icono en el menú principal de apps de la tele necesita una app empaquetada por marca y todavía no viene.")]),
-  ("ajustes-8", "Pestañas de hardware",
-   "Pestaña <b>Ajustes</b> → «Pestañas de hardware» (solo en la imagen de la organeta; es la última tarjeta).",
+  ("ajustes-9", "Pestañas de hardware",
+   "Pestaña <b>Ajustes</b> → «Pestañas de hardware» (solo con el perfil Organeta).",
    [("Mostrar las pestañas de hardware", "La imagen de la organeta esconde la pestaña Panel, el botón «Pasar a modo LIVE» de Inicio y la tarjeta «Botón GPIO» de Controles: son para la caja con botones, luces y pantalla, y con el dongle Bluetooth USB el Wi-Fi y el Bluetooth ya no compiten por la antena. Marca la casilla para volver a verlos. Se recuerda en este dispositivo.")]),
+  ("ajustes-10", "Perfil del equipo",
+   "Pestaña <b>Ajustes</b> → «Perfil del equipo».",
+   [("Perfil", "Completo = caja con pantallita, panel de 30 teclas y LEDs. Organeta = solo la Yamaha por USB y la web. La imagen es una sola: cambiar el perfil reinicia el programa unos segundos.")]),
+  ("ajustes-11", "Módulos",
+   "Pestaña <b>Ajustes</b> → «Módulos».",
+   [("Casillas", "Estilos, Looper, Sampler, Grabador, Caja de ritmos y Reproductor de música. El Sintetizador siempre está. Un módulo apagado desaparece de la web (su pestaña) y de la pantallita, y no gasta memoria."),
+    ("Perfil de módulos / Usar", "Combinaciones guardadas: Completo, Organeta, Panel en vivo, Looper + ritmos y las tuyas."),
+    ("Guardar actual como… / Borrar", "Guarda las casillas de ahora con un nombre, o borra el perfil elegido.")]),
+  ("ajustes-12", "Prioridad del audio",
+   "Pestaña <b>Ajustes</b> → «Prioridad del audio».",
+   [("Orden", "▲ y ▼ cambian el orden. De fábrica: 1 la organeta (entrada y salida por su USB), 2 la tarjeta de sonido USB del cartucho, 3 el DAC I2S. La RP usa la primera que esté conectada y cambia sola al conectar o desconectar la organeta. Se usa con Ajustes → Audio → Tarjeta en «Automática». La entrada del Grabador, el Looper y el Sampler sigue el mismo orden.")]),
+  ("ajustes-13", "Metrónomo de 4 LEDs",
+   "Pestaña <b>Ajustes</b> → «Metrónomo de 4 LEDs».",
+   [("Tengo los 4 LEDs", "4 WS2812B en el GPIO13 del cartucho (5 V en el pin 4). Se aplica al reiniciar el programa."),
+    ("Brillo", "Alto, medio, bajo o apagado. El botón del GPIO16 hace lo mismo, en ese orden."),
+    ("Beat 1 a 4", "Color de cada tiempo del compás. Se encienden con el tempo general (estilos, ritmos, looper).")]),
+  ("ajustes-14", "Zumbador de la RP",
+   "Pestaña <b>Ajustes</b> → «Zumbador de la RP».",
+   [("Zumbador activo en GPIO27", "Pitidos del sistema: encendido, apagado, errores y dispositivos que se conectan. Pata roja al GPIO27, negra a GND.")]),
+  ("ajustes-15", "Pantallita y HDMI",
+   "Pestaña <b>Ajustes</b> → «Pantallita y HDMI».",
+   [("Tema de colores", "Seis temas para la pantallita (los mismos nombres que los de la web)."),
+    ("Vista dividida", "Con la web abierta en un teléfono, la pantallita muestra la vista de escenario: acorde grande, tempo, beat y parte del estilo. Un toque la quita 2 minutos."),
+    ("Salida HDMI", "Automática = si hay una pantalla conectada al HDMI se ve lo mismo que en la pantallita, en grande. Si no hay pantalla, todo queda en la pantallita. Apagada de fábrica.")]),
+  ("ajustes-16", "Sistemas en la microSD",
+   "Pestaña <b>Ajustes</b> → «Sistemas en la microSD» (la última tarjeta).",
+   [("Lista", "RP MIDI Studio (32 GB), Escritorio (32 GB), Kodi (16 GB) y Batocera (el resto). ✔ = instalado. «(último)» = el que arranca al encender."),
+    ("Instalar de internet", "Baja la imagen oficial (lista de Raspberry Pi Imager) y la instala en el espacio libre. La RP tiene que estar conectada a tu red Wi-Fi (Ajustes → Red Wi-Fi y puerto). Tarda: Batocera son varios GB."),
+    ("Instalar este archivo", "Aparece si hay una imagen en la carpeta RP-MIDI/sistemas de la microSD (la copias desde la PC) o subida aquí."),
+    ("Arrancar", "Reinicia directo en ese sistema."),
+    ("Subir imagen de un sistema", "Sube un .img, .img.gz, .img.xz o .zip desde el teléfono o la PC.")]),
  ]),
 ]
+
+
+TOPICS = """
+<section id="pantallita"><h2>Pantallita y HDMI</h2>
+<p class="lead">La pantalla táctil de 2,8" del cartucho. Lo mismo se ve en grande por HDMI si conectas una pantalla (Ajustes → Pantallita y HDMI → Salida HDMI: Automática).</p>
+<article><h3>Cómo se usa</h3><table><tr><th>Pantalla</th><th>Qué tiene</th></tr>
+<tr><td>Inicio</td><td>Los botones del modo que estás usando (Sintetizador, Estilos, Looper, Sampler, Grabador).</td></tr>
+<tr><td>Elegir modo</td><td>Lista de 2 columnas con los modos y los módulos encendidos, incluidos Caja de ritmos y Música.</td></tr>
+<tr><td>Estilos (solo acordes)</td><td>El acorde que suena en grande, tempo, compás y los botones de parte (Intro, Main A-D, Fill, Ending).</td></tr>
+<tr><td>Caja de ritmos</td><td>La misma cuadrícula de 8 × 16 de la web: tocas las casillas con el dedo; Tocar, A/B y Relleno abajo.</td></tr>
+<tr><td>Música</td><td>Carpetas y listas (▸ entra, ◂ vuelve), canción actual, modos, volumen y Bluetooth: «Buscar» empareja solo los audífonos o la bocina que estén en modo de emparejamiento.</td></tr>
+<tr><td>Vista de escenario</td><td>Si alguien usa la web, la pantallita muestra algo complementario: acorde, tempo, beat y parte. Un toque vuelve a los botones por 2 minutos.</td></tr></table>
+<div class="box">Sin pantalla en el HDMI, todo queda en la pantallita. El tema de colores se elige en Ajustes → Pantallita y HDMI.</div></article>
+</section>
+
+<section id="panel-30"><h2>Panel de 30 teclas (firmware v9.0, botón Config)</h2>
+<p class="lead">Las dos Pico van unidas: la Pico 2 manda sus teclas por UART a la Pico 1, y la Pico 1 va por un solo USB a la RP («RP-PANEL-30»). Todo se maneja con <b>Config</b>: mantenlo apretado y toca una tecla.</p>
+<article><h3>Instalar el firmware</h3><ol>
+<li>En la microSD (unidad bootfs) está la carpeta <code>pico-firmware</code> con <code>Pico1_panel_v9.0.uf2</code> y <code>Pico2_panel_v9.0.uf2</code>.</li>
+<li>Mantén BOOTSEL de la Pico y conéctala a la PC: aparece el disco RPI-RP2. Arrastra el .uf2 que le toca (Pico1 = la de abajo, con Config, pedales, LED y zumbador).</li>
+<li>Conecta la Pico 1 al hub de la RP. La Pico 2 se alimenta de la Pico 1 (VSYS y GND) y se une por GP26 → GP28 y GP27 → GP27.</li></ol>
+<div class="scroll"><table><tr><th>Pico 1</th><th>Uso</th></tr>
+<tr><td>GP0–GP14</td><td>teclas 1–15 (cada una a GND)</td></tr><tr><td>GP19</td><td>Config</td></tr>
+<tr><td>GP18 / GP20 / GP21</td><td>pedales 1 / 2 / 3</td></tr><tr><td>GP16</td><td>LED WS2812B (5 V en VBUS)</td></tr>
+<tr><td>GP17</td><td>zumbador activo (roja al GP17, negra a GND)</td></tr><tr><td>GP27 / GP28</td><td>TX / RX con la Pico 2</td></tr></table></div></article>
+<article><h3>Mapa de Config</h3><img loading="lazy" src="/static/manual/panel-30-config.png" alt="Mapa de funciones con Config y baterías">
+<div class="scroll"><table><tr><th>Fila</th><th>col 1</th><th>col 2</th><th>col 3</th><th>col 4</th><th>col 5</th><th>col 6</th></tr>
+<tr><td>5 (arriba)</td><td>LED</td><td>Zumbador</td><td>Fuerza −</td><td>Fuerza +</td><td>Humanizar</td><td>Bloqueo</td></tr>
+<tr><td>4</td><td>Split → 1–10</td><td>Acorde on/off</td><td>Grabar acorde</td><td>Girar</td><td>Guardar → 1–16</td><td>Cargar → 1–16</td></tr>
+<tr><td>3</td><td>Volumen −</td><td>Volumen +</td><td>Sustain −</td><td>Sustain +</td><td>Canal → 1–16</td><td>Escala → 1–30</td></tr>
+<tr><td>2</td><td>Transp. − izq.</td><td>Transp. + izq.</td><td>Rasgueo → 1–5</td><td>Transp. − der.</td><td>Transp. + der.</td><td>Layer → 1–16</td></tr>
+<tr><td>1 (abajo)</td><td>Octava − izq.</td><td>Octava + izq.</td><td>Arpegiador → 1–6</td><td>Octava − der.</td><td>Octava + der.</td><td>(libre)</td></tr></table></div>
+<p>«→» = dos pasos: Config + función, sueltas las dos y tocas la tecla de la opción (tienes 8 s; un toque de Config cancela). Las teclas se cuentan como notas: la 1 es la de abajo a la izquierda.</p></article>
+<article><h3>Guía ilustrada</h3><img loading="lazy" src="/static/manual/guia-panel-30.png" alt="Guía ilustrada del panel de 30 teclas"></article>
+<article><h3>Detalles</h3><table><tr><th>Función</th><th>Cómo es</th></tr>
+<tr><td>Pánico</td><td>Dos toques rápidos de Config.</td></tr>
+<tr><td>Apagar la RP</td><td>Config solo 10 s (pitidos desde el segundo 7, LED rojo) y un toque más para confirmar.</td></tr>
+<tr><td>Split</td><td>1 = 1/2 · 2 = 3/4 · 3 = 5/6 · 4 = 7/8 · 5 = 9/1 · 6 = 11/12 · 7 = 13/14 · 8 = 15/16 (impar a la izquierda). 9 = batería a la izquierda + tu canal; 10 = tu canal + batería a la derecha. La misma tecla otra vez lo quita. Corte físico de 3 + 3 columnas.</td></tr>
+<tr><td>Octava y transposición</td><td>Sin split, las de cualquier lado mueven todo el panel; con split, solo su mitad.</td></tr>
+<tr><td>Acordes</td><td>30 por canal (480) + los 3 pedales, hasta 4 notas, guardados en la Pico. Grabar → destino → notas; se guarda al llegar a 4 o al tocar otra vez el destino. Destino dos veces sin notas = borrar ese acorde. Config + Grabar 5 s = borrar los del canal. En el canal 10, un acorde son golpes juntos.</td></tr>
+<tr><td>Escalas</td><td>30: cromática, mayor, menores (natural, armónica, melódica), pentatónicas, blues, modos griegos, flamenca, árabe, húngara, persa, japonesas, china, pelog, tonos enteros, disminuidas, bebop, lidia dominante, alterada y hexatónica.</td></tr>
+<tr><td>Canal 10</td><td>30 percusiones en todo el panel (latinas incluidas); en split, 15 en su mitad.</td></tr>
+<tr><td>Sustain</td><td>De 0 a 10 s en pasos de 0,4 s; se desvanece desde que sueltas la última tecla.</td></tr>
+<tr><td>Rasgueo / Arpegiador</td><td>Rasgueo 1 = apagado, 2–5 = 10/20/40/80 ms. Arpegiador 1 = apagado, 2–6 = negras, corcheas, semicorcheas y tresillos, al tempo de la RP.</td></tr>
+<tr><td>Pedales</td><td>El 1 es sustain de fábrica. Config + pedal + tecla de función le pone esa función. Con un acorde grabado, el pedal toca el acorde.</td></tr>
+<tr><td>Memorias</td><td>16, con canal, escala, octavas, transposición, sustain, giro, acorde, split, layer, fuerza, rasgueo y arpegiador.</td></tr>
+<tr><td>Estilos</td><td>Con «Solo acordes» encendido, las teclas no suenan: cada una pone su acorde del mapa (Estilos → Solo acordes).</td></tr>
+<tr><td>LED</td><td>Verde normal · azul Config · amarillo esperando opción · rojo grabando o apagado · morado bloqueo · cian Estilos · naranja canal 10 · naranja parpadeando = la Pico 2 no contesta.</td></tr>
+<tr><td>Zumbador</td><td>1 pitido hecho · 2 guardado o apagado · 3 pánico o máximo · 4 no se puede · largo = confirmado.</td></tr></table></article>
+</section>
+
+<section id="cartucho"><h2>Cartucho: RP + pantallita con conector HDMI</h2>
+<p class="lead">La RP, la pantalla táctil, el hub USB, el dongle Bluetooth y la tarjeta de sonido USB van fijos en una placa perforada. Un conector HDMI grande (no es video) une el cartucho con cada equipo.</p>
+<article><h3>Soldaduras</h3><img loading="lazy" src="/static/manual/soldaduras-cartucho.png" alt="Plano de soldaduras del cartucho">
+<div class="scroll"><table><tr><th>Pieza</th><th>Pines de la RP</th></tr>
+<tr><td>Pantalla ILI9341</td><td>VCC pin 1, GND pin 6, CS GPIO8, RST GPIO26, DC GPIO25, LED GPIO12, SPI GPIO10/9/11, T_CS GPIO7, T_IRQ GPIO5</td></tr>
+<tr><td>Metrónomo de 4 LEDs WS2812B</td><td>DIN GPIO13, 5 V pin 4, GND pin 34; botón de brillo en GPIO16</td></tr>
+<tr><td>Zumbador activo</td><td>GPIO27 (roja) y GND (negra)</td></tr>
+<tr><td>Botón de encendido y menú</td><td>GPIO3 (pin 5) a GND</td></tr></table></div>
+<div class="scroll"><table><tr><th>Pin del conector HDMI</th><th>Señal</th></tr>
+<tr><td>15, 16, 18, 19</td><td>5 V</td></tr><tr><td>2, 5, 8, 11, 17</td><td>GND</td></tr>
+<tr><td>1 / 3</td><td>USB D+ / D− (un puerto del hub hacia el equipo)</td></tr><tr><td>4, 6, 7</td><td>I2S (GPIO18, 19, 21)</td></tr>
+<tr><td>9 / 12 / 10</td><td>Audio L / R / GND de audio (de la tarjeta USB)</td></tr><tr><td>14</td><td>botón GPIO3</td></tr><tr><td>13</td><td>libre</td></tr></table></div>
+<div class="box">El Bluetooth interno de la RP siempre está apagado en todos los sistemas; el Bluetooth va por el dongle TP-Link UB500.</div></article>
+</section>
+
+<section id="multiarranque"><h2>Varios sistemas en la microSD (multiarranque)</h2>
+<p class="lead">En una microSD de 256 GB caben RP MIDI Studio (32 GB), un Escritorio liviano (32 GB), Kodi para radio, música, YouTube y videos (16 GB) y Batocera para juegos (el resto).</p>
+<article><h3>Instalar</h3><ol>
+<li>Graba la imagen de RP MIDI Studio como siempre. Al primer arranque ocupa 32 GB y deja libre el resto.</li>
+<li>Conecta la RP a tu red Wi-Fi (Ajustes → Red Wi-Fi y puerto) o copia las imágenes a la carpeta <code>RP-MIDI/sistemas</code> de la microSD desde la PC.</li>
+<li>En Ajustes → Sistemas en la microSD pulsa «Instalar de internet» o «Instalar este archivo» en cada sistema. Uno a la vez; Batocera tarda más.</li></ol></article>
+<article><h3>Arrancar</h3><table><tr><th>Qué haces</th><th>Qué pasa</th></tr>
+<tr><td>Encender sin tocar nada</td><td>Arranca el último sistema usado (si es otro, la RP salta a él en unos segundos).</td></tr>
+<tr><td>Encender con el botón apretado</td><td>Mantenlo hasta que aparezca el menú en la pantallita (y en la HDMI): toca el sistema, Reiniciar o Apagar.</td></tr>
+<tr><td>Botón con RP MIDI Studio encendida</td><td>Menú «Apagar o cambiar»: Apagar, Reiniciar, otro sistema o Cancelar. Sin pantallita apaga como siempre.</td></tr>
+<tr><td>En el Escritorio</td><td>Menú → Sistema → «Cambiar de sistema (RP)» reinicia con el menú.</td></tr>
+<tr><td>En Batocera o Kodi</td><td>El botón apaga. Al volver a encender, mantenlo para ver el menú.</td></tr></table>
+<div class="box"><b>Pantalla:</b> antes de saltar a otro sistema la RP mira si hay una pantalla en el HDMI. Si la hay, el sistema sale por HDMI; si no, se configura para salir por la pantallita (320 × 240). La salida por la pantallita en Batocera y Kodi está <b>en prueba</b>.</div>
+<div class="box"><b>Actualizar:</b> cada sistema se actualiza solo, sin reflashear la microSD: RP MIDI Studio con una imagen nueva, Batocera con su actualizador, Kodi (LibreELEC) desde sus ajustes y el Escritorio con <code>sudo apt full-upgrade</code>.</div></article>
+</section>
+
+<section id="audio"><h2>Audio, Bluetooth y micrófono</h2>
+<article><table><tr><th>Tema</th><th>Cómo es</th></tr>
+<tr><td>Salida</td><td>Primero la organeta si está conectada (entrada y salida por su USB); si no, la tarjeta de sonido USB fija del cartucho. Cambia sola al conectar o desconectar. El orden se cambia en Ajustes → Prioridad del audio.</td></tr>
+<tr><td>Entrada (Grabador, Looper, Sampler)</td><td>La misma prioridad: organeta, luego la tarjeta USB. Un micrófono USB o inalámbrico con receptor USB que sea «class compliant» (funciona sin drivers en una PC) aparece como tarjeta.</td></tr>
+<tr><td>Bluetooth</td><td>Solo por el dongle. Teclados y BLE-MIDI en la pestaña Bluetooth; audífonos y bocinas para el reproductor en la pantallita (Música → Bluetooth). El sintetizador nunca sale por Bluetooth.</td></tr>
+<tr><td>Reproductor y sintetizador a la vez</td><td>Con el módulo Música encendido, la tarjeta se comparte (dmix): suenan los dos.</td></tr></table></article>
+</section>
+"""
 
 APX_GROUPS = [("General y pantalla", ("none", "mode_", "reverb", "chorus", "gain", "prog_", "preset", "transpose", "channel_mute", "panic", "test_note", "screen_", "nav_", "metro_visual", "panel_mode", "rec_toggle", "arp_", "metro_toggle", "tap_tempo", "fav_", "sf_", "octave", "layer", "split_toggle", "sustain", "home_page")),
               ("Estilos", ("style_",)), ("Looper", ("loop_",)), ("Sampler", ("pad_", "kit_")), ("Grabador", ("rec_",))]
@@ -396,6 +553,7 @@ def build():
     for name, keys in group_actions():
         rows = "".join(f"<tr><td><code>{e(k)}</code></td><td>{e(ACTIONS[k])}</td></tr>" for k in keys)
         apx += f"<h4>{e(name)}</h4><table><tr><th>Código</th><th>Acción</th></tr>{rows}</table>"
+    topics = TOPICS
     doc = f"""<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Manual de RP MIDI Studio</title>
@@ -430,13 +588,18 @@ code{{background:#171a5a;padding:1px 5px;border-radius:4px;font-size:12.5px}}
 <li>Sube tus SoundFonts en la pestaña Sonidos y asígnalos a los canales en la pestaña Canales.</li></ol></div>
 <p class="lead">La barra superior tiene las pestañas; se desliza hacia los lados en pantallas pequeñas. El rótulo verde indica el audio y el azul el modo (CONFIG con Wi-Fi o LIVE sin Wi-Fi).</p>
 <img src="/static/manual/cabecera.png" alt="Barra superior de la web" style="max-width:100%;border-radius:10px;border:1px solid var(--line)">
-<div class="box"><b>Imagen de la organeta (Yamaha PSR-E363).</b> No usa Pico, LEDs, pantalla, zumbador ni botones y siempre queda en modo CONFIG. Las pestañas útiles son Inicio, Sonidos, Canales, Efectos, Estilos, Looper, Sampler, Grabador, Extras, Controles y Ajustes. La pestaña Panel (hardware) no se usa. Los SoundFonts se suben hasta 400 MB.</div>
+<div class="box"><b>Una sola imagen (desde la 0.21.0).</b> Sirve para la organeta y para la caja completa: el <b>perfil del equipo</b> se elige en Ajustes. Además se eligen los <b>módulos</b> (Estilos, Looper, Sampler, Grabador, Caja de ritmos, Reproductor): los apagados no aparecen. En el perfil Organeta no se usan Pico, LEDs, pantalla ni botones y siempre queda en modo CONFIG. Los SoundFonts se suben hasta 400 MB.</div>
 <div class="box"><b>Consejos con la PSR-E363.</b> Un solo cable USB lleva MIDI y audio (según Yamaha, 44,1 kHz, 16 bits, estéreo); en Ajustes → Audio la tarjeta aparece con el nombre de la organeta y la frecuencia queda en 44100. Si oyes dos sonidos a la vez (el de la organeta y el de la RP), apaga el «Local Control» en el menú de funciones de la organeta, si lo tiene: así las teclas solo mandan MIDI y suena lo de la RP. Ajusta el volumen de la RP en Efectos → Volumen general y el de la organeta con su MASTER VOLUME. Si no suena nada, revisa en Ajustes → Audio que la tarjeta elegida sea la organeta.</div>
-<nav class="toc">{''.join(toc)}<a href="#panel-fisico">Panel físico</a><a href="#carpetas">Carpetas</a><a href="#apendice">Apéndice</a></nav>
+<h3>Índice</h3>
+<p class="lead">Pestañas de la web:</p>
+<nav class="toc">{''.join(toc)}</nav>
+<p class="lead">Temas:</p>
+<nav class="toc"><a href="#pantallita">Pantallita y HDMI</a><a href="#panel-30">Panel de 30 teclas (Config)</a><a href="#cartucho">Cartucho y soldaduras</a><a href="#multiarranque">Varios sistemas (multiarranque)</a><a href="#audio">Audio, Bluetooth y micrófono</a><a href="#panel-fisico">Panel anterior (v8.1)</a><a href="#carpetas">Carpetas</a><a href="#apendice">Apéndice</a></nav>
 </section>
 {''.join(body)}
-<section id="panel-fisico"><h2>Panel físico (solo imagen completa)</h2>
-<p class="lead">Teclado de 30 teclas en 6 columnas × 5 filas; la tecla 0 es la de abajo a la izquierda (nota 60). Con ALT o CTRL sostenidos las teclas hacen funciones en lugar de sonar.</p>
+{topics}
+<section id="panel-fisico"><h2>Panel anterior (firmware v8.1, con ALT y CTRL)</h2>
+<p class="lead">Solo si tus Pico todavía tienen el firmware v8.1. El panel nuevo (v9.0) usa el botón Config: ver <a href="#panel-30">Panel de 30 teclas</a>. Teclado de 30 teclas en 6 columnas × 5 filas; la tecla 0 es la de abajo a la izquierda (nota 60). Con ALT o CTRL sostenidos las teclas hacen funciones en lugar de sonar.</p>
 <article><h3>ALT + tecla</h3><div class="scroll"><table><tr><th>Tecla</th><th>Función</th></tr>
 <tr><td>0 a 10</td><td>f1 a f11 del modo actual (tablas de abajo)</td></tr><tr><td>11 / 12</td><td>Octava − / +</td></tr><tr><td>13 / 14</td><td>Transposición − / +</td></tr>
 <tr><td>15 / 16</td><td>Sustain a 70 / a 127</td></tr><tr><td>17</td><td>Pánico</td></tr><tr><td>18</td><td>Grabar acorde en una tecla</td></tr>

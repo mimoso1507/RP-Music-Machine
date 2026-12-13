@@ -261,3 +261,18 @@ small.ok { color: var(--good, #5be3a0); }
 .mx-lp .lp-btns button { width: 100%; padding: 6px 2px; font-size: 12px; }
 #mx-more .fx-h { margin: 12px 0 2px; font-size: 15px; }
 #mx-more { scroll-margin-top: 120px; }
+/* 0.21.0: caja de ritmos, acordes de Estilos, reproductor */
+.drgrid { display: grid; grid-template-columns: 6.5em repeat(16, minmax(18px, 1fr)); gap: 3px; margin-top: 10px; overflow-x: auto; }
+.drname { font-size: 12px; align-self: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drc { min-width: 0; height: 30px; padding: 0; border-radius: 5px; border: 1px solid var(--line); background: var(--bg); }
+.drc.beat { border-color: var(--edge); }
+.drc.v1 { background: var(--accent); }
+.drc.v2 { background: #ff5a7a; }
+.drc.now { outline: 2px solid #fff; }
+button.queued { outline: 2px dashed var(--accent); }
+.pcgrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.pccell { border: 1px solid var(--line); border-radius: 6px; padding: 3px; font-size: 11px; }
+.pccell select { width: 100%; font-size: 11px; padding: 2px; }
+.chsel select { margin-right: 3px; }
+.bigchord { font-size: 44px; font-weight: 800; text-align: center; color: var(--accent); margin: 6px 0; }
+.mu-now { font-size: 18px; font-weight: 600; margin: 6px 0; }

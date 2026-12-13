@@ -43,7 +43,7 @@ def cells(mode, ui):
 
 def _chip(d, x, y, text, on, U):
     w = 8 + 7 * len(text)
-    d.rounded_rectangle((x, y, x + w, y + 16), 4, fill=(40, 90, 60) if on else (34, 38, 52))
+    d.rounded_rectangle((x, y, x + w, y + 16), 4, fill=(40, 90, 60) if on else U.PANEL)
     d.text((x + 4, y + 2), text, font=U.font(11, True), fill=U.TEXT if on else U.DIM)
     return x + w + 4
 
@@ -103,9 +103,13 @@ def draw_styles(ui, d, info):
     if st["pending"]:
         d.text((130, 104), "→ " + LABELS.get(st["pending"], st["pending"]), font=U.font(14), fill=U.AMBER)
     d.text((190, 44), f"Tono {st['key']:+d}", font=U.font(15), fill=U.TEXT)
-    d.text((190, 66), f"Acorde {st['chord'] or '—'}", font=U.font(15), fill=U.TEXT)
-    mode = "1 dedo" if info.get("chord_mode") == "single" else "completo"
-    d.text((190, 88), f"({mode})", font=U.font(11), fill=U.DIM)
+    if info.get("chord_only"):
+        d.text((190, 62), st['chord'] or '—', font=U.font(30, True), fill=U.GREEN)
+        d.text((190, 98), "solo acordes", font=U.font(11), fill=U.DIM)
+    else:
+        d.text((190, 66), f"Acorde {st['chord'] or '—'}", font=U.font(15), fill=U.TEXT)
+        mode = "1 dedo" if info.get("chord_mode") == "single" else "completo"
+        d.text((190, 88), f"({mode})", font=U.font(11), fill=U.DIM)
     if st["sync"]:
         d.text((10, 128), "SYNC START: toca un acorde", font=U.font(13), fill=U.AMBER)
     elif not st["loaded"]:
@@ -118,7 +122,7 @@ def draw_styles(ui, d, info):
             avail = part in st["parts"] or not st["loaded"] and part in ("main_a", "main_b", "main_c", "intro_a", "intro_b", "end_a", "end_b")
             on = st["section"] == part
             near = st["pending"] == part
-            fill = (50, 140, 80) if on else (120, 100, 30) if near else (34, 38, 52) if avail else (20, 22, 30)
+            fill = (50, 140, 80) if on else (120, 100, 30) if near else U.PANEL if avail else (20, 22, 30)
             d.rounded_rectangle(rect, 4, fill=fill)
             lab = part[0].upper() if part.startswith("main") else part.split("_")[0][:2].capitalize()
             lab = {"main_a": "A", "main_b": "B", "main_c": "C", "main_d": "D", "intro_a": "In A",
@@ -126,11 +130,11 @@ def draw_styles(ui, d, info):
             d.text(((rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2), lab, font=U.font(11, True),
                    fill=U.TEXT if avail else (70, 74, 90), anchor="mm")
         elif cid == "screen:styles":
-            d.rounded_rectangle(rect, 4, fill=(34, 38, 52))
+            d.rounded_rectangle(rect, 4, fill=U.PANEL)
             d.text(((rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2), "Estilos ▸", font=U.font(11, True),
                    fill=U.TEXT, anchor="mm")
         elif cid == "screen:mixer":
-            d.rounded_rectangle(rect, 4, fill=(34, 38, 52))
+            d.rounded_rectangle(rect, 4, fill=U.PANEL)
             d.text(((rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2), "Mezcla ▸", font=U.font(11, True),
                    fill=U.TEXT, anchor="mm")
 
@@ -143,7 +147,7 @@ def draw_looper(ui, d, info):
         t = lp["tracks"][i]
         sel = i == info["loop_sel"]
         col = STATE_COLORS[t["state"]]
-        d.rounded_rectangle(rect, 5, fill=(34, 38, 52), outline=U.BLUE if sel else col, width=2)
+        d.rounded_rectangle(rect, 5, fill=U.PANEL, outline=U.BLUE if sel else col, width=2)
         d.text((rect[0] + 6, rect[1] + 3), f"{i + 1} " + (t["kind"] or "")[:5].upper(), font=U.font(11, True), fill=U.TEXT)
         d.text((rect[0] + 6, rect[1] + 17), STATE_TEXT[t["state"]] + (" ✕" if t["muted"] else ""),
                font=U.font(12, True), fill=col)

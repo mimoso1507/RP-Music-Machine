@@ -95,6 +95,16 @@ done
 log "Configurando el sistema (ARM64 emulado, tarda un rato)"
 chroot "$MNT" /bin/bash /tmp/setup-in-chroot.sh
 
+# --- 4b. Multiarranque: RP MIDI Studio ocupa 32 GB; el resto queda libre para los demás sistemas --------
+# El «firstboot» de Raspberry Pi OS agranda la raíz hasta el final de la tarjeta: se le pone un tope.
+FB="$MNT/usr/lib/raspberrypi-sys-mods/firstboot"
+if [ -f "$FB" ] && grep -q 'TARGET_END=$((ROOT_DEV_SIZE - 1))' "$FB"; then
+    sed -i 's|TARGET_END=$((ROOT_DEV_SIZE - 1))|TARGET_END=$((ROOT_DEV_SIZE - 1)); RP_MAX=$((34359738368 / 512 + 1048576)); [ "$TARGET_END" -gt "$RP_MAX" ] \&\& TARGET_END=$RP_MAX|' "$FB"
+    grep -n 'RP_MAX' "$FB"
+else
+    echo "AVISO: no encontré dónde limitar el tamaño de la raíz; ocupará toda la microSD (sin espacio para otros sistemas)"
+fi
+
 # --- 5. Arranque: config.txt y cmdline.txt ------------------------------------
 log "Ajustando config.txt y cmdline.txt"
 BOOT="$MNT/boot/firmware"
@@ -119,11 +129,8 @@ dtoverlay=gpio-shutdown,gpio_pin=3,active_low=1,gpio_pull=up
 dtoverlay=disable-bt
 enable_uart=1
 EOF
-if [ "$PERFIL" = organeta ]; then
-    # Organeta: solo USB (organeta + tarjeta de sonido por un hub). Sin DAC, pantalla, botón de apagado ni UART de las Pico.
-    sed -i -e '/^dtoverlay=hifiberry-dac$/d' -e '/^dtparam=spi=on$/d' -e '/^dtoverlay=gpio-shutdown/d' \
-        -e '/^dtoverlay=disable-bt$/d' -e '/^enable_uart=1$/d' "$BOOT/config.txt"
-fi
+# Desde la 0.21.0 una sola imagen sirve para la organeta y para la caja completa: el perfil se cambia en
+# Ajustes (el DAC, la pantalla y el botón quedan activados; si no están conectados no molestan).
 CMD="$(head -n1 "$BOOT/cmdline.txt")"
 for p in threadirqs usbcore.autosuspend=-1 cfg80211.ieee80211_regdom=MX; do
     case " $CMD " in *" ${p%%=*}"*) ;; *) CMD="$CMD $p" ;; esac
@@ -132,6 +139,8 @@ CMD="$(echo "$CMD" | sed -E 's/console=(serial0|ttyAMA0|ttyS0),[0-9]+ ?//g')"
 echo "$CMD" > "$BOOT/cmdline.txt"
 cat "$BOOT/cmdline.txt"
 cp "$ROOT/docs/LEEME-primero.txt" "$BOOT/LEEME-midistudio.txt"
+# Carpeta para dejar imágenes de otros sistemas (Escritorio, Batocera, Kodi) desde la PC
+mkdir -p "$BOOT/RP-MIDI/sistemas"
 # El firmware de las Pico queda en la partición visible desde Windows
 mkdir -p "$BOOT/pico-firmware" && cp "$ROOT"/docs/pico/* "$BOOT/pico-firmware/"
 

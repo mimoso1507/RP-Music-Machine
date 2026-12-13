@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.join(ROOT, "midistudio"))
 
 from midistudio import hardware  # noqa: E402
 
-hardware.pick_card = lambda setting: {"num": 1, "id": "Prueba", "driver": "USB-Audio", "name": "Tarjeta USB simulada", "usb": True}
+hardware.pick_card = lambda setting, *a, **k: {"num": 1, "id": "Prueba", "driver": "USB-Audio", "name": "Tarjeta USB simulada", "usb": True}
 hardware.sound_cards = lambda: [hardware.pick_card(None)]
 hardware.wifi_ap = lambda *a, **k: True
 
