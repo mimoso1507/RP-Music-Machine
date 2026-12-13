@@ -101,9 +101,11 @@ FB="$MNT/usr/lib/raspberrypi-sys-mods/firstboot"
 if [ -f "$FB" ] && grep -q 'TARGET_END=$((ROOT_DEV_SIZE - 1))' "$FB"; then
     sed -i 's|TARGET_END=$((ROOT_DEV_SIZE - 1))|TARGET_END=$((ROOT_DEV_SIZE - 1)); RP_MAX=$((34359738368 / 512 + 1048576)); [ "$TARGET_END" -gt "$RP_MAX" ] \&\& TARGET_END=$RP_MAX|' "$FB"
     grep -n 'RP_MAX' "$FB"
-else
-    echo "AVISO: no encontré dónde limitar el tamaño de la raíz; ocupará toda la microSD (sin espacio para otros sistemas)"
 fi
+# Raspberry Pi OS Trixie agranda la raíz desde el initramfs con «resize» en cmdline.txt: se quita y
+# rp-resize.service la agranda solo hasta 32 GB.
+sed -i 's/ resize\b//' "$MNT/boot/firmware/cmdline.txt"
+chroot "$MNT" systemctl enable rp-resize.service
 
 # --- 5. Arranque: config.txt y cmdline.txt ------------------------------------
 log "Ajustando config.txt y cmdline.txt"

@@ -1,0 +1,20 @@
+#!/bin/bash
+# Primer arranque: agranda la raíz de RP MIDI Studio hasta 32 GB (no toda la microSD), para dejar
+# espacio a los demás sistemas del multiarranque. En tarjetas chicas usa toda la tarjeta.
+set -eu
+SRC="$(findmnt -no SOURCE /)"
+DISK="/dev/$(lsblk -no PKNAME "$SRC")"
+NUM="${SRC##*[!0-9]}"
+SECT=$(cat "/sys/block/${DISK#/dev/}/size")
+START=$(cat "/sys/class/block/${SRC#/dev/}/start")
+SIZE=$(cat "/sys/class/block/${SRC#/dev/}/size")
+WANT=$((32 * 1024 * 1024 * 2))                       # 32 GiB en sectores de 512
+END=$((START + WANT))
+[ "$END" -gt $((SECT - 1)) ] && END=$((SECT - 1))
+NEW=$(( (END - START) / 2048 * 2048 ))
+if [ "$NEW" -gt "$SIZE" ]; then
+    echo "${START},${NEW}" | sfdisk -N "$NUM" --no-reread --force "$DISK"
+    partx -u "$DISK" || true
+    resize2fs "$SRC"
+fi
+touch /var/lib/midistudio/.raiz-agrandada
