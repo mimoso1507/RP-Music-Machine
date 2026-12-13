@@ -98,3 +98,23 @@ def test_orden_del_audio():
              {"num": 2, "name": "Digital Keyboard", "id": "Yamaha", "usb": True}]
     assert [c["num"] for c in hardware.order_cards(cards, ["organeta", "usb", "dac"])] == [2, 1, 0]
     assert [c["num"] for c in hardware.order_cards(cards, ["usb", "dac", "organeta"])] == [1, 0, 2]
+
+
+def test_instalacion_automatica(tmp_path, monkeypatch):
+    for f in ("batocera-batocera-bcm2837-41.img.gz", "raspios-escritorio-2025.img.xz", "libreelec-LibreELEC-RPi2.img.gz", "otro.txt"):
+        (tmp_path / f).write_text("x")
+    pend = sistemas.auto_pending(str(tmp_path))
+    assert [n for n, _ in pend] == ["escritorio", "kodi", "batocera"]
+
+    class FakeInst:
+        state = {}
+
+        def run_sync(self, name, path):
+            return True
+    reg_path = str(tmp_path / "reg.json")
+    monkeypatch.setattr(sistemas, "AUTO_DIR", str(tmp_path))
+    monkeypatch.setattr(sistemas, "load_reg", lambda path=reg_path: {"sistemas": {"midistudio": {"boot": 1}}, "ultimo": "midistudio"})
+    monkeypatch.setattr(sistemas.auto_pending, "__defaults__", (str(tmp_path),))
+    msgs = []
+    sistemas.auto_install(FakeInst(), msgs.append)
+    assert sistemas.auto_pending(str(tmp_path)) == [] and "Sistemas instalados" in msgs[-1]

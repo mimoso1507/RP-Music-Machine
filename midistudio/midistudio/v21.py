@@ -50,6 +50,8 @@ class V21Mixin:
         self.metro4 = Metro4(cfg["metro4"])
         self.panel30 = panel30.Panel30(self)
         self.hdmi = Hdmi(self)
+        from . import sistemas
+        self.installer = sistemas.Installer()
         self.transport.listeners.append(self._metro4_tick)
         rb = cfg["rp_buzzer"]
         if rb.get("enabled") and not self.buzzer.enabled:
@@ -60,6 +62,14 @@ class V21Mixin:
         self._safe("salida HDMI", self.hdmi.start)
         import threading
         threading.Thread(target=self._power_button_loop, daemon=True, name="boton-encendido").start()
+        from . import sistemas
+        if sistemas.auto_pending():
+            def notify(msg):
+                self.note(msg)
+                self.ui.msg = msg
+                self.ui.dirty = True
+            threading.Thread(target=sistemas.auto_install, args=(self.installer, notify), daemon=True,
+                             name="instalar-todo").start()
         if self.cfg["metro4"].get("enabled"):
             self._safe("metrónomo de 4 LEDs", self.metro4.start, self.metro4_cycle)
         try:

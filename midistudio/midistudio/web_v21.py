@@ -244,7 +244,7 @@ def register(app, studio, ok, body, num):
         return ok()
 
     # --- multiarranque: sistemas en la misma microSD -----------------------------------------
-    installer = sistemas.Installer()
+    installer = studio.installer
 
     @app.get("/api/sistemas")
     def sistemas_state():

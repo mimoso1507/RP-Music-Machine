@@ -107,7 +107,12 @@ code{background:#171a5a;padding:1px 5px;border-radius:4px;font-size:12.5px}
 
 <section id="multiarranque"><h2>Varios sistemas en la microSD (multiarranque)</h2>
 <p class="lead">En una microSD de 256 GB caben RP MIDI Studio (32 GB), un Escritorio liviano (32 GB), Kodi para radio, música, YouTube y videos (16 GB) y Batocera para juegos (el resto).</p>
-<article><h3>Instalar</h3><ol>
+<article><h3>Imagen «todo junto» (lo más fácil)</h3><ol>
+<li>En GitHub, Release «todo-vX.Y.Z»: baja todos los pedazos <code>.7z.001</code>, <code>.7z.002</code>… a la misma carpeta.</li>
+<li>Abre el <code>.7z.001</code> con 7-Zip y extrae la imagen <code>.img</code>.</li>
+<li>Quémala en la microSD de 256 GB con Raspberry Pi Imager («Usar personalizada») o balenaEtcher.</li>
+<li>Al primer arranque la RP instala sola Escritorio, Kodi y Batocera (cerca de una hora; la pantallita dice cuál va). No la apagues.</li></ol></article>
+<article><h3>Instalar uno por uno (sin la imagen «todo junto»)</h3><ol>
 <li>Graba la imagen de RP MIDI Studio como siempre. Al primer arranque ocupa 32 GB y deja libre el resto.</li>
 <li>Conecta la RP a tu red Wi-Fi (Ajustes → Red Wi-Fi y puerto) o copia las imágenes a la carpeta <code>RP-MIDI/sistemas</code> de la microSD desde la PC.</li>
 <li>En Ajustes → Sistemas en la microSD pulsa «Instalar de internet» o «Instalar este archivo» en cada sistema. Uno a la vez; Batocera tarda más.</li></ol></article>

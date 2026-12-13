@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.22.0
+- **Imagen «todo junto»** (Release `todo-vX.Y.Z`, workflow «Imagen todo junto»): RP MIDI Studio con las imágenes oficiales de Escritorio, Kodi (LibreELEC) y Batocera adentro, en pedazos .7z de 1,9 GB. Se extrae con 7-Zip y se quema una sola vez. Al primer arranque la RP instala sola los tres sistemas en el espacio libre (la pantallita y la web muestran el avance) y borra los archivos.
+- La instalación de la web y la automática usan el mismo instalador (no pueden correr dos a la vez).
+- Sin probar en hardware real.
+
 ## 0.21.1
 - **Arreglo del multiarranque:** Raspberry Pi OS Trixie agranda la raíz a toda la microSD en el primer arranque (parámetro «resize»), y así no quedaba espacio para los otros sistemas. Ahora se quita y el servicio nuevo `rp-resize` la agranda solo hasta 32 GB (en tarjetas más chicas, a toda la tarjeta).
 - Sin probar en hardware real.
