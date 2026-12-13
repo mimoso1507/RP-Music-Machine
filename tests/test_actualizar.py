@@ -3,11 +3,13 @@ import io
 import json
 import os
 import subprocess
+import sys
 import tarfile
 
 import pytest
 
-from midistudio import actualizar as act
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "midistudio"))
+from midistudio import actualizar as act  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
