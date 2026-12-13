@@ -1,4 +1,5 @@
 """Interfaz web (solo en modo CONFIG, por el Wi-Fi RP-MIDI-STUDIO)."""
+import copy
 import json
 import os
 import threading
@@ -125,7 +126,9 @@ def create_app(studio):
         if "sf" in b:
             ch["sf"] = os.path.basename(b["sf"])
         for k, lo, hi in (("bank", 0, 128), ("prog", 0, 127), ("vol", 0, 127), ("pan", 0, 127),
-                          ("rev", 0, 127), ("cho", 0, 127)):
+                          ("rev", 0, 127), ("cho", 0, 127), ("expr", 0, 127), ("bright", 0, 127), ("reso", 0, 127),
+                          ("atk", 0, 127), ("dec", 0, 127), ("rel", 0, 127), ("mod", 0, 127), ("pbr", 0, 24),
+                          ("fine", -100, 100), ("coarse", -24, 24)):
             if k in b:
                 ch[k] = int(num(b[k], lo, hi, int))
         relock = "lock_prog" in b and bool(b["lock_prog"]) != ch["lock_prog"]
@@ -738,14 +741,61 @@ def create_app(studio):
         """«Todo junto» de la Mezcla: lo que tocas suena en todos los canales activos, cada uno con su volumen."""
         b, la = body(), cfg["layer_all"]
         if "lock_vol" in b:
-            cfg["layer_lock_vol"] = bool(b["lock_vol"])
+            cfg.data["layer_lock_vol"] = bool(b["lock_vol"])
         if "on" in b:
             la["on"] = bool(b["on"])
         if "in" in b:
             la["in"] = int(num(b["in"], 1, 16, int))
+        if isinstance(b.get("chans"), list):
+            la["chans"] = sorted({int(c) for c in b["chans"] if str(c).lstrip("-").isdigit() and 0 <= int(c) < 16})
         studio.synth.cmds([f"cc {i} 123 0" for i in range(16)])      # sin notas colgadas al cambiar el enrutado
         studio.apply_router()
         cfg.save()
+        return ok()
+
+    # --- presets de «Todo junto»: canales marcados, instrumentos, volumen, efectos por canal, reverb, chorus y SoundFonts
+    LP_MAX = 50
+
+    @app.get("/api/layer_presets")
+    def layer_presets():
+        return jsonify(presets=[p["name"] for p in cfg["layer_presets"]])
+
+    @app.post("/api/layer_presets")
+    def layer_preset_save():
+        name = str(body().get("name", "")).strip()[:40]
+        if not name:
+            return jsonify(ok=False, error="Ponle un nombre"), 400
+        snap = {"name": name, "channels": copy.deepcopy(cfg["channels"]), "chans": list(cfg["layer_all"].get("chans", [])),
+                "in": cfg["layer_all"]["in"], "reverb": dict(cfg["reverb"]), "chorus": dict(cfg["chorus"])}
+        lst = [p for p in cfg["layer_presets"] if p["name"] != name]
+        if len(lst) >= LP_MAX:
+            return jsonify(ok=False, error=f"Máximo {LP_MAX} presets: borra alguno"), 400
+        lst.append(snap)
+        cfg.data["layer_presets"] = sorted(lst, key=lambda p: p["name"].lower())
+        cfg.save_now()
+        return ok()
+
+    @app.post("/api/layer_presets/load")
+    def layer_preset_load():
+        name = str(body().get("name", ""))
+        p = next((p for p in cfg["layer_presets"] if p["name"] == name), None)
+        if not p:
+            return jsonify(ok=False, error="No existe ese preset"), 404
+        for i, ch in enumerate(p["channels"][:16]):
+            cfg["channels"][i].update(copy.deepcopy(ch))
+        cfg["reverb"].update(p.get("reverb", {}))
+        cfg["chorus"].update(p.get("chorus", {}))
+        cfg["layer_all"].update(on=True, chans=list(p.get("chans", range(16))), **{"in": p.get("in", cfg["layer_all"]["in"])})
+        studio.synth.cmds([f"cc {i} 123 0" for i in range(16)])
+        studio.apply_all()
+        cfg.save_now()
+        return ok()
+
+    @app.post("/api/layer_presets/delete")
+    def layer_preset_delete():
+        name = str(body().get("name", ""))
+        cfg.data["layer_presets"] = [p for p in cfg["layer_presets"] if p["name"] != name]
+        cfg.save_now()
         return ok()
 
     @app.post("/api/cc")

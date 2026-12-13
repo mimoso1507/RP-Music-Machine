@@ -10,7 +10,7 @@ from . import alsaseq, hardware, picolink
 from .bluetooth import Bluetooth
 from .buzzer import Buzzer
 from .chord import detect_chord
-from .config import DEFAULT_SF, PRESET_SLOTS, REC_DIR, SF_DIR
+from .config import CHANNEL_FX, DEFAULT_SF, PRESET_SLOTS, REC_DIR, SF_DIR
 from .hid import HidKeys
 from .leds import Leds
 from .panel import PICO_PREFIX, Panel
@@ -86,6 +86,38 @@ SLIDER_TARGETS = {"none": "Nada", "reverb": "Reverb", "chorus": "Chorus", "relea
 ACTIONS_WITH_CHANNEL = ("prog_next", "prog_prev", "channel_mute", "channel_solo")
 
 
+# Generadores SF2 que FluidSynth deja cambiar por canal con NRPN (SoundFont 2.01, NRPN MSB 120)
+GEN_FILTER_FC, GEN_FILTER_Q, GEN_ATTACK, GEN_DECAY, GEN_RELEASE = 8, 9, 34, 36, 38
+
+
+def _nrpn_gen(i, gen, units, scale):
+    """Desplaza el generador «gen» del canal i en «units» (centésimas, centibelios o timecents).
+    FluidSynth multiplica el dato (centrado en 8192) por «scale» según el generador."""
+    v = max(0, min(16383, 8192 + int(round(units / scale))))
+    return [f"cc {i} 99 120", f"cc {i} 98 {gen}", f"cc {i} 38 {v & 127}", f"cc {i} 6 {v >> 7}"]
+
+
+def _rpn(i, num, msb, lsb=0):
+    return [f"cc {i} 101 0", f"cc {i} 100 {num}", f"cc {i} 38 {lsb}", f"cc {i} 6 {msb}"]
+
+
+def channel_fx_cmds(i, ch):
+    """Comandos de consola de los efectos por canal (expresión, filtro, envolvente, vibrato, pitch bend, afinación)."""
+    g = lambda k: ch.get(k, CHANNEL_FX[k])           # noqa: E731
+    fine = 8192 + round(clamp(g("fine"), -100, 100) * 8191 / 100)
+    cmds = [f"cc {i} 11 {g('expr')}", f"cc {i} 1 {g('mod')}"]
+    cmds += _nrpn_gen(i, GEN_FILTER_FC, (g("bright") - 64) * 75, 2)       # ±4800 centésimas
+    cmds += _nrpn_gen(i, GEN_FILTER_Q, g("reso") * 1.5, 1)                # hasta +19 dB
+    cmds += _nrpn_gen(i, GEN_ATTACK, (g("atk") - 64) * 56, 2)             # ±3600 timecents (×8 o ÷8 el tiempo)
+    cmds += _nrpn_gen(i, GEN_DECAY, (g("dec") - 64) * 56, 2)
+    cmds += _nrpn_gen(i, GEN_RELEASE, (g("rel") - 64) * 56, 2)
+    cmds += _rpn(i, 0, clamp(g("pbr"), 0, 24))
+    cmds += _rpn(i, 1, fine >> 7, fine & 127)
+    cmds += _rpn(i, 2, 64 + clamp(g("coarse"), -24, 24))
+    cmds += [f"cc {i} 101 127", f"cc {i} 100 127"]                       # nada seleccionado: el teclado no los cambia
+    return cmds
+
+
 def clamp(v, lo, hi):
     return max(lo, min(hi, v))
 
@@ -109,6 +141,8 @@ class Studio(ModesMixin):
         self._as_real = False              # el pedal real del teclado está apretado
         self._as_timer = None
         self._as_lock = threading.RLock()
+        self._as_fade = None               # desvanecimiento en curso: threading.Event para cortarlo
+        self._as_ins = set()               # canales de entrada tocados mientras el pedal automático está apretado
         self.midi_devices = []
         self.activity = {}                 # nombre del dispositivo -> hora del último evento
         self.held = {}                     # nota -> hora (para la combinación de teclas)
@@ -338,19 +372,66 @@ class Studio(ModesMixin):
         if self._as_timer:
             self._as_timer.cancel()
             self._as_timer = None
+        if self._as_fade:                   # una nota nueva corta el desvanecimiento y el volumen vuelve al instante
+            self._as_fade.set()
+            self._as_fade = None
+            self._as_expr(1.0)
+
+    def _as_out_channels(self):
+        """Canales de salida a los que llega lo que tocaste (según el enrutado: zonas o «Todo junto»), sin la batería."""
+        outs = set()
+        for z in self.router_zones():
+            if not z.get("on", True):
+                continue
+            src = int(z.get("in", 0))
+            if src and src - 1 not in self._as_ins:
+                continue
+            o = int(z.get("out", 0))
+            outs |= ({o - 1} if o else set(self._as_ins))
+        return sorted(c for c in outs if 0 <= c < 16 and c != DRUM_CH_INDEX)
+
+    def _as_expr(self, frac, chans=None):
+        """Expresión (CC11) de los canales a una fracción de la suya (1.0 = la del canal)."""
+        chans = self._as_fade_chans if chans is None else chans
+        self.synth.cmds([f"cc {c} 11 {round(self.cfg['channels'][c].get('expr', 127) * frac)}" for c in chans])
+
+    _as_fade_chans = ()
 
     def _as_arm(self):
+        """Al soltar la última tecla: las notas siguen y se van desvaneciendo; a los «time» segundos ya no se oyen."""
         self._as_cancel()
         t = max(0.1, float(self.cfg["auto_sustain"]["time"]))
-        self._as_timer = threading.Timer(t, self._as_release)
-        self._as_timer.daemon = True
-        self._as_timer.start()
+        stop = threading.Event()
+        self._as_fade = stop
+        self._as_fade_chans = self._as_out_channels()
+        threading.Thread(target=self._as_fade_run, args=(t, stop), daemon=True, name="autosustain").start()
+
+    def _as_fade_run(self, t, stop):
+        steps = max(4, int(t / 0.05))
+        t0 = time.monotonic()
+        for k in range(1, steps + 1):
+            # Contra el reloj: aunque mandar los comandos tarde, a los «t» segundos ya terminó
+            if stop.wait(max(0.0, t0 + t * k / steps - time.monotonic())):
+                return
+            # Expresión de lineal a 0: el oído lo nota como un sustain que se apaga cada vez más rápido al final
+            self._as_expr(1 - k / steps)
+        with self._as_lock:
+            if stop.is_set():
+                return
+            self._as_fade = None
+            self._as_release()
+        # Las colas de liberación terminan en silencio antes de devolver el volumen
+        if not stop.wait(0.6):
+            with self._as_lock:
+                if not self._as_down:
+                    self._as_expr(1.0)
 
     def _as_release(self):
         with self._as_lock:
             self._as_timer = None
             if self._as_down and not self._as_keys and not self._as_real and self.cfg["auto_sustain"]["on"]:
                 self._as_pedal(False)
+                self._as_ins.clear()
 
     def auto_sustain_set(self, on=None, time_s=None):
         a = self.cfg["auto_sustain"]
@@ -373,6 +454,7 @@ class Studio(ModesMixin):
         with self._as_lock:
             if t == "note_on" and ev["val"] > 0:
                 self._as_keys.add((ev["ch"], ev["num"]))
+                self._as_ins.add(ev["ch"])
                 self._as_cancel()
                 if not self._as_down and not self._as_real:
                     self._as_pedal(True)
@@ -510,7 +592,7 @@ class Studio(ModesMixin):
         vol = 0 if self.silent(i) else ch["vol"]
         self.synth.cmds([f"cc {i} 7 {vol}", f"cc {i} 10 {ch['pan']}",
                          f"cc {i} 91 {ch['rev']}", f"cc {i} 93 {ch['cho']}",
-                         f"cc {i} 72 {self.cfg['release']}"])
+                         f"cc {i} 72 {self.cfg['release']}"] + channel_fx_cmds(i, ch))
 
     def apply_router(self):
         sampler = self.pmode == "sampler"

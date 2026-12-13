@@ -693,3 +693,88 @@ def test_web_usb_app_toggle(client, st, tmp_path, monkeypatch):
     assert s["on"] and s["reboot"] and s["ip"] == "10.55.0.1"
     assert client.post("/api/usb_app", json={"on": False}).get_json()["reboot"]
     assert "peripheral" not in boot.read_text()
+
+
+# --- Mezcla 0.20: «Todo junto» con casillas, presets, efectos por canal y sustain que se desvanece ----------
+def test_web_lock_vol_toggle(client, st):
+    assert client.post("/api/layer_all", json={"lock_vol": True}).get_json()["ok"]      # antes daba «Error»
+    assert st.cfg["layer_lock_vol"] is True
+
+
+def test_layer_all_only_checked_channels(client, st):
+    assert client.post("/api/layer_all", json={"on": True, "in": 1, "chans": [0, 2, 9, 99]}).get_json()["ok"]
+    assert st.cfg["layer_all"]["chans"] == [0, 2, 9]
+    z = st.router_zones()
+    outs = sorted(x["out"] for x in z if x.get("layer"))
+    assert outs == [3, 10]                                  # canales 3 y 10 (batería) además del 1
+    assert any(x["in"] == 0 and x["out"] == 0 for x in z)   # el canal 1 está marcado: suena por sí mismo
+    client.post("/api/layer_all", json={"chans": [2]})
+    z = st.router_zones()
+    assert not any(x["in"] == 0 for x in z) and not any(x["in"] == 1 and x["out"] == 1 for x in z)
+    assert [x["out"] for x in z if x.get("layer")] == [3]
+
+
+def test_layer_presets_roundtrip(client, st):
+    client.post("/api/layer_all", json={"on": True, "chans": [0, 1]})
+    st.cfg["channels"][1].update(prog=48, vol=90, rev=70, bright=100)
+    st.cfg["reverb"]["room"] = 0.9
+    assert client.post("/api/layer_presets", json={"name": "Cuerdas"}).get_json()["ok"]
+    assert client.post("/api/layer_presets", json={"name": ""}).status_code == 400
+    st.cfg["channels"][1].update(prog=0, vol=10, rev=0, bright=64)
+    st.cfg["reverb"]["room"] = 0.1
+    client.post("/api/layer_all", json={"on": False, "chans": list(range(16))})
+    assert client.get("/api/layer_presets").get_json()["presets"] == ["Cuerdas"]
+    assert client.post("/api/layer_presets/load", json={"name": "Cuerdas"}).get_json()["ok"]
+    ch = st.cfg["channels"][1]
+    assert (ch["prog"], ch["vol"], ch["rev"], ch["bright"]) == (48, 90, 70, 100)
+    assert st.cfg["reverb"]["room"] == 0.9
+    assert st.cfg["layer_all"]["on"] and st.cfg["layer_all"]["chans"] == [0, 1]
+    client.post("/api/layer_presets/delete", json={"name": "Cuerdas"})
+    assert client.get("/api/layer_presets").get_json()["presets"] == []
+
+
+def test_channel_effects_commands(client, st):
+    from midistudio.studio import channel_fx_cmds
+    calls = []
+    st.synth.cmds = lambda lines: calls.append(list(lines))
+    r = client.post("/api/channel/2", json={"bright": 127, "atk": 0, "pbr": 12, "fine": 50, "coarse": -3, "expr": 100})
+    assert r.get_json()["ok"]
+    sent = [c for batch in calls for c in batch]
+    assert "cc 2 11 100" in sent
+    i = sent.index("cc 2 98 8")                             # brillo: generador 8 (filtro) por NRPN
+    assert sent[i - 1] == "cc 2 99 120"
+    v = (int(sent[i + 2].split()[-1]) << 7) | int(sent[i + 1].split()[-1])
+    assert v == 8192 + (127 - 64) * 75 // 2
+    j = sent.index("cc 2 98 34")                            # ataque más corto: dato por debajo del centro
+    assert (int(sent[j + 2].split()[-1]) << 7) < 8192
+    assert sent[-2:] == ["cc 2 101 127", "cc 2 100 127"]
+    # canal sin cambios: todo en el centro
+    plain = channel_fx_cmds(0, {})
+    assert "cc 0 11 127" in plain and "cc 0 6 64" in plain
+
+
+def test_auto_sustain_fades_within_the_time(st):
+    calls = []
+    st.synth.cmds = lambda lines: calls.append(list(lines))
+    st.auto_sustain_set(on=True, time_s=0.4)
+    on = lambda n: st.on_midi({"src": (20, 0), "type": "note_on", "ch": 0, "num": n, "val": 90})   # noqa: E731
+    off = lambda n: st.on_midi({"src": (20, 0), "type": "note_off", "ch": 0, "num": n, "val": 0})  # noqa: E731
+    on(60)
+    calls.clear()
+    t0 = time.time()
+    off(60)                                                  # mientras se mantiene la tecla no cuenta el tiempo
+    while st._as_down and time.time() - t0 < 3:
+        time.sleep(0.02)
+    took = time.time() - t0
+    assert 0.35 <= took < 0.8                                # suena y se desvanece en el tiempo elegido
+    expr = [int(c.split()[-1]) for b in calls for c in b if c.startswith("cc 0 11 ")]
+    assert expr and expr[0] < 127 and expr[-1] == 0 and expr == sorted(expr, reverse=True)
+    time.sleep(0.8)
+    assert any(c == "cc 0 11 127" for b in calls for c in b)  # al terminar, la expresión vuelve a la normal
+    # una nota nueva durante el desvanecimiento lo corta y devuelve el volumen al instante
+    on(60)
+    off(60)
+    time.sleep(0.15)
+    calls.clear()
+    on(62)
+    assert st._as_down and ["cc 0 11 127"] in calls

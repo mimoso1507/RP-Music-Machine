@@ -17,6 +17,21 @@ PRESET_DIR = os.path.join(DATA_DIR, "presets")
 SAMPLE_DIR = os.path.join(DATA_DIR, "samples")
 
 
+# Efectos por canal (Mezcla → «…» de cada canal). 64 = sin cambio en los que van de 0 a 127 con centro.
+CHANNEL_FX = {
+    "expr": 127,      # expresión (CC11)
+    "bright": 64,     # brillo: frecuencia del filtro (generador SF2 por NRPN)
+    "reso": 0,        # resonancia del filtro (0 = la del instrumento)
+    "atk": 64,        # ataque de la envolvente de volumen
+    "dec": 64,        # decaimiento
+    "rel": 64,        # liberación (cuánto tarda en apagarse al soltar)
+    "mod": 0,         # vibrato (rueda de modulación, CC1)
+    "pbr": 2,         # rango del pitch bend en semitonos (RPN 0)
+    "fine": 0,        # afinación fina en centésimas, -100 a +100 (RPN 1)
+    "coarse": 0,      # transposición del canal en semitonos, -24 a +24 (RPN 2)
+}
+
+
 def _default_channels():
     chans = []
     for i in range(16):
@@ -29,6 +44,7 @@ def _default_channels():
             "rev": 40,
             "cho": 0,
             "lock_prog": False,
+            **CHANNEL_FX,
         })
     return chans
 
@@ -246,7 +262,10 @@ DEFAULTS = {
     # Sustain automático: mantiene las notas «time» segundos después de soltar la última tecla
     "auto_sustain": {"on": False, "time": 2.0},
     # «Todo junto»: lo que tocas por el canal «in» suena también en todos los canales activos (no silenciados)
-    "layer_all": {"on": False, "in": 1},
+    # «chans»: canales que suenan juntos (casillas «Junto» de la Mezcla)
+    "layer_all": {"on": False, "in": 1, "chans": list(range(16))},
+    # Presets de «Todo junto»: [{"name", "channels", "chans", "in", "reverb", "chorus"}]
+    "layer_presets": [],
     # «Bloquear volumen de los estilos»: ignora el CC7 que mandan los estilos y deja mandar los faders de la Mezcla
     "layer_lock_vol": False,
     "display": {"enabled": False, "rotation": 0x28, "dc": 25, "rst": 26, "touch_cs": 1,
@@ -302,6 +321,9 @@ class Config:
                 pass
         while len(self.data["channels"]) < 16:
             self.data["channels"].append(_default_channels()[len(self.data["channels"])])
+        for ch in self.data["channels"]:             # canales guardados por versiones sin efectos por canal
+            for k, v in CHANNEL_FX.items():
+                ch.setdefault(k, v)
         while len(self.data["presets"]) < PRESET_SLOTS:
             self.data["presets"].append(None)
 
