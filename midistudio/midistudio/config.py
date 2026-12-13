@@ -93,16 +93,51 @@ PROFILES = {
 }
 
 
-def read_profile():
-    """Perfil de esta imagen: variable MIDISTUDIO_PERFIL o el archivo /opt/midistudio/PERFIL (vacío = completo)."""
+# Desde la 0.21.0 hay una sola imagen: el perfil de hardware se cambia en Ajustes y se guarda aquí
+# («completo» u «organeta»); si no existe, manda el archivo /opt/midistudio/PERFIL de la imagen.
+PROFILE_OVERRIDE = "/var/lib/midistudio/PERFIL"
+HW_PROFILES = {"": "Completo (pantalla, panel de 30 teclas, LEDs)", "organeta": "Organeta (solo USB y la web)"}
+
+
+def read_profile(override=None):
+    """Perfil de hardware: variable MIDISTUDIO_PERFIL, el que elegiste en Ajustes o el de la imagen (vacío = completo)."""
     name = os.environ.get("MIDISTUDIO_PERFIL", "")
     if not name:
-        try:
-            with open(PROFILE_PATH) as f:
-                name = f.read().strip()
-        except OSError:
-            name = ""
+        for path in (override or PROFILE_OVERRIDE, PROFILE_PATH):
+            try:
+                with open(path) as f:
+                    name = f.read().strip()
+                break
+            except OSError:
+                name = ""
+    if name == "completo":
+        return ""
     return name if name in PROFILES else ""
+
+
+def write_profile(name, override=None):
+    path = override or PROFILE_OVERRIDE
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write((name or "completo") + "\n")
+
+
+# Módulos de producción que se encienden o apagan por perfil (el sintetizador va siempre)
+MODULES = {"styles": "Estilos", "looper": "Looper", "sampler": "Sampler", "recorder": "Grabador",
+           "drums": "Caja de ritmos", "player": "Reproductor de música"}
+MODULE_DEFAULTS = {"styles": True, "looper": True, "sampler": True, "recorder": True, "drums": True, "player": False}
+MODULE_PROFILES = [
+    {"name": "Completo", "modules": {k: k != "player" for k in MODULES}},
+    {"name": "Organeta", "modules": {k: k == "recorder" for k in MODULES}},
+    {"name": "Panel en vivo", "modules": {k: k in ("styles", "drums") for k in MODULES}},
+    {"name": "Looper + ritmos", "modules": {k: k in ("looper", "drums") for k in MODULES}},
+]
+
+# Mapa de acordes del panel de 30 teclas en Estilos (tecla 0 = abajo a la izquierda, filas de 6)
+_ROOTS_A = [0, 2, 4, 5, 7, 9]           # Do Re Mi Fa Sol La
+_ROOTS_B = [10, 3, 8, 6, 1, 11]         # Si♭ Mi♭ La♭ Fa# Do# Si
+PANEL_CHORDS = ([[r, "M"] for r in _ROOTS_A] + [[r, "m"] for r in _ROOTS_A] + [[r, "7"] for r in _ROOTS_A]
+                + [[r, "M"] for r in _ROOTS_B] + [[r, "m"] for r in _ROOTS_B])
 
 
 DEFAULTS = {
@@ -110,7 +145,8 @@ DEFAULTS = {
     "boot_mode": "last",          # config | live | last
     "last_mode": "config",
     "audio": {
-        "device": "auto",         # auto = primera tarjeta USB con salida
+        "device": "auto",         # auto = según «order»: la organeta, otra tarjeta USB y al final el DAC I2S
+        "order": ["organeta", "usb", "dac"],
         "rate": 48000,
         "period": 64,             # 64 muestras x 3 periodos = 4 ms a 48 kHz
         "periods": 3,
@@ -246,7 +282,11 @@ DEFAULTS = {
                  "invert_y": False, "repeat_first_ms": 500, "repeat_ms": 250},
     "styles": {"tempo": 120, "key": 0, "quantize": "beat", "split": 59, "file": "", "sf": "",
                "chord_mode": "fingered", "favorites": [], "volume": 1.0, "mutes": [], "vols": {},
-               "last": ""},
+               "last": "",
+               # Solo acordes: todo el teclado manda acordes al estilo y las teclas no suenan (solo el acompañamiento)
+               "chord_only": True,
+               "panel_chords": [list(c) for c in PANEL_CHORDS],   # [raíz 0-11, tipo] por tecla del panel
+               "key_chords": {}},                                  # tecla HID -> [raíz, tipo]
     "recorder": {"count_in": 0, "click": True, "quant": "instant", "preroll_s": 0.0, "audio_in": False,
                  "auto_render": True, "grid": "1/16", "style_track": True},
     "looper": {"bars": 0, "count_in": 0, "kind": "audio", "quant": "bar", "latency_ms": 12, "mem_mb": 100},
@@ -278,6 +318,21 @@ DEFAULTS = {
     "web": {"port": 80},
     # Conexión USB con la app: el puerto USB de la RP se conecta a la PC o al teléfono (red por cable, 10.55.0.1)
     "usb_app": {"on": False},
+    # --- 0.21.0 ---
+    "modules": dict(MODULE_DEFAULTS),
+    "module_profiles": [],               # perfiles de módulos guardados por ti: [{"name", "modules"}]
+    "module_profile": "Completo",
+    # Metrónomo de 4 LEDs WS2812B en el cartucho (GPIO13) y su botón de brillo (GPIO16)
+    "metro4": {"enabled": False, "pin": 13, "btn_pin": 16, "level": 1,
+               "colors": ["#ff0000", "#00ff00", "#00ff00", "#00ff00"]},
+    # Zumbador activo de la RP (GPIO27): avisos del sistema
+    "rp_buzzer": {"enabled": False, "pin": 27},
+    # Caja de ritmos: 8 instrumentos x 16 pasos, patrones A y B
+    "drums": {"pattern": "A", "fill": False, "volume": 100, "swing": 0, "patterns": {}},
+    # Reproductor de música
+    "player": {"mode": "normal", "folder": "", "volume": 80, "output": "bt"},   # bt = audífonos/bocina Bluetooth si hay
+    # Pantallita: tema de color y qué muestra cuando alguien usa la web
+    "screen": {"theme": "azul", "split_view": True},
 }
 
 

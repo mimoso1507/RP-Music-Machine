@@ -9,7 +9,7 @@ import threading
 
 from PIL import Image, ImageDraw, ImageFont
 
-from . import ui_modes
+from . import ui_modes, ui_v21
 from .styles import LABELS, QUANTIZE_LABELS
 
 log = logging.getLogger("ui")
@@ -79,6 +79,28 @@ class Ui:
         self.offset = 0
         self.search = ""
         self.dirty = True
+        self.music_folder = None      # pantalla de música: None = lista de carpetas
+        self.music_offset = 0
+        self.stage_off_until = 0.0    # tocar la vista de escenario la quita un rato
+
+    @property
+    def U(self):
+        import sys
+        return sys.modules[__name__]
+
+    def extra_screens(self):
+        """Módulos con pantalla propia (no son modos del panel): caja de ritmos y música."""
+        out = []
+        if self.s.module_on("drums"):
+            out.append(("drums", "Caja de ritmos"))
+        if self.s.module_on("player"):
+            out.append(("music", "Música"))
+        return out
+
+    def stage_view(self):
+        import time
+        return (self.screen == "home" and self.s.cfg["screen"].get("split_view", True) and self.s.web_active()
+                and time.time() > self.stage_off_until)
 
     # --- estado ----------------------------------------------------------
     def captures_joystick(self):
@@ -101,7 +123,8 @@ class Ui:
             if name == "save":
                 self.slot = 0
             if name == "mode":
-                self.cursor = [k for k, _ in MODES].index(self.s.pmode)
+                ids = [w["id"] for w in self.widgets()]
+                self.cursor = ids.index("mode:" + self.s.pmode) if "mode:" + self.s.pmode in ids else 0
             if name == "styles":
                 self.items = self.s.style_files()
                 favs = self.s.cfg["styles"]["favorites"]
@@ -115,6 +138,8 @@ class Ui:
             if self.screen == "save" and self.phase == "name":
                 self.phase = "slot"
                 self.cursor = self.slot
+            elif self.screen == "music" and self.music_folder is not None:
+                self.music_folder, self.music_offset = None, 0
             elif self.screen != "home":
                 self._set_screen("home")
             else:
@@ -157,9 +182,12 @@ class Ui:
                     ws.append(dict(r=(c * 32 + 1, 92 + r * 36, c * 32 + 31, 92 + r * 36 + 34), kind="key",
                                    id="k:" + ch, label={"_": "␣", "<": "←", ">": "OK"}.get(ch, ch), nav=True))
         elif sc == "mode":
-            for i, (k, t) in enumerate(MODES):
-                ws.append(dict(r=(20, 36 + i * 40, 300, 72 + i * 40), kind="button", id="mode:" + k,
-                               label=t, nav=True, on=k == self.s.pmode))
+            entries = [("mode:" + k, t, k == self.s.pmode) for k, t in MODES if self.s.mode_allowed(k)]
+            entries += [("menu:" + k, t, False) for k, t in self.extra_screens()]
+            for i, (cid, t, on) in enumerate(entries[:8]):
+                c, r = i // 4, i % 4
+                ws.append(dict(r=(4 + c * 158, 36 + r * 42, 158 + c * 158, 74 + r * 42), kind="button", id=cid,
+                               label=t, nav=True, on=on))
         elif sc == "styles":
             favs = self.s.cfg["styles"]["favorites"]
             for k in range(self.ROWS):
@@ -303,6 +331,19 @@ class Ui:
         with self.lock:
             if self.screen == "calib":
                 return
+            if self.stage_view():
+                import time
+                self.stage_off_until = time.time() + 120
+                self.dirty = True
+                return
+            if self.screen == "drums":
+                ui_v21.tap_drums(self, x, y)
+                self.dirty = True
+                return
+            if self.screen == "music":
+                ui_v21.tap_music(self, x, y)
+                self.dirty = True
+                return
             if self.screen == "home":
                 for rect, cid in ui_modes.cells(self.s.pmode, self):
                     if inside(rect, x, y):
@@ -393,10 +434,14 @@ class Ui:
     def render(self):
         with self.lock:
             self.dirty = False
-            img = Image.new("RGB", (W, H), BG)
+            ui_v21.apply_theme(self.U, self.s.cfg["screen"].get("theme", "azul"))
+            img = Image.new("RGB", (W, H), self.U.BG)
             d = ImageDraw.Draw(img)
             info = self.s.screen_info()
-            getattr(self, "_draw_" + self.screen)(d, info)
+            if self.stage_view():
+                ui_v21.draw_stage(self, d, info)
+            else:
+                getattr(self, "_draw_" + self.screen)(d, info)
             if self.msg:
                 d.rectangle((0, 218, W, H), fill=PANEL)
                 d.text((8, 222), fit(self.msg, 38), font=font(13), fill=AMBER)
@@ -423,7 +468,7 @@ class Ui:
             if not info["audio_ok"] and title in MODE_LABEL.values():
                 d.text((W - 90, 6), "sin audio", font=font(12), fill=AMBER, anchor="ra")
         if right:
-            d.text((W - 8, 6), right, font=font(12), fill=DIM, anchor="ra")
+            d.text((W - (78 if info else 8), 6), right, font=font(12), fill=DIM, anchor="ra")
 
     def _bar(self, d, x, y, w, h, v, color):
         d.rounded_rectangle((x, y, x + w, y + h), 3, fill=(40, 44, 58))
@@ -475,10 +520,16 @@ class Ui:
         self._header(d, "Elegir modo", info)
         for n, w in enumerate(self.widgets()):
             self._cell(d, w, n == self.cursor)
-            d.text((56, (w["r"][1] + w["r"][3]) // 2), w["label"], font=font(18, True),
-                   fill=GREEN if w.get("on") else TEXT, anchor="lm")
-            d.ellipse((w["r"][0] + 8, w["r"][1] + 11, w["r"][0] + 22, w["r"][1] + 25),
-                      fill=GREEN if w.get("on") else (40, 44, 58))
+            d.text((w["r"][0] + 30, (w["r"][1] + w["r"][3]) // 2), w["label"], font=font(14, True),
+                   fill=self.U.GREEN if w.get("on") else self.U.TEXT, anchor="lm")
+            d.ellipse((w["r"][0] + 8, w["r"][1] + 12, w["r"][0] + 22, w["r"][1] + 26),
+                      fill=self.U.GREEN if w.get("on") else (40, 44, 58))
+
+    def _draw_drums(self, d, info):
+        ui_v21.draw_drums(self, d, info)
+
+    def _draw_music(self, d, info):
+        ui_v21.draw_music(self, d, info)
 
     def _draw_effects(self, d, info):
         self._header(d, "Efectos", info)

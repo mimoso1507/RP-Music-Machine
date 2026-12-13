@@ -119,11 +119,8 @@ dtoverlay=gpio-shutdown,gpio_pin=3,active_low=1,gpio_pull=up
 dtoverlay=disable-bt
 enable_uart=1
 EOF
-if [ "$PERFIL" = organeta ]; then
-    # Organeta: solo USB (organeta + tarjeta de sonido por un hub). Sin DAC, pantalla, botón de apagado ni UART de las Pico.
-    sed -i -e '/^dtoverlay=hifiberry-dac$/d' -e '/^dtparam=spi=on$/d' -e '/^dtoverlay=gpio-shutdown/d' \
-        -e '/^dtoverlay=disable-bt$/d' -e '/^enable_uart=1$/d' "$BOOT/config.txt"
-fi
+# Desde la 0.21.0 una sola imagen sirve para la organeta y para la caja completa: el perfil se cambia en
+# Ajustes (el DAC, la pantalla y el botón quedan activados; si no están conectados no molestan).
 CMD="$(head -n1 "$BOOT/cmdline.txt")"
 for p in threadirqs usbcore.autosuspend=-1 cfg80211.ieee80211_regdom=MX; do
     case " $CMD " in *" ${p%%=*}"*) ;; *) CMD="$CMD $p" ;; esac

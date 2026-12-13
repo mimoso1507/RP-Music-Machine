@@ -116,8 +116,24 @@ class PanelButtons:
 
 
 # --- Audio -------------------------------------------------------------------
+ORGANETA_RE = re.compile(r"yamaha|psr|digital\s*keyboard|digitalkeyboard|portable\s*keyboard", re.I)
+
+
+def card_kind(c):
+    """organeta (teclado Yamaha con audio USB), usb (otra tarjeta USB) o dac (DAC I2S u otra integrada)."""
+    if not c.get("usb"):
+        return "dac"
+    text = f"{c.get('id', '')} {c.get('name', '')}"
+    return "organeta" if ORGANETA_RE.search(text) else "usb"
+
+
+def order_cards(cards, order=("organeta", "usb", "dac")):
+    rank = {k: i for i, k in enumerate(order)}
+    return sorted(cards, key=lambda c: (rank.get(card_kind(c), 9), c["num"]))
+
+
 def sound_cards():
-    """Tarjetas con salida de audio. USB primero."""
+    """Tarjetas con salida de audio."""
     cards = []
     try:
         with open("/proc/asound/cards") as f:
@@ -145,18 +161,26 @@ def capture_cards():
     for m in re.finditer(r"^\s*(\d+)\s+\[(\S+)\s*\]:\s*(\S+)\s+-\s+(.*)$", text, re.M):
         num, cid, driver = int(m.group(1)), m.group(2), m.group(3)
         if glob.glob(f"/proc/asound/card{num}/pcm*c"):
-            out.append({"num": num, "id": cid, "usb": driver.startswith("USB-Audio")})
+            out.append({"num": num, "id": cid, "usb": driver.startswith("USB-Audio"), "name": m.group(4).strip()})
     out.sort(key=lambda c: (not c["usb"], c["num"]))
     return out
 
 
-def pick_card(setting):
-    """Salida de audio. Automático: el DAC I2S si está activo; si no, la primera tarjeta USB."""
-    cards = sound_cards()
+def pick_card(setting, order=("organeta", "usb", "dac"), cards=None):
+    """Salida de audio. Automático: la organeta si está conectada, si no otra tarjeta USB y al final el DAC I2S."""
+    cards = sound_cards() if cards is None else cards
     if setting and setting != "auto":
         for c in cards:
             if c["id"] == setting:
                 return c
+    cards = order_cards(cards, order)
+    return cards[0] if cards else None
+
+
+def pick_capture(order=("organeta", "usb", "dac"), cards=None):
+    """Entrada de audio automática con el mismo orden que la salida."""
+    cards = capture_cards() if cards is None else cards
+    cards = order_cards(cards, order)
     return cards[0] if cards else None
 
 
@@ -473,3 +497,17 @@ def power(action):
         time.sleep(1)
         run("systemctl", action)
     threading.Thread(target=later, daemon=True).start()
+
+
+# --- Audio Bluetooth (bluez-alsa) --------------------------------------------
+def bt_audio_sink():
+    """Dispositivo ALSA de unos audífonos o bocina Bluetooth conectados (A2DP), o None."""
+    for cmd in (["bluealsactl", "list-pcms"], ["bluealsa-cli", "list-pcms"]):
+        rc, out = run(*cmd, timeout=3)
+        if rc != 0:
+            continue
+        m = re.search(r"dev_([0-9A-F_]{17})/a2dpsrc/sink", out or "")
+        if m:
+            return f"bluealsa:DEV={m.group(1).replace('_', ':')},PROFILE=a2dp"
+        return None
+    return None

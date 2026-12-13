@@ -12,6 +12,15 @@ apt-get install -y --no-install-recommends \
     python3-pil python3-numpy python3-spidev fonts-dejavu-core python3-pip
 # Dongle Bluetooth USB (TP-Link UB500, chip RTL8761B): necesita el firmware de Realtek para funcionar
 apt-get install -y --no-install-recommends ffmpeg || echo "AVISO: no se pudo instalar ffmpeg; los .mp3 no se podrán convertir a .wav"
+# Audio Bluetooth (audífonos o bocinas para el reproductor) y servidor de música para VLC (DLNA)
+apt-get install -y --no-install-recommends bluez-alsa-utils || echo "AVISO: no se pudo instalar bluez-alsa; el audio Bluetooth no funcionará"
+apt-get install -y --no-install-recommends minidlna && {
+    mkdir -p /var/lib/midistudio/musica
+    sed -i -e 's|^media_dir=.*|media_dir=A,/var/lib/midistudio/musica|' -e 's|^#\?friendly_name=.*|friendly_name=RP MIDI Studio|' /etc/minidlna.conf
+    grep -q '^media_dir=A,/var/lib/midistudio/musica' /etc/minidlna.conf || echo 'media_dir=A,/var/lib/midistudio/musica' >> /etc/minidlna.conf
+    grep -q '^friendly_name=' /etc/minidlna.conf || echo 'friendly_name=RP MIDI Studio' >> /etc/minidlna.conf
+    systemctl enable minidlna || true
+} || echo "AVISO: no se pudo instalar minidlna; VLC no verá la música de la RP"
 apt-get install -y --no-install-recommends firmware-realtek || echo "AVISO: no se pudo instalar firmware-realtek; el dongle Bluetooth USB puede no funcionar"
 # LEDs WS2812B (GPIO13, PWM): la librería se compila al instalarla; si falla, el resto sigue funcionando
 apt-get install -y --no-install-recommends build-essential python3-dev python3-setuptools

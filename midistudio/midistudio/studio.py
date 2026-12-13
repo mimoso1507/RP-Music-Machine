@@ -15,6 +15,8 @@ from .hid import HidKeys
 from .leds import Leds
 from .panel import PICO_PREFIX, Panel
 from .modes import ACTIONS_MODES, ModesMixin
+from .v21 import ACTIONS_V21, V21Mixin
+from . import panel30 as panel30mod
 from .tft import Display
 from .ui import MODES, Ui
 from .synth import Synth, build_router_rules
@@ -74,6 +76,7 @@ ACTIONS.update({
     "style_quantize": "Estilo: cambiar cuantización",
 })
 ACTIONS.update(ACTIONS_MODES)
+ACTIONS.update(ACTIONS_V21)
 DRUM_CH_INDEX = 9               # canal 10: la batería no lleva sustain
 SLIDER_TARGETS = {"none": "Nada", "reverb": "Reverb", "chorus": "Chorus", "release": "Release",
                   "volume": "Volumen general", "style_volume": "Volumen del estilo", "tempo": "Tempo",
@@ -122,7 +125,7 @@ def clamp(v, lo, hi):
     return max(lo, min(hi, v))
 
 
-class Studio(ModesMixin):
+class Studio(V21Mixin, ModesMixin):
     def __init__(self, cfg, sf_dir=SF_DIR):
         self.cfg = cfg
         self.sf_dir = sf_dir
@@ -167,6 +170,7 @@ class Studio(ModesMixin):
         self.voices_cache = 0
         self._sys, self._sys_t = {}, 0
         self.init_modes()
+        self.init_v21()
         self.panel = Panel(self)
         self.ui = Ui(self)
         self.display = Display(self)
@@ -213,6 +217,7 @@ class Studio(ModesMixin):
                 self.ui.open("calib")
             self._safe("zumbador", self.buzzer.play, "boot")
         self._safe("enlace de las Pico", self.setup_picolink)
+        self._safe("0.21.0", self.start_v21)
         self._safe("conexión USB con la app", self.setup_usb_app)
         self._safe("Bluetooth", self.bt.start)
         self._safe("teclado HID", self.hid.start)
@@ -507,6 +512,14 @@ class Studio(ModesMixin):
             outs.add(cin if out == 0 else out - 1)
         return outs
 
+    def audio_device_for(self, card):
+        """Con el reproductor de música encendido, FluidSynth y el reproductor comparten la tarjeta (dmix)."""
+        if not card:
+            return None
+        if self.cfg["modules"].get("player"):
+            return f"plug:'dmix:CARD={card['id']},DEV=0'"
+        return f"plughw:CARD={card['id']},DEV=0"
+
     def _card_signature(self, card):
         """Huella del dispositivo de reproducción de la tarjeta: cambia cuando la tarjeta USB se reconecta."""
         try:
@@ -518,8 +531,9 @@ class Studio(ModesMixin):
     def _synth_loop(self):
         while True:
             try:
-                card = hardware.pick_card(self.cfg["audio"]["device"])
-                device = f"plughw:CARD={card['id']},DEV=0" if card else None
+                a = self.cfg["audio"]
+                card = hardware.pick_card(a["device"], a.get("order") or ("organeta", "usb", "dac"))
+                device = self.audio_device_for(card)
                 sig = self._card_signature(card)
                 # Si la organeta se apaga y enciende rápido, la tarjeta vuelve con el mismo nombre pero FluidSynth queda
                 # pegado a la anterior: el cambio en el archivo del dispositivo lo delata.
@@ -597,7 +611,8 @@ class Studio(ModesMixin):
     def apply_router(self):
         sampler = self.pmode == "sampler"
         self.synth.router(build_router_rules(self.router_zones(), self.cfg["channels"],
-                                             0 if sampler else self.cfg["transpose"], notes=not self.arp.on,
+                                             0 if sampler else self.cfg["transpose"],
+                                             notes=not self.arp.on and not self.chord_only_active(),
                                              lock_vol=self.cfg["layer_lock_vol"]))
 
     def instruments(self, sf_name):
@@ -651,6 +666,8 @@ class Studio(ModesMixin):
                                 "to_synth": want_synth and synth_addr is not None})
                 if key not in known:
                     self.note(f"MIDI conectado: {name}")
+                    if panel30mod.is_panel(name):
+                        threading.Thread(target=self.panel30.connected, daemon=True).start()
                     self.leds.flash(1, (0, 120, 255), 0.5)
                     self.buzzer.play("connect")
         for key in known - seen:
@@ -693,6 +710,8 @@ class Studio(ModesMixin):
         if dev.upper().startswith(PICO_PREFIX):
             if self.cfg["panel"]["enabled"]:
                 self.panel.pico_event(dev.upper().replace(" ", "-"), ev)
+            return
+        if panel30mod.is_panel(dev) and self.panel30.handle(ev):
             return
         self.modes_midi(ev)
         if self.cfg["inputs"]["midi"] and not self.learn:
@@ -785,6 +804,8 @@ class Studio(ModesMixin):
             if pressed:
                 self.learn["result"] = {"key": key, "device": devname}
                 self.learn["done"].set()
+            return
+        if pressed and self.key_chord(key):
             return
         handled = self._direct("key", lambda m: m.get("key") == key, pressed)
         btn = self.cfg["inputs"]["keys"].get(key)
@@ -888,6 +909,8 @@ class Studio(ModesMixin):
             return
         log.info("Acción %s %s", action, arg)
         self.leds.flash(0, (0, 255, 0), 0.12)
+        if self.do_v21(action, arg):
+            return
         if action == "mode_toggle":
             self.set_mode("live" if self.mode == "config" else "config")
         elif action == "metro_visual_toggle":
@@ -983,7 +1006,7 @@ class Studio(ModesMixin):
 
     def set_panel_mode(self, mode, quiet=False):
         keys = [k for k, _ in MODES]
-        if mode not in keys:
+        if mode not in keys or not self.mode_allowed(mode):
             return
         with self.lock:
             old = self.cfg.data["panel"]["mode"]
@@ -998,6 +1021,8 @@ class Studio(ModesMixin):
             self.note("Modo: " + dict(MODES)[mode])
         self.ui.dirty = True
         self.cfg.save()
+        self.apply_router()
+        threading.Thread(target=self.panel30.sync, daemon=True).start()
 
     def active_channels(self):
         """Canales de salida que usan las zonas (sin la batería): donde sonará el joystick."""
@@ -1179,7 +1204,7 @@ class Studio(ModesMixin):
                 "pad_sel": self.pad_sel, "loop_sel": self.loop_sel, "audio_in": bool(self.capture and self.capture.running),
                 "favs": len(c["favorites"]), "split": c["styles"]["split"], "layer": len(c["zones"]) > 1,
                 "held": sorted(self.held), "voices": self.voices_cache, "system": self._system(),
-                "chord_mode": c["styles"]["chord_mode"]}
+                "chord_mode": c["styles"]["chord_mode"], "chord_only": self.chord_only_active()}
 
     def _system(self):
         now = time.time()
