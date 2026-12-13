@@ -52,6 +52,8 @@ class V21Mixin:
         self.hdmi = Hdmi(self)
         from . import sistemas
         self.installer = sistemas.Installer()
+        from .actualizar import Updater
+        self.updater = Updater()
         self.transport.listeners.append(self._metro4_tick)
         rb = cfg["rp_buzzer"]
         if rb.get("enabled") and not self.buzzer.enabled:
