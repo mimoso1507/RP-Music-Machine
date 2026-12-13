@@ -9,7 +9,7 @@
 
   async function load() {
     try { V = await api("/api/v21"); } catch (e) { return; }
-    tabs(); ajustes(); estilos(); panel(); drawDrums(V.drums); sistemasCard();
+    tabs(); ajustes(); estilos(); panel(); drawDrums(V.drums); sistemasCard(); actualizarCard();
   }
 
   // ---------- pestañas de los módulos apagados ----------
@@ -154,6 +154,46 @@
     });
     c.append(el("p", { class: "hint" }, "Sin internet: copia la imagen (.img, .img.gz, .img.xz o .zip) a la carpeta RP-MIDI/sistemas de la microSD desde la PC, o súbela aquí."),
       el("label", { class: "upload" }, el("span", {}, "Subir imagen de un sistema"), up), st);
+  }
+
+  // ---------- Actualizar RP MIDI Studio ----------
+  async function actualizarCard(info) {
+    const c = card("v21-act", "Actualizar RP MIDI Studio");
+    let A;
+    try { A = info || await api("/api/actualizar"); } catch (e) { c.append(el("p", { class: "hint" }, "No disponible aquí.")); return; }
+    c.append(el("p", { class: "hint" }, "Cambia solo el programa (unos pocos MB). Los otros sistemas, presets, SoundFonts, grabaciones y ajustes se quedan igual: no hace falta volver a quemar la microSD."));
+    c.append(el("p", {}, "Versión instalada: " + A.instalada + (A.anterior ? " · anterior guardada: " + A.anterior : "")));
+    const U = A.ultima;
+    if (U) c.append(el("p", {}, U.nueva ? `Hay una versión nueva: ${U.version}` : `Ya tienes la última (${U.version}).`));
+    const row = el("div", { class: "row" });
+    row.append(el("button", { class: "small", disabled: A.running, onclick: async () => {
+      try { const r = await api("/api/actualizar/buscar", {}); actualizarCard(r); } catch (e) { /* el aviso ya salió */ } } }, "Buscar actualización"));
+    if (U && U.nueva) row.append(el("button", { class: "small primary", disabled: A.running, onclick: async () => {
+      if (!confirm(`Se instala la ${U.version} y el programa se reinicia. ¿Seguir?`)) return;
+      await api("/api/actualizar/instalar", {}); actualizarCard(); } }, "Instalar " + U.version));
+    if (A.anterior) row.append(el("button", { class: "small", disabled: A.running, onclick: async () => {
+      if (!confirm(`Volver a la ${A.anterior}? El programa se reinicia.`)) return;
+      await api("/api/actualizar/anterior", {}); toast("Reiniciando…"); } }, "Volver a la " + A.anterior));
+    c.append(row);
+    if (A.step) {
+      c.append(el("p", {}, A.step + (A.running ? ` (${A.pct} %)` : "")));
+      if (A.error) c.append(el("p", { class: "hint", style: "color:#ff7a7a" }, A.error));
+      if (A.running) setTimeout(() => actualizarCard(), 2000);
+      if (A.done) setTimeout(() => location.reload(), 12000);
+    }
+    const up = el("input", { type: "file", accept: ".tar.gz,.gz" });
+    const st = el("span", { class: "hint" });
+    up.addEventListener("change", () => {
+      const f = up.files[0]; if (!f) return;
+      const fd = new FormData(); fd.append("file", f);
+      const x = new XMLHttpRequest(); x.open("POST", "/api/actualizar/subir");
+      x.upload.onprogress = (ev) => { if (ev.lengthComputable) st.textContent = `Subiendo ${Math.round(ev.loaded * 100 / ev.total)} %`; };
+      x.onload = () => { let r = {}; try { r = JSON.parse(x.responseText); } catch (e) { /* nada */ }
+        st.textContent = r.error || ""; actualizarCard(); };
+      x.send(fd);
+    });
+    c.append(el("p", { class: "hint" }, "Sin internet en la RP: baja rp-midistudio-programa-X.Y.Z.tar.gz del Release en el teléfono o la PC y súbelo aquí."),
+      el("label", { class: "upload" }, el("span", {}, "Subir actualización"), up), st);
   }
 
   // ---------- Estilos: solo acordes ----------

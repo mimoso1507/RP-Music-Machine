@@ -52,6 +52,9 @@ jobs:
         env:
           PERFIL: ${{ github.event.inputs.perfil }}
         run: sudo -E build/build-image.sh
+      # Paquete chico del programa: «Ajustes → Actualizar RP MIDI Studio» lo baja sin quemar la microSD
+      - name: Paquete de actualización
+        run: sudo build/programa.sh out
       # Se publica directo en Releases (los artefactos de Actions tienen poco espacio).
       # Crea la versión vX.Y.Z de VERSION; si ya existe, publica una de prueba "prueba-<número>".
       - name: Publicar en Releases

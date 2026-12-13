@@ -7,7 +7,7 @@ import threading
 
 from flask import Response, jsonify, request
 
-from . import config as cfgmod, hdmi as hdmimod, player as playermod, sistemas
+from . import actualizar, config as cfgmod, hdmi as hdmimod, player as playermod, sistemas
 from .config import HW_PROFILES, MODULES
 from .drums import STEPS, VOICES
 from .metro4 import LEVEL_NAMES
@@ -290,6 +290,54 @@ def register(app, studio, ok, body, num):
     def sistemas_menu():
         sistemas.request_menu()
         return ok()
+
+    # --- actualizar RP MIDI Studio sin quemar la microSD ------------------------------------
+    updater = studio.updater
+
+    @app.get("/api/actualizar")
+    def update_state():
+        return jsonify(**updater.view())
+
+    @app.post("/api/actualizar/buscar")
+    def update_check():
+        try:
+            info = updater.check()
+        except Exception as e:
+            return bad("No pude consultar GitHub: la RP necesita internet (conéctala a tu red Wi-Fi). " + str(e)[:120])
+        if not info:
+            return bad("No hay versiones publicadas con actualización")
+        return ok(**updater.view())
+
+    @app.post("/api/actualizar/instalar")
+    def update_install():
+        info = updater.last_check or {}
+        try:
+            updater.start(info.get("url"), info.get("sha_url"))
+        except RuntimeError as e:
+            return bad(str(e))
+        return ok()
+
+    @app.post("/api/actualizar/subir")
+    def update_upload():
+        f = request.files.get("file")
+        if not f or not re.match(r"^rp-midistudio-programa-\d+\.\d+\.\d+\.tar\.gz$", f.filename or ""):
+            return bad("Sube el archivo rp-midistudio-programa-X.Y.Z.tar.gz del Release")
+        os.makedirs(actualizar.WORK, exist_ok=True)
+        path = os.path.join(actualizar.WORK, "subido.tar.gz")
+        f.save(path)
+        try:
+            updater.start(local=path)
+        except RuntimeError as e:
+            return bad(str(e))
+        return ok()
+
+    @app.post("/api/actualizar/anterior")
+    def update_rollback():
+        try:
+            v = updater.rollback()
+        except RuntimeError as e:
+            return bad(str(e))
+        return ok(version=v)
 
     # --- respaldo del panel de 30 teclas -----------------------------------------------------
     @app.get("/api/panel30/backup")

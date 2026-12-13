@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.24.0
+- **Actualizar RP MIDI Studio sin quemar la microSD** (Ajustes → Actualizar RP MIDI Studio): busca en GitHub la versión nueva, baja solo el programa (`rp-midistudio-programa-X.Y.Z.tar.gz`, unos 4 MB, con suma de comprobación) y lo cambia. Los otros sistemas, presets, SoundFonts, grabaciones y ajustes quedan igual. Necesita que la RP tenga internet (conectada a tu red Wi-Fi); sin internet, el archivo se baja en el teléfono o la PC y se sube desde la misma tarjeta.
+- Guarda la versión anterior: botón «Volver a la X.Y.Z».
+- Si la versión nueva necesita paquetes del sistema que faltan, los instala sola.
+- Escritorio, Kodi y Batocera se actualizan desde adentro de cada uno, como siempre.
+- Sin probar en hardware real.
+
 ## 0.23.0
 - **App Android también para Android TV / Google TV:** la misma APK aparece en el menú de la tele (con su banner), no pide pantalla táctil, queda siempre horizontal y se maneja con el control remoto: las tarjetas y botones se marcan con borde blanco al pasar con las flechas, y la web de la RP abre en modo TV (CH+/CH−, colores, Atrás).
 - **RP-MIDI-Studio.html** (en el Release `exe-vX.Y.Z`): para usar la RP desde cualquier navegador sin instalar nada. Busca la RP sola (última dirección, cable USB, 192.168.4.1, midistudio.local) y abre su página; si no la encuentra, se escribe la dirección.
