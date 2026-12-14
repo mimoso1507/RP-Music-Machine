@@ -144,10 +144,51 @@ def disk_size(disk=None):
         return 0
 
 
-def reserved_for_others(reg, name):
+# microSD chica (menos de 200 GB, p. ej. 128 GB): RP MIDI Studio y Escritorio 16 GB, Kodi 8 GB; Batocera el resto.
+SMALL_CARD = 200 * 1000 ** 3
+SMALL_GB = {"midistudio": 16, "escritorio": 16, "kodi": 8}
+
+
+# tamanos.txt en la unidad «bootfs»: se edita en la PC justo después de quemar, antes del primer arranque.
+# Líneas «nombre=GB» (midistudio, escritorio, kodi). Si un sistema no aparece, va el tamaño automático.
+TAMANOS = os.path.join(BOOT, "tamanos.txt")
+
+
+def leer_tamanos(path=None):
+    out = {}
+    try:
+        with open(path or TAMANOS, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                line = line.split("#", 1)[0].strip()
+                if "=" not in line:
+                    continue
+                k, v = (x.strip().lower() for x in line.split("=", 1))
+                v = v.replace("gb", "").strip()
+                if k in SMALL_GB and v.isdigit() and 4 <= int(v) <= 512:
+                    out[k] = int(v)
+    except OSError:
+        pass
+    return out
+
+
+def datos_gb(name, disk_bytes=None, tamanos=None):
+    """Tamaño (GB) de la partición de datos de un sistema según el tamaño de la microSD. None = el resto."""
+    base = SYSTEMS[name].get("datos")
+    if base is None:
+        return None
+    pedido = (leer_tamanos() if tamanos is None else tamanos).get(name)
+    if pedido:
+        return pedido
+    size = disk_size() if disk_bytes is None else disk_bytes
+    if size and size < SMALL_CARD:
+        return SMALL_GB.get(name, base)
+    return base
+
+
+def reserved_for_others(reg, name, disk_bytes=None):
     """Bytes que hay que dejar libres para los sistemas que faltan (al dar «el resto» a uno)."""
-    return sum(SYSTEMS[k]["datos"] * GB + 600 * 1024 ** 2 for k in SYSTEMS
-               if not SYSTEMS[k].get("builtin") and k != name and k not in reg["sistemas"] and SYSTEMS[k]["datos"])
+    return sum(datos_gb(k, disk_bytes) * GB + 600 * 1024 ** 2 for k in SYSTEMS
+               if not SYSTEMS[k].get("builtin") and k != name and k not in reg["sistemas"] and datos_gb(k, disk_bytes))
 
 
 def add_logical(disk, size_bytes, ptype, align=2048):
@@ -465,8 +506,10 @@ class Installer:
         free = free_bytes(table(disk))
         if free < need:
             raise RuntimeError(f"Falta espacio: hacen falta {need // 1024 ** 2} MB y quedan {free // 1024 ** 2} MB")
-        data_size = (sysdef["datos"] * GB) if sysdef["datos"] else max(data["size"], free - boot["size"]
-                                                                       - reserved_for_others(reg, name) - 64 * 1024 ** 2)
+        dsize = disk_size(disk)
+        gb = datos_gb(name, dsize)
+        data_size = (gb * GB) if gb else max(data["size"], free - boot["size"]
+                                             - reserved_for_others(reg, name, dsize) - 64 * 1024 ** 2)
         data_size = max(data_size, data["size"])
         self._set(step="Creando las particiones", pct=50)
         boot_n = add_logical(disk, boot["size"], "c")
@@ -546,6 +589,55 @@ class Installer:
                 os.makedirs(fw, exist_ok=True)
                 with open(os.path.join(fw, "rp-ili9341.bin"), "wb") as f:
                     f.write(ILI9341_BIN)
+                kodi_media(r)
+
+
+KODI_AUTOSTART = """#!/bin/sh
+# RP MIDI Studio: la carpeta «multimedia» de Batocera (partición SHARE) se ve en Kodi como /storage/batocera.
+# Las memorias y discos USB los monta LibreELEC solo, en /var/media.
+(
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    DEV=$(blkid -L SHARE 2>/dev/null)
+    [ -n "$DEV" ] && break
+    sleep 1
+  done
+  if [ -n "$DEV" ]; then
+    mkdir -p /storage/batocera
+    mountpoint -q /storage/batocera || mount "$DEV" /storage/batocera
+    mkdir -p /storage/batocera/multimedia/videos /storage/batocera/multimedia/musica /storage/batocera/multimedia/fotos
+  fi
+)
+"""
+
+KODI_SOURCES = """<sources>
+  <video><default pathversion="1"></default>
+    <source><name>Videos (Batocera)</name><path pathversion="1">/storage/batocera/multimedia/videos/</path><allowsharing>true</allowsharing></source>
+  </video>
+  <music><default pathversion="1"></default>
+    <source><name>Música (Batocera)</name><path pathversion="1">/storage/batocera/multimedia/musica/</path><allowsharing>true</allowsharing></source>
+  </music>
+  <pictures><default pathversion="1"></default>
+    <source><name>Fotos (Batocera)</name><path pathversion="1">/storage/batocera/multimedia/fotos/</path><allowsharing>true</allowsharing></source>
+  </pictures>
+</sources>
+"""
+
+
+def kodi_media(storage):
+    """Kodi usa la carpeta «multimedia» de la partición de Batocera; así Kodi necesita poco espacio propio."""
+    cfg = os.path.join(storage, ".config")
+    os.makedirs(cfg, exist_ok=True)
+    auto = os.path.join(cfg, "autostart.sh")
+    old = open(auto).read() if os.path.exists(auto) else ""
+    if "storage/batocera" not in old:
+        with open(auto, "w") as f:
+            f.write((old.rstrip() + "\n\n" if old.strip() else "") + KODI_AUTOSTART)
+        os.chmod(auto, 0o755)
+    src = os.path.join(storage, ".kodi", "userdata", "sources.xml")
+    if not os.path.exists(src):
+        os.makedirs(os.path.dirname(src), exist_ok=True)
+        with open(src, "w") as f:
+            f.write(KODI_SOURCES)
 
 
 def auto_pending(d=AUTO_DIR):
@@ -586,6 +678,8 @@ def status():
         free = free_bytes(pt)
     except Exception:
         free = 0
-    return {"registro": reg, "catalogo": {k: {"name": v["name"], "datos": v.get("datos"), "builtin": v.get("builtin", False)}
+    dsize = disk_size()
+    return {"registro": reg, "catalogo": {k: {"name": v["name"], "datos": datos_gb(k, dsize) if not v.get("builtin") else v.get("datos"),
+                                              "builtin": v.get("builtin", False)}
                                           for k, v in SYSTEMS.items()},
             "libre": free, "disco": disk_size(), "imagenes": local_images()}

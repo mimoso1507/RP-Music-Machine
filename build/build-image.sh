@@ -131,6 +131,19 @@ dtoverlay=gpio-shutdown,gpio_pin=3,active_low=1,gpio_pull=up
 dtoverlay=disable-bt
 enable_uart=1
 EOF
+# Tamaños de los sistemas: se pueden cambiar en la PC después de quemar, antes del primer arranque.
+cat > "$BOOT/tamanos.txt" <<'EOF'
+# RP MIDI Studio: tamaño de cada sistema en GB.
+# Edita este archivo DESPUES de quemar la microSD y ANTES de ponerla en la Raspberry.
+# Quita el # de la linea que quieras cambiar y escribe el numero. Batocera se queda con el resto.
+# Si no cambias nada: microSD de menos de 200 GB = 16 / 16 / 8; de 200 GB o mas = 32 / 32 / 16.
+# Despues del primer arranque ya no sirve cambiarlo (las particiones ya estan hechas).
+#midistudio=16
+#escritorio=16
+#kodi=8
+EOF
+sed -i 's/$/\r/' "$BOOT/tamanos.txt"
+
 # Desde la 0.21.0 una sola imagen sirve para la organeta y para la caja completa: el perfil se cambia en
 # Ajustes (el DAC, la pantalla y el botón quedan activados; si no están conectados no molestan).
 CMD="$(head -n1 "$BOOT/cmdline.txt")"

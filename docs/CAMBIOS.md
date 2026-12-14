@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.25.0
+- **Tamaños según la microSD:** en tarjetas de menos de 200 GB (p. ej. 128 GB) RP MIDI Studio y Escritorio ocupan 16 GB y Kodi 8 GB; Batocera se queda con el resto. En 256 GB sigue igual (32 / 32 / 16).
+- **Elegir los tamaños al quemar:** la unidad «bootfs» trae `tamanos.txt`; se edita en la PC antes del primer arranque (`midistudio=`, `escritorio=`, `kodi=`).
+- **Kodi usa la carpeta `multimedia` de Batocera** (videos, musica, fotos) y ya trae esas fuentes; las memorias USB también aparecen.
+- Para cambiar los tamaños hay que quemar de nuevo la imagen «todo junto» 0.25.0 (Actualizar no reparte la tarjeta otra vez).
+- Sin probar en hardware real.
+
 ## 0.24.1
 - **Manual al día:** «Actualizar RP MIDI Studio» (Ajustes), apps para Android TV, Windows y el HTML sin instalar, el plano de soldaduras nuevo (cables rectos, sin cruces), el armado compacto en placa perforada y la caja de acrílico con imanes.
 - Se instala con Ajustes → Actualizar RP MIDI Studio desde la 0.24.0, sin volver a quemar la microSD.

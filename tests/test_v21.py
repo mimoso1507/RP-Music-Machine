@@ -118,3 +118,31 @@ def test_instalacion_automatica(tmp_path, monkeypatch):
     msgs = []
     sistemas.auto_install(FakeInst(), msgs.append)
     assert sistemas.auto_pending(str(tmp_path)) == [] and "Sistemas instalados" in msgs[-1]
+
+
+def test_tamanos_segun_tarjeta():
+    from midistudio import sistemas as s
+    g128, g256 = 128 * 1000 ** 3, 256 * 1000 ** 3
+    assert s.datos_gb("escritorio", g128, {}) == 16
+    assert s.datos_gb("kodi", g128, {}) == 8
+    assert s.datos_gb("batocera", g128, {}) is None
+    assert s.datos_gb("escritorio", g256, {}) == 32
+    assert s.datos_gb("kodi", g256, {}) == 16
+    assert s.datos_gb("kodi", g128, {"kodi": 12}) == 12
+
+
+def test_leer_tamanos(tmp_path):
+    from midistudio import sistemas as s
+    p = tmp_path / "tamanos.txt"
+    p.write_bytes(b"# hola\r\n#kodi=8\r\nescritorio = 24GB\r\nkodi=2\r\nbatocera=50\r\nmidistudio=20 # x\r\n")
+    assert s.leer_tamanos(str(p)) == {"escritorio": 24, "midistudio": 20}
+    assert s.leer_tamanos(str(tmp_path / "no")) == {}
+
+
+def test_kodi_media(tmp_path):
+    from midistudio import sistemas as s
+    s.kodi_media(str(tmp_path))
+    s.kodi_media(str(tmp_path))
+    auto = (tmp_path / ".config" / "autostart.sh").read_text()
+    assert auto.count("storage/batocera") >= 1 and auto.count("blkid") == 1
+    assert "multimedia" in (tmp_path / ".kodi" / "userdata" / "sources.xml").read_text()
