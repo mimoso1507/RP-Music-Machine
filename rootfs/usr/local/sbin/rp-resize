@@ -1,6 +1,7 @@
 #!/bin/bash
-# Primer arranque: agranda la raíz de RP MIDI Studio hasta 32 GB (no toda la microSD), para dejar
-# espacio a los demás sistemas del multiarranque. En tarjetas chicas usa toda la tarjeta.
+# Primer arranque: agranda la raíz de RP MIDI Studio hasta 32 GB (16 GB en microSD de menos de 200 GB),
+# no toda la tarjeta, para dejar espacio a los demás sistemas del multiarranque. En tarjetas chicas usa
+# toda la tarjeta. «midistudio=N» en bootfs/tamanos.txt (editado en la PC antes del primer arranque) manda.
 set -eu
 SRC="$(findmnt -no SOURCE /)"
 DISK="/dev/$(lsblk -no PKNAME "$SRC")"
@@ -8,7 +9,12 @@ NUM="${SRC##*[!0-9]}"
 SECT=$(cat "/sys/block/${DISK#/dev/}/size")
 START=$(cat "/sys/class/block/${SRC#/dev/}/start")
 SIZE=$(cat "/sys/class/block/${SRC#/dev/}/size")
-WANT=$((32 * 1024 * 1024 * 2))                       # 32 GiB en sectores de 512
+GB=32
+[ $((SECT * 512)) -lt 200000000000 ] && GB=16
+PEDIDO=$(sed -n 's/#.*//; s/[[:space:]]//g; s/[gG][bB]$//; s/^midistudio=\([0-9][0-9]*\)$/\1/p' \
+    /boot/firmware/tamanos.txt 2>/dev/null | tr -d '\r' | tail -n1)
+[ -n "$PEDIDO" ] && [ "$PEDIDO" -ge 8 ] && [ "$PEDIDO" -le 512 ] && GB=$PEDIDO
+WANT=$((GB * 1024 * 1024 * 2))                       # GiB en sectores de 512
 END=$((START + WANT))
 [ "$END" -gt $((SECT - 1)) ] && END=$((SECT - 1))
 NEW=$(( (END - START) / 2048 * 2048 ))
