@@ -409,6 +409,12 @@ TABS = [
     ("Instalar este archivo", "Aparece si hay una imagen en la carpeta RP-MIDI/sistemas de la microSD (la copias desde la PC) o subida aquí."),
     ("Arrancar", "Reinicia directo en ese sistema."),
     ("Subir imagen de un sistema", "Sube un .img, .img.gz, .img.xz o .zip desde el teléfono o la PC.")]),
+  ("ajustes-17", "Actualizar RP MIDI Studio",
+   "Pestaña <b>Ajustes</b> → «Actualizar RP MIDI Studio» (la última tarjeta).",
+   [("Buscar actualización", "Pregunta a GitHub cuál es la última versión. La RP necesita internet (conectada a tu red Wi-Fi)."),
+    ("Instalar X.Y.Z", "Baja solo el programa (unos 4 MB), revisa que llegó bien y lo cambia. El programa se reinicia solo y la página se recarga. Los otros sistemas, presets, SoundFonts, grabaciones y ajustes quedan igual: no se vuelve a quemar la microSD."),
+    ("Volver a la X.Y.Z", "Regresa a la versión anterior guardada, si la nueva da problemas."),
+    ("Subir actualización", "Sin internet en la RP: baja <code>rp-midistudio-programa-X.Y.Z.tar.gz</code> del Release vX.Y.Z en el teléfono o la PC y súbelo aquí.")]),
  ]),
 ]
 
@@ -475,6 +481,23 @@ TOPICS = """
 <tr><td>1 / 3</td><td>USB D+ / D− (un puerto del hub hacia el equipo)</td></tr><tr><td>4, 6, 7</td><td>I2S (GPIO18, 19, 21)</td></tr>
 <tr><td>9 / 12 / 10</td><td>Audio L / R / GND de audio (de la tarjeta USB)</td></tr><tr><td>14</td><td>botón GPIO3</td></tr><tr><td>13</td><td>libre</td></tr></table></div>
 <div class="box">El Bluetooth interno de la RP siempre está apagado en todos los sistemas; el Bluetooth va por el dongle TP-Link UB500.</div></article>
+<article><h3>Armado en placa perforada (diseño A, el más compacto)</h3>
+<p>Una placa de 36 × 23 agujeros (91 × 58 mm): arriba la pantalla enchufada a un header hembra de 14 pines, los 4 LEDs y los botones; abajo la RP boca abajo, el HDMI, el zumbador, el hub, el dongle y la tarjeta de sonido. Hay dos diseños más (una sola placa de 7 × 9 cm y dos placas tipo libro) en el archivo <code>Cartucho_RP_disenos.html</code>.</p>
+<img loading="lazy" src="/static/manual/placa-diseno-a.png" alt="Diseño A en placa perforada, las dos caras"></article>
+<article><h3>Caja de acrílico con imanes</h3>
+<p>Dos tapas de 97 × 64 mm salen de un pliego de 200 × 120 mm. Se arma con 4 tornillos M3 × 40 por las esquinas de la pantalla, con tuercas como separadores. La tapa de adelante lleva una ventana de 60 × 43 mm (el táctil no funciona a través del acrílico) y agujeros de 8 mm para los botones (pulsadores de 19 mm de alto). Atrás van ventilación y 4 imanes de neodimio de 10 mm pegados con silicón; en el equipo van 4 imanes con el polo contrario.</p>
+<img loading="lazy" src="/static/manual/caja-frente.png" alt="Caja armada, de frente">
+<img loading="lazy" src="/static/manual/caja-lado.png" alt="Caja de lado, por capas">
+<img loading="lazy" src="/static/manual/caja-plantilla.png" alt="Plantilla de corte del acrílico"></article>
+</section>
+
+<section id="apps"><h2>Apps: Android, Android TV, Windows y HTML</h2>
+<p class="lead">Las apps llevan el mismo número de versión que la imagen y buscan la RP solas (cable USB, última dirección, 192.168.4.1 o tu red).</p>
+<article><table><tr><th>App</th><th>Cómo se instala y usa</th></tr>
+<tr><td>Android (teléfono)</td><td>Se compila en Android Studio con el ZIP del proyecto (Build → Build APK). Se instala encima de la anterior. Vertical u horizontal, Wi-Fi y controladores Bluetooth o USB.</td></tr>
+<tr><td>Android TV / Google TV</td><td>La misma APK. Pásala a la tele con una memoria USB o «Send Files to TV» e instálala (activa «Fuentes desconocidas»). Aparece en el menú de apps con su banner, siempre horizontal; se maneja con las flechas y OK del control y la web abre en modo TV (CH+/CH− cambian de pestaña, Atrás vuelve).</td></tr>
+<tr><td>Windows (EXE)</td><td>Release <code>exe-vX.Y.Z</code> → <code>RP-MIDI-Studio-Setup-X.Y.Z.exe</code>. Se actualiza sola.</td></tr>
+<tr><td>HTML sin instalar</td><td>Release <code>exe-vX.Y.Z</code> → <code>RP-MIDI-Studio.html</code>. Ábrelo en cualquier navegador (PC, Mac, tablet) conectado al Wi-Fi de la RP o a tu red: busca la RP y abre su página. Si no la encuentra, escribe la dirección.</td></tr></table></article>
 </section>
 
 <section id="multiarranque"><h2>Varios sistemas en la microSD (multiarranque)</h2>
@@ -495,7 +518,7 @@ TOPICS = """
 <tr><td>En el Escritorio</td><td>Menú → Sistema → «Cambiar de sistema (RP)» reinicia con el menú.</td></tr>
 <tr><td>En Batocera o Kodi</td><td>El botón apaga. Al volver a encender, mantenlo para ver el menú.</td></tr></table>
 <div class="box"><b>Pantalla:</b> antes de saltar a otro sistema la RP mira si hay una pantalla en el HDMI. Si la hay, el sistema sale por HDMI; si no, se configura para salir por la pantallita (320 × 240). La salida por la pantallita en Batocera y Kodi está <b>en prueba</b>.</div>
-<div class="box"><b>Actualizar:</b> cada sistema se actualiza solo, sin reflashear la microSD: RP MIDI Studio con una imagen nueva, Batocera con su actualizador, Kodi (LibreELEC) desde sus ajustes y el Escritorio con <code>sudo apt full-upgrade</code>.</div></article>
+<div class="box"><b>Actualizar:</b> cada sistema se actualiza solo, sin reflashear la microSD: RP MIDI Studio en Ajustes → Actualizar RP MIDI Studio, Batocera con su actualizador, Kodi (LibreELEC) desde sus ajustes y el Escritorio con <code>sudo apt full-upgrade</code>.</div></article>
 </section>
 
 <section id="audio"><h2>Audio, Bluetooth y micrófono</h2>
@@ -599,7 +622,7 @@ code{{background:#171a5a;padding:1px 5px;border-radius:4px;font-size:12.5px}}
 <p class="lead">Pestañas de la web:</p>
 <nav class="toc">{''.join(toc)}</nav>
 <p class="lead">Temas:</p>
-<nav class="toc"><a href="#pantallita">Pantallita y HDMI</a><a href="#panel-30">Panel de 30 teclas (Config)</a><a href="#cartucho">Cartucho y soldaduras</a><a href="#multiarranque">Varios sistemas (multiarranque)</a><a href="#audio">Audio, Bluetooth y micrófono</a><a href="#panel-fisico">Panel anterior (v8.1)</a><a href="#carpetas">Carpetas</a><a href="#apendice">Apéndice</a></nav>
+<nav class="toc"><a href="#pantallita">Pantallita y HDMI</a><a href="#panel-30">Panel de 30 teclas (Config)</a><a href="#cartucho">Cartucho, soldaduras y caja</a><a href="#multiarranque">Varios sistemas (multiarranque)</a><a href="#audio">Audio, Bluetooth y micrófono</a><a href="#apps">Apps (Android, TV, Windows, HTML)</a><a href="#panel-fisico">Panel anterior (v8.1)</a><a href="#carpetas">Carpetas</a><a href="#apendice">Apéndice</a></nav>
 </section>
 {''.join(body)}
 {topics}
