@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.24.1
+- **Manual al día:** «Actualizar RP MIDI Studio» (Ajustes), apps para Android TV, Windows y el HTML sin instalar, el plano de soldaduras nuevo (cables rectos, sin cruces), el armado compacto en placa perforada y la caja de acrílico con imanes.
+- Se instala con Ajustes → Actualizar RP MIDI Studio desde la 0.24.0, sin volver a quemar la microSD.
+
 ## 0.24.0
 - **Actualizar RP MIDI Studio sin quemar la microSD** (Ajustes → Actualizar RP MIDI Studio): busca en GitHub la versión nueva, baja solo el programa (`rp-midistudio-programa-X.Y.Z.tar.gz`, unos 4 MB, con suma de comprobación) y lo cambia. Los otros sistemas, presets, SoundFonts, grabaciones y ajustes quedan igual. Necesita que la RP tenga internet (conectada a tu red Wi-Fi); sin internet, el archivo se baja en el teléfono o la PC y se sube desde la misma tarjeta.
 - Guarda la versión anterior: botón «Volver a la X.Y.Z».
