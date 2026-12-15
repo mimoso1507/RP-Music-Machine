@@ -21,7 +21,7 @@ def test_organeta_profile_turns_off_the_hardware(tmp_path, monkeypatch):
     d = c.data
     assert c.profile == "organeta"
     assert d["boot_mode"] == "config" and d["limits"]["sf_mb"] == 400          # el perfil manda sobre lo guardado
-    assert d["panel"]["enabled"] is False and d["panel"]["hardware"]["picolink"] is False
+    assert d["panel"]["enabled"] is False and d["metro4"]["enabled"] is False
     assert d["gpio"]["enabled"] is False and d["combo"]["enabled"] is False and d["display"]["enabled"] is False
     assert d["audio"]["rate"] == 44100 and d["audio"]["period"] == 64         # solo cambia la frecuencia
     assert d["reverb"]["on"] is False                                        # lo demás sí se respeta
@@ -42,3 +42,17 @@ def test_organeta_never_leaves_config_mode(tmp_path, monkeypatch):
     s.set_mode("live")
     __import__("time").sleep(0.2)
     assert s.mode == "config" and calls == [True]
+
+
+def test_migracion_026_quita_lo_viejo(tmp_path, monkeypatch):
+    monkeypatch.delenv("MIDISTUDIO_PERFIL", raising=False)
+    monkeypatch.setattr("midistudio.config.PROFILE_OVERRIDE", str(tmp_path / "no"))
+    monkeypatch.setattr("midistudio.config.PROFILE_PATH", str(tmp_path / "no2"))
+    p = tmp_path / "c.json"
+    p.write_text('{"panel": {"hardware": {"buttons": true, "leds": true, "mode_buttons": true, "picolink": true}},'
+                 '"gpio": {"enabled": true}, "display": {"enabled": false}, "metro4": {"enabled": false},'
+                 '"inputs": {"keys": {"KEY_LEFTSHIFT": "shift", "KEY_1": "f1", "KEY_SPACE": "sustain"}, "midi": []}}')
+    d = Config(str(p)).data
+    assert d["panel"]["hardware"] == {"buttons": False, "leds": False, "mode_buttons": False}
+    assert d["gpio"]["enabled"] is False and d["display"]["enabled"] is True and d["metro4"]["enabled"] is True
+    assert d["inputs"]["keys"] == {"KEY_SPACE": "sustain"} and d["cfg_version"] == 26 and d["audio"]["dac"] is False

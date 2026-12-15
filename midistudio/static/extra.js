@@ -329,7 +329,8 @@ function applyHardwareVisibility() {
   const tab = document.querySelector('#tabs button[data-tab="panel"]');
   if (tab) tab.hidden = hide;
   if (hide && $("#panel").classList.contains("on")) document.querySelector('#tabs button[data-tab="inicio"]').click();
-  $$("#controles .card").forEach((c) => { if (/Botón GPIO/.test(c.querySelector("h2")?.textContent || "")) c.hidden = hide; });
+  // El botón GPIO17 de las primeras versiones ya no existe en el cartucho (0.26.0)
+  $$("#controles .card").forEach((c) => { if (/Botón GPIO/.test(c.querySelector("h2")?.textContent || "")) c.hidden = true; });
   // «Pasar a modo LIVE» sobra con el dongle Bluetooth USB: el Wi-Fi y el Bluetooth no comparten antena
   $("#go-live").hidden = hide;
   $("#live-hint").hidden = hide;

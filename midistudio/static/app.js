@@ -50,8 +50,28 @@ $$("#tabs button").forEach((b) => b.addEventListener("click", () => {
   if (b.dataset.tab === "bluetooth") loadBt();
   if (b.dataset.tab === "panel") loadPanel();
   if (b.dataset.tab === "manual") { const f = $("#manual-frame"); if (f && !f.src) f.src = f.dataset.src; }
+  forceLandscape(b.dataset.tab === "piano" || b.dataset.tab === "mezcla");
   try { localStorage.setItem("tab", b.dataset.tab); } catch (e) {}
 }));
+
+// Piano y Mezcla son solo horizontales (0.26.0). En la app de Android la gira la app (RPApp); en el navegador del
+// teléfono se intenta con pantalla completa + screen.orientation.lock, y si el navegador no deja, sale «Gira el teléfono».
+let landscapeOwn = false;
+function forceLandscape(on) {
+  try { if (window.RPApp && RPApp.orientacion) { RPApp.orientacion(on ? "h" : ""); return; } } catch (e) {}
+  const phone = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 820;
+  if (!phone || !screen.orientation) return;
+  if (on) {
+    const lock = () => screen.orientation.lock("landscape").catch(() => {});
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen({ navigationUI: "hide" }).then(() => { landscapeOwn = true; lock(); }).catch(() => {});
+    } else lock();
+  } else {
+    try { screen.orientation.unlock(); } catch (e) {}
+    if (landscapeOwn && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    landscapeOwn = false;
+  }
+}
 
 function actionSelect(sel, value) {
   sel.innerHTML = "";
@@ -517,166 +537,43 @@ $("#panic").addEventListener("click", () => api("/api/action", { action: "panic"
 
 // ---------- panel ----------
 let PANEL = null;
-const FBTNS = Array.from({ length: 11 }, (_, i) => `f${i + 1}`);
-const PICOBTNS = ["pa", "pb"].flatMap((p) => Array.from({ length: 23 }, (_, i) => `${p}${i + 1}`));
-const BTN_LABEL = (k) => (k.startsWith("pa") ? `Pico A ${k.slice(2)}` : k.startsWith("pb") ? `Pico B ${k.slice(2)}` : `Botón ${k.slice(1)}`);
-
-function actionRow(key, value, label) {
-  const [name, arg] = (value || "none").split(":");
-  const sel = actionSelect(el("select", { "data-key": key }), name);
-  const box = el("span");
-  const upd = () => { box.innerHTML = ""; const a = argInput(sel.value, +arg || 1); if (a) box.append(a); };
-  sel.addEventListener("change", upd);
-  upd();
-  const row = el("div", { class: "pmrow" }, el("b", {}, label || BTN_LABEL(key)), sel, box);
-  row.read = () => { const a = box.querySelector("input"); return a ? `${sel.value}:${a.value}` : sel.value; };
-  row.key = key;
-  return row;
-}
-function renderPanelButtons() {
-  const mode = $("#pm-edit").value;
-  const cur = Object.assign({}, PANEL.buttons["*"] || {}, PANEL.buttons[mode] || {});
-  const fill = (box, keys) => { box.innerHTML = ""; PANEL._rows = PANEL._rows || {}; return keys.map((k) => { const r = actionRow(k, cur[k]); box.append(r); return r; }); };
-  PANEL._rowsF = fill($("#pm-buttons"), FBTNS);
-  PANEL._rowsP = fill($("#pm-pico"), PICOBTNS);
-  const curC = Object.assign({}, (PANEL.ctrl_buttons || {})["*"] || {}, (PANEL.ctrl_buttons || {})[mode] || {});
-  const fillC = (box, keys) => { box.innerHTML = ""; return keys.map((k) => { const r = actionRow(k, curC[k]); box.append(r); return r; }); };
-  PANEL._rowsC = fillC($("#pm-ctrl"), FBTNS);
-  PANEL._rowsCP = fillC($("#pm-ctrl-pico"), PICOBTNS);
-}
 async function loadPanel() {
   PANEL = await api("/api/panel");
-  const ps = $("#pm-edit");
-  if (!ps.options.length) PANEL.modes.forEach(([k, t]) => ps.append(el("option", { value: k }, t)));
-  ps.value = ps.value || PANEL.mode;
-  ps.onchange = renderPanelButtons;
-  renderPanelButtons();
-  $("#pm-shift").innerHTML = "";
-  PANEL._rowsS = FBTNS.map((k) => { const r = actionRow(k, PANEL.shift_map[k]); $("#pm-shift").append(r); return r; });
   const mb = $("#panel-modes");
   mb.innerHTML = "";
   PANEL.modes.forEach(([k, t], i) => mb.append(el("button", { class: k === PANEL.mode ? "primary" : "", onclick: async () => { await api("/api/action", { action: "panel_mode", arg: i + 1 }); loadPanel(); } }, t)));
-  const vb = $("#panel-virtual");
-  vb.innerHTML = "";
-  ["shift", "ctrl", ...FBTNS].forEach((k) => vb.append(el("button", { class: "small", onclick: () => api("/api/panel/button", { name: k }) }, k === "shift" ? "SHIFT" : k === "ctrl" ? "CTRL" : k.slice(1))));
-  const sl = $("#pm-sliders");
-  sl.innerHTML = "";
-  for (const [key, target] of Object.entries(PANEL.sliders)) sl.append(sliderRow(key, target));
   $("#pm-quant").value = PANEL.quantize;
-  $("#pm-metro").value = String(PANEL.metro_leds);
-  $("#pm-buzzer").checked = PANEL.buzzer;
-  $("#pm-invx").checked = PANEL.joystick.invert_x;
-  $("#pm-invy").checked = PANEL.joystick.invert_y;
-  renderInputs();
+  $("#hw-display").checked = !!PANEL.display_enabled;
+  $("#hw-metro4").checked = !!PANEL.metro4;
+  $("#hw-rpbuzzer").checked = !!PANEL.rp_buzzer;
+  $("#hw-dac").checked = !!PANEL.dac;
+  $("#hw-state").textContent = PANEL.reboot_needed ? "Reinicia la RP (apágala y enciéndela) para que el cambio del DAC se aplique." : "";
   loadRecs();
 }
-function sliderRow(key, target) {
-  const sel = el("select", {}, ...Object.entries(PANEL.slider_targets).map(([k, t]) => el("option", { value: k, selected: k === target }, t)));
-  const name = el("input", { value: key, class: "arg", style: "width:140px", title: "Dispositivo:CC, por ejemplo RP-PICO-A:21" });
-  const row = el("div", { class: "pmrow" }, name, sel, el("button", { class: "small danger", onclick: () => row.remove() }, "Quitar"));
-  row.read = () => [name.value.trim(), sel.value];
-  return row;
-}
-$("#pm-slider-add").addEventListener("click", () => $("#pm-sliders").append(sliderRow("RP-PICO-A:21", "none")));
-$("#pm-slider-save").addEventListener("click", async () => {
-  const sliders = {};
-  $$("#pm-sliders .pmrow").forEach((r) => { const [k, v] = r.read(); if (k) sliders[k] = v; });
-  await api("/api/panel", { sliders });
-  toast("Sliders guardados");
-});
-$("#pm-save").addEventListener("click", async () => {
-  const mode = $("#pm-edit").value;
-  const buttons = JSON.parse(JSON.stringify(PANEL.buttons));
-  buttons[mode] = {};
-  [...PANEL._rowsF, ...PANEL._rowsP].forEach((r) => { const v = r.read(); if (v !== "none") buttons[mode][r.key] = v; });
-  const ctrl_buttons = JSON.parse(JSON.stringify(PANEL.ctrl_buttons || {}));
-  ctrl_buttons[mode] = {};
-  [...PANEL._rowsC, ...PANEL._rowsCP].forEach((r) => { const v = r.read(); if (v !== "none") ctrl_buttons[mode][r.key] = v; });
-  const shift_map = {};
-  PANEL._rowsS.forEach((r) => { const v = r.read(); if (v !== "none") shift_map[r.key] = v; });
-  await api("/api/panel", { buttons, ctrl_buttons, shift_map });
-  toast("Botones guardados");
-  loadPanel();
-});
 $("#pm-opts-save").addEventListener("click", async () => {
-  await api("/api/panel", { quantize: $("#pm-quant").value, metro_leds: +$("#pm-metro").value, buzzer: $("#pm-buzzer").checked,
-    joystick: { invert_x: $("#pm-invx").checked, invert_y: $("#pm-invy").checked } });
+  await api("/api/panel", { quantize: $("#pm-quant").value });
   toast("Opciones guardadas");
 });
-// ---------- entradas (teclado HID y MIDI USB -> botones del panel) ----------
-const BTN_NAMES = { shift: "SHIFT", ctrl: "CTRL", sustain: "Sustain", joy_up: "Joystick arriba", joy_down: "Joystick abajo",
-  joy_left: "Joystick izquierda", joy_right: "Joystick derecha", mode_btn: "Botón MODO", enter_btn: "Botón ENTER", pedal1: "Pedal 1", pedal2: "Pedal 2",
-  matrix_btn: "Botón miniatura", buzzer_btn: "Botón zumbador", leds_btn: "Botón LEDs", screen_btn: "Botón pantalla" };
-const btnName = (k) => BTN_NAMES[k] || (k.startsWith("f") ? `Botón ${k.slice(1)}` : k);
-function renderInputs() {
-  const box = $("#inp-list");
-  box.innerHTML = "";
-  for (const b of PANEL.input_buttons) {
-    const keys = Object.entries(PANEL.inputs.keys).filter(([, v]) => v === b).map(([k]) => k.replace("KEY_", ""));
-    const midi = PANEL.inputs.midi.filter((m) => m.button === b).map((m) => `${m.type.toUpperCase()} ${m.num}${m.device ? " · " + m.device : ""}`);
-    const save = async () => { await api("/api/panel", { inputs: PANEL.inputs }); renderInputs(); };
-    box.append(el("div", { class: "pmrow" }, el("b", { style: "min-width:130px" }, btnName(b)),
-      el("span", { class: "grow" }, [...keys, ...midi].join(", ") || "—"),
-      el("button", { class: "small", onclick: async (e) => {
-        const r = await learn("key", e.target); if (!r) return toast("No llegó ninguna tecla");
-        PANEL.inputs.keys[r.key] = b; save(); } }, "Tecla"),
-      el("button", { class: "small", onclick: async (e) => {
-        const r = await learn("midi", e.target); if (!r) return toast("No llegó ningún evento MIDI");
-        PANEL.inputs.midi.push({ device: r.device, type: r.type, ch: r.ch, num: r.num, button: b }); save(); } }, "MIDI"),
-      el("button", { class: "small danger", onclick: () => {
-        for (const k of Object.keys(PANEL.inputs.keys)) if (PANEL.inputs.keys[k] === b) delete PANEL.inputs.keys[k];
-        PANEL.inputs.midi = PANEL.inputs.midi.filter((m) => m.button !== b); save(); } }, "Quitar")));
-  }
-  $("#hw-buttons").checked = PANEL.hardware.buttons;
-  $("#hw-leds").checked = PANEL.hardware.leds;
-  $("#hw-modebtn").checked = !!PANEL.hardware.mode_buttons;
-  $("#hw-picolink").checked = !!PANEL.hardware.picolink;
-  const pl = PANEL.pico_link;
-  $("#picolink-state").textContent = !PANEL.hardware.picolink ? "" : PANEL.reboot_needed ? "Reinicia la RP para activar el UART."
-    : pl && pl.alive ? "Enlace activo: las Pico contestan." : "Esperando a las Pico por el UART…";
-  $("#keys-rot").checked = !!PANEL.keys_rot;
-  $("#hw-display").checked = !!PANEL.display_enabled;
-  $("#hw-buzzer").checked = !!PANEL.buzzer;
-  $("#led-main").checked = PANEL.main_on !== false;
-  $("#led-matrix").checked = PANEL.matrix_on !== false;
-  $("#led-bright").value = Math.round((PANEL.brightness || 0.3) * 100);
-  $("#led-bright-v").textContent = $("#led-bright").value;
-  const mc = $("#metro-colors");
-  mc.innerHTML = "";
-  const hex = (c) => "#" + c.map((x) => x.toString(16).padStart(2, "0")).join("");
-  for (let i = 0; i < 4; i++) {
-    const c = (PANEL.metro_colors || [])[i] || (i ? [0, 255, 0] : [255, 0, 0]);
-    mc.append(el("label", {}, `Tiempo ${i + 1} `, el("input", { type: "color", value: hex(c), class: "metro-color" })));
-  }
-}
-$("#keys-rot").addEventListener("change", (e) => api("/api/panel", { keys_rot: e.target.checked }));
-$("#led-main").addEventListener("change", (e) => api("/api/panel", { main_on: e.target.checked }));
-$("#led-matrix").addEventListener("change", (e) => api("/api/panel", { matrix_on: e.target.checked }));
-$("#led-bright").addEventListener("input", (e) => { $("#led-bright-v").textContent = e.target.value; });
-$("#led-bright").addEventListener("change", (e) => api("/api/panel", { brightness: e.target.value / 100 }));
 async function saveHardware() {
-  return await api("/api/panel", { display_enabled: $("#hw-display").checked, buzzer: $("#hw-buzzer").checked,
-    hardware: { buttons: $("#hw-buttons").checked, leds: $("#hw-leds").checked, mode_buttons: $("#hw-modebtn").checked, picolink: $("#hw-picolink").checked } });
+  return await api("/api/panel", { display_enabled: $("#hw-display").checked, metro4: $("#hw-metro4").checked,
+    rp_buzzer: $("#hw-rpbuzzer").checked, dac: $("#hw-dac").checked });
 }
 $("#hw-save").addEventListener("click", async () => {
   const r = await saveHardware();
-  toast(r && r.reboot_needed ? "Guardado. Reinicia la RP (apágala y enciéndela) para activar el UART." : "Guardado. Se aplica al reiniciar el programa.");
+  toast(r && r.reboot_needed ? "Guardado. Reinicia la RP (apágala y enciéndela) para el DAC." : "Guardado. Se aplica al reiniciar el programa.");
+  loadPanel();
 });
 $("#hw-restart").addEventListener("click", async () => {
   await saveHardware();
   toast("Reiniciando el programa… vuelve a abrir la página en 20 segundos");
   api("/api/system/restart-app", {}).catch(() => {});
 });
-$("#metro-save").addEventListener("click", async () => {
-  await api("/api/panel", { metro_colors: [...document.querySelectorAll(".metro-color")].map((i) => i.value) });
-  toast("Colores guardados");
-});
 
 async function loadRecs() {
   const box = $("#rec-list");
   const list = await api("/api/recordings");
   box.innerHTML = "";
-  if (!list.length) box.append(el("p", { class: "hint" }, "Todavía no hay grabaciones. Botón 10 en Sintetizador o Estilos, botón 1 en Grabador."));
+  if (!list.length) box.append(el("p", { class: "hint" }, "Todavía no hay grabaciones. Graba desde la pestaña Grabador o con el botón Grabar de la pantallita."));
   for (const f of list) box.append(el("div", { class: "item" }, el("div", { class: "grow" }, el("b", {}, f.name), el("small", {}, ` ${f.kb} KB`)),
     el("a", { href: `/api/recordings/${f.name}`, class: "small", download: f.name }, "Bajar"),
     el("button", { class: "small danger", onclick: () => api(`/api/recordings/${f.name}`, undefined, "DELETE").then(loadRecs) }, "Borrar")));

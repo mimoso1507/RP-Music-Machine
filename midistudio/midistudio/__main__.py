@@ -20,6 +20,10 @@ def main():
 
     def stop(*_):
         cfg.save_now()
+        try:
+            studio.metro4.off()            # que no se queden prendidos con la RP apagada
+        except Exception:
+            pass
         studio.synth.stop()
         sys.exit(0)
     signal.signal(signal.SIGTERM, stop)

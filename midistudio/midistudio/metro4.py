@@ -78,3 +78,36 @@ class Metro4:
 
     def stopped(self):
         self.show(-1)
+
+    def off(self):
+        """Negro (antes de apagar o reiniciar)."""
+        self.beat = -1
+        if not self.strip:
+            return
+        try:
+            for i in range(4):
+                self.strip.set(i, (0, 0, 0))
+            self.strip.show()
+        except Exception:
+            log.exception("Error al apagar el metrónomo de 4 LEDs")
+
+
+def apagar(pin=13, count=8):
+    """Deja los LEDs en negro (al encender y al apagar la RP: los WS2812B guardan el último color mientras les llegue
+    corriente, aunque la RP esté apagada; con batería eso la gasta)."""
+    try:
+        from .leds import Ws281xStrip
+        strip = Ws281xStrip(count, pin)
+        for i in range(count):
+            strip.set(i, (0, 0, 0))
+        strip.show()
+        return True
+    except Exception as e:
+        log.warning("No se pudieron apagar los LEDs: %s", e)
+        return False
+
+
+if __name__ == "__main__":
+    import sys
+    if sys.argv[1:2] == ["apagar"]:
+        apagar()

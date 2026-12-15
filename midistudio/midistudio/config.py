@@ -84,9 +84,11 @@ PROFILES = {
         "boot_mode": "config",
         "gpio": {"enabled": False},
         "combo": {"enabled": False},
-        "panel": {"enabled": False, "hardware": {"buttons": False, "leds": False, "picolink": False},
+        "panel": {"enabled": False, "hardware": {"buttons": False, "leds": False},
                   "buzzer": {"enabled": False}},
         "display": {"enabled": False},
+        "metro4": {"enabled": False},
+        "rp_buzzer": {"enabled": False},
         "limits": {"sf_mb": 400},
         "audio": {"rate": 44100},      # la PSR-E363 es una tarjeta USB de 44,1 kHz / 16 bits / estéreo
     },
@@ -147,6 +149,7 @@ DEFAULTS = {
     "audio": {
         "device": "auto",         # auto = según «order»: la organeta, otra tarjeta USB y al final el DAC I2S
         "order": ["organeta", "usb", "dac"],
+        "dac": False,             # DAC I2S (PCM5102A) opcional: solo si lo soldaste (Panel → Qué hardware tiene tu RP)
         "rate": 48000,
         "period": 64,             # 64 muestras x 3 periodos = 4 ms a 48 kHz
         "periods": 3,
@@ -166,17 +169,12 @@ DEFAULTS = {
     "bluetooth": {"devices": {}},
     "mappings": [],
     "combo": {"enabled": True, "notes": [36, 96], "hold_ms": 1000, "action": "mode_toggle"},
-    "gpio": {"enabled": True, "pin": 17, "long_ms": 1000,
+    "gpio": {"enabled": False, "pin": 17, "long_ms": 1000,
              "short_action": "none", "long_action": "mode_toggle"},
     # Entradas que se comportan como botones del panel (mantener apretado vale: SHIFT, CTRL).
     # Botones: shift, ctrl, f1..f11, sustain, pa1..pa23, pb1..pb23, joy_up/down/left/right.
     "inputs": {
-        "keys": {"KEY_LEFTSHIFT": "shift", "KEY_RIGHTSHIFT": "shift",
-                 "KEY_LEFTCTRL": "ctrl", "KEY_RIGHTCTRL": "ctrl",
-                 "KEY_1": "f1", "KEY_2": "f2", "KEY_3": "f3", "KEY_4": "f4", "KEY_5": "f5",
-                 "KEY_6": "f6", "KEY_7": "f7", "KEY_8": "f8", "KEY_9": "f9", "KEY_0": "f10",
-                 "KEY_MINUS": "f11", "KEY_SPACE": "sustain",
-                 "KEY_UP": "joy_up", "KEY_DOWN": "joy_down", "KEY_LEFT": "joy_left", "KEY_RIGHT": "joy_right"},
+        "keys": {"KEY_SPACE": "sustain"},
         # {"device": "", "type": "note|cc|pc", "ch": 0 (todos), "num": 36, "button": "f1"}
         "midi": [],
     },
@@ -198,7 +196,8 @@ DEFAULTS = {
     "panel": {
         "enabled": True,
         # Qué hardware hay conectado a la Pi. Sin botones soldados: teclado HID y MIDI USB.
-        "hardware": {"buttons": False, "leds": False, "picolink": True},   # sin LEDs ni botones: se activan en la web si los conectas
+        # Restos de cajas viejas (antes de la 0.26.0): botones soldados y tira de LEDs. El cartucho actual no los tiene.
+        "hardware": {"buttons": False, "leds": False, "mode_buttons": False},
         "mode": "synth",          # synth | styles | looper | sampler | recorder
         # Pines GPIO (numeración BCM) de los 13 botones directos
         "pins": {"shift": 17, "ctrl": 4, "f1": 2, "f2": 6, "f3": 14, "f4": 15, "f5": 16, "f6": 18,
@@ -211,7 +210,6 @@ DEFAULTS = {
         "alt_keys": {"19": "screen_save", "20": "screen_load", "21": "screen_mode", "22": "screen_effects",
                      "23": "nav_toggle", "24": "mode_toggle", "27": "metro_visual_toggle"},
         "keys_rot": False,            # teclado girado 90º en sentido horario (solo cambia el orden de las notas)
-        "picolink": {"port": "/dev/serial0", "baud": 230400},
         "mode_pick_ms": 6000,     # sin confirmar en este tiempo, se cancela la elección
         "mode_hold_ms": 2500,     # mantener el botón MODO este tiempo = entrar al modo elegido
         "nav_hold_ms": 1500,      # SHIFT sostenido = navegar la pantalla con el joystick
@@ -323,17 +321,47 @@ DEFAULTS = {
     "module_profiles": [],               # perfiles de módulos guardados por ti: [{"name", "modules"}]
     "module_profile": "Completo",
     # Metrónomo de 4 LEDs WS2812B en el cartucho (GPIO13) y su botón de brillo (GPIO16)
-    "metro4": {"enabled": False, "pin": 13, "btn_pin": 16, "level": 1,
+    "metro4": {"enabled": True, "pin": 13, "btn_pin": 16, "level": 1,
                "colors": ["#ff0000", "#00ff00", "#00ff00", "#00ff00"]},
     # Zumbador activo de la RP (GPIO27): avisos del sistema
-    "rp_buzzer": {"enabled": False, "pin": 27},
+    "rp_buzzer": {"enabled": True, "pin": 27},
     # Caja de ritmos: 8 instrumentos x 16 pasos, patrones A y B
     "drums": {"pattern": "A", "fill": False, "volume": 100, "swing": 0, "patterns": {}},
     # Reproductor de música
     "player": {"mode": "normal", "folder": "", "volume": 80, "output": "bt"},   # bt = audífonos/bocina Bluetooth si hay
     # Pantallita: tema de color y qué muestra cuando alguien usa la web
     "screen": {"theme": "azul", "split_view": True, "hdmi": "off"},
+    "cfg_version": 26,
 }
+
+# Teclas HID que la 0.25 y anteriores mandaban a los botones viejos (SHIFT, CTRL, f1-f11, joystick)
+_OLD_INPUT_KEYS = {"KEY_LEFTSHIFT", "KEY_RIGHTSHIFT", "KEY_LEFTCTRL", "KEY_RIGHTCTRL", "KEY_1", "KEY_2", "KEY_3",
+                   "KEY_4", "KEY_5", "KEY_6", "KEY_7", "KEY_8", "KEY_9", "KEY_0", "KEY_MINUS",
+                   "KEY_UP", "KEY_DOWN", "KEY_LEFT", "KEY_RIGHT"}
+
+
+def migrate_026(data, profile=""):
+    """0.26.0: se quita lo que no coincide con el cartucho actual (botones soldados, tira de LEDs, enlace UART,
+    SHIFT/CTRL/f1-f11) y se encienden de fábrica la pantallita, el metrónomo de 4 LEDs y el zumbador."""
+    if data.get("cfg_version", 0) >= 26:
+        return data
+    pc = data.get("panel", {})
+    pc["hardware"] = {"buttons": False, "leds": False, "mode_buttons": False}
+    pc.pop("picolink", None)
+    data.get("gpio", {})["enabled"] = False
+    keys = data.get("inputs", {}).get("keys", {})
+    for k in list(keys):
+        if k in _OLD_INPUT_KEYS:
+            del keys[k]
+    data.get("inputs", {})["midi"] = [m for m in data.get("inputs", {}).get("midi", [])
+                                      if m.get("button") in ("sustain",)]
+    if not profile:
+        data.setdefault("display", {})["enabled"] = True
+        data.setdefault("metro4", {})["enabled"] = True
+        data.setdefault("rp_buzzer", {})["enabled"] = True
+    data.setdefault("audio", {}).setdefault("dac", False)
+    data["cfg_version"] = 26
+    return data
 
 
 def _merge(base, extra):
@@ -362,7 +390,8 @@ class Config:
             if isinstance(old_leds, dict) and old_leds.get("layout") != LED_LAYOUT_VERSION:
                 for k in LED_LAYOUT_KEYS:                   # cadena de LEDs de una caja anterior: se usa la nueva
                     old_leds.pop(k, None)
-            self.data = _merge(self.base, saved)
+            saved.setdefault("cfg_version", 0)
+            self.data = migrate_026(_merge(self.base, saved), self.profile)
             for k, v in (PROFILES.get(self.profile) or {}).items():
                 if k in ("boot_mode", "limits"):
                     self.data[k] = copy.deepcopy(v)        # el perfil manda sobre lo guardado

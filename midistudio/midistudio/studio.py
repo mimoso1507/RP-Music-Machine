@@ -6,7 +6,7 @@ import os
 import threading
 import time
 
-from . import alsaseq, hardware, picolink
+from . import alsaseq, hardware
 from .bluetooth import Bluetooth
 from .buzzer import Buzzer
 from .chord import detect_chord
@@ -216,7 +216,7 @@ class Studio(V21Mixin, ModesMixin):
             if self.display.ok and not self.cfg["display"]["touch"]["calibrated"] and self.display.tspi:
                 self.ui.open("calib")
             self._safe("zumbador", self.buzzer.play, "boot")
-        self._safe("enlace de las Pico", self.setup_picolink)
+        self._safe("Bluetooth interno y DAC", self.setup_boot_hw)
         self._safe("0.21.0", self.start_v21)
         self._safe("conexión USB con la app", self.setup_usb_app)
         self._safe("Bluetooth", self.bt.start)
@@ -227,28 +227,12 @@ class Studio(V21Mixin, ModesMixin):
         threading.Thread(target=self._wifi_watch, daemon=True, name="wifi").start()
         threading.Thread(target=self._bt_watch, daemon=True, name="btusb").start()
 
-    picolink = None
+    def setup_boot_hw(self):
+        """config.txt: Bluetooth interno siempre apagado y el DAC I2S solo si está marcado (Panel → hardware)."""
+        self.boot_reboot = hardware.set_boot_hw(bool(self.cfg["audio"].get("dac")))
+        return self.boot_reboot
 
-    def setup_picolink(self):
-        """Enlace UART con las Pico: se enciende en la web (Panel, hardware). Cambia config.txt y pide reiniciar la RP."""
-        pc = self.cfg["panel"]
-        if self.picolink:
-            self.picolink.stop()
-            self.picolink = None
-        self.leds.link_state = None
-        on = bool(pc["hardware"].get("picolink"))
-        self.picolink_reboot = hardware.set_pico_uart(on)
-        if on and pc["enabled"]:
-            lk = pc.get("picolink", {})
-            link = picolink.PicoLink(self, lk.get("port", "/dev/serial0"), int(lk.get("baud", picolink.BAUD_DEFAULT)))
-            try:
-                link.start()
-                self.picolink = link
-            except OSError as e:
-                log.warning("UART de las Pico no disponible (¿falta reiniciar tras activarlo?): %s", e)
-        return self.picolink_reboot
-
-    picolink_reboot = False
+    boot_reboot = False
     usb_app_reboot = False
 
     def setup_usb_app(self):

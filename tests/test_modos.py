@@ -979,15 +979,6 @@ def test_metronome_led_colors_are_configurable(st, client):
     assert f[0] > 0 and f[2] > 0 and f[1] == 0
 
 
-def test_hardware_switches_and_restart(st, client):
-    r = client.post("/api/panel", json={"hardware": {"mode_buttons": True, "leds": True}, "display_enabled": True})
-    assert r.get_json()["ok"]
-    j = client.get("/api/panel").get_json()
-    assert j["hardware"]["mode_buttons"] and j["hardware"]["leds"] and j["display_enabled"]
-    assert "mode_btn" in j["input_buttons"] and "enter_btn" in j["input_buttons"]
-    assert client.post("/api/panel/button", json={"name": "mode_btn"}).get_json()["ok"]
-
-
 def test_fixed_panel_buttons_toggle_lights_buzzer_and_screen(st):
     lc = st.leds.cfg
     assert lc["count"] == 54 and len(lc["matrix"]) == 30 and lc["brightness"] == 0.3

@@ -140,7 +140,7 @@ systemctl --global disable fluidsynth.service 2>/dev/null || true
 rm -f /etc/systemd/user/default.target.wants/fluidsynth.service
 
 # --- Servicios ---------------------------------------------------------------
-systemctl enable midistudio.service midistudio-wifi.service midistudio-usb.service midistudio-diag.service cpu-performance.service bluetooth.service NetworkManager.service
+systemctl enable midistudio.service rp-leds-apagar.service midistudio-wifi.service midistudio-usb.service midistudio-diag.service cpu-performance.service bluetooth.service NetworkManager.service
 systemctl enable rtirq.service 2>/dev/null || true
 # Multiarranque: el selector solo actúa si hay otros sistemas instalados (registro en bootfs/RP-SISTEMAS)
 systemctl enable rp-selector.service

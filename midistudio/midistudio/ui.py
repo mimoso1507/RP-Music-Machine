@@ -403,6 +403,10 @@ class Ui:
                     self.cursor = n
                     if w["kind"] == "slider":
                         self._slider_x(w, x)
+                    elif w["kind"] == "strip" and 55 <= y <= 165:      # tocar la barra = poner el volumen ahí
+                        ch = int(w["id"][4:])
+                        self.s.player.set_volume(ch, 1.27 * max(0, min(100, 160 - y)) / 100)
+                        self.dirty = True
                     else:
                         self._activate(w)
                     return
@@ -675,7 +679,7 @@ class Ui:
             d.rectangle((x0, 160 - h, x0 + 14, 160), fill=(90, 90, 100) if muted else GREEN)
             d.text((w["r"][0] + 18, 46), str(ch + 1), font=font(11, True), fill=DIM if muted else TEXT, anchor="mm")
             d.text((w["r"][0] + 18, 172), CH_NAMES[ch][:6], font=font(9), fill=DIM, anchor="mm")
-        d.text((8, 196), "◀▶ canal   ▲▼ volumen   CTRL = silenciar", font=font(10), fill=DIM)
+        d.text((8, 196), "Toca la barra = volumen · el número = silenciar", font=font(10), fill=DIM)
 
     def _draw_info(self, d, info):
         self._header(d, "Sistema", info)

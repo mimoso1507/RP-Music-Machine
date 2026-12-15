@@ -489,44 +489,6 @@ def test_default_has_no_soldered_buttons(st):
     assert st.pbuttons is None and st.cfg["panel"]["hardware"]["buttons"] is False
 
 
-def test_keyboard_shift_plus_number_opens_screens(st):
-    key(st, "KEY_LEFTSHIFT", True)
-    key(st, "KEY_8", True)
-    key(st, "KEY_8", False)
-    key(st, "KEY_LEFTSHIFT", False)
-    assert st.ui.screen == "save"
-    key(st, "KEY_LEFTSHIFT", True)          # SHIFT corto = volver
-    key(st, "KEY_LEFTSHIFT", False)
-    assert st.ui.screen == "home"
-
-
-def test_keyboard_numbers_are_function_buttons(st):
-    st.set_panel_mode("styles", quiet=True)
-    key(st, "KEY_4", True)
-    key(st, "KEY_4", False)
-    assert st.style.main == "main_b"
-
-
-def test_keyboard_ctrl_accepts_in_a_screen(st):
-    st.ui.open("mode")
-    key(st, "KEY_DOWN", True)
-    key(st, "KEY_DOWN", False)
-    key(st, "KEY_LEFTCTRL", True)
-    key(st, "KEY_LEFTCTRL", False)
-    assert st.pmode == "styles"
-
-
-def test_keyboard_arrows_are_the_joystick(st):
-    st.set_panel_mode("styles", quiet=True)
-    t0 = st.style.tempo
-    key(st, "KEY_UP", True)
-    key(st, "KEY_UP", False)
-    assert st.style.tempo == t0 + 1
-    key(st, "KEY_RIGHT", True)
-    key(st, "KEY_RIGHT", False)
-    assert st.style.key == 1
-
-
 def test_keyboard_space_is_sustain(st):
     calls = []
     st.synth.cmds = lambda lines: calls.append(list(lines))
@@ -570,20 +532,19 @@ def test_pico_notes_can_map_to_panel_buttons_too(st):
     assert st.cfg["transpose"] == -1
 
 
-def test_web_inputs_and_hardware_toggle(client, st):
+def test_web_hardware_del_cartucho(client, st, monkeypatch, tmp_path):
+    """0.26.0: solo lo que tiene el cartucho: pantallita, metrónomo de 4 LEDs, zumbador y DAC opcional."""
+    cfgtxt = tmp_path / "config.txt"
+    cfgtxt.write_text("dtparam=spi=on\ndtoverlay=disable-bt\n")
+    monkeypatch.setenv("MIDISTUDIO_BOOT_CONFIG", str(cfgtxt))
     j = client.get("/api/panel").get_json()
-    assert j["inputs"]["keys"]["KEY_LEFTSHIFT"] == "shift" and "f11" in j["input_buttons"]
-    r = client.post("/api/panel", json={"inputs": {"keys": {"KEY_Q": "f1", "KEY_W": "no-existe"},
-                                                   "midi": [{"device": "X", "type": "note", "num": 50, "button": "joy_up"},
-                                                            {"type": "bad", "button": "f1"}]},
-                                        "hardware": {"leds": False}})
-    assert r.get_json()["ok"]
-    assert st.cfg["inputs"]["keys"] == {"KEY_Q": "f1"}
-    assert st.cfg["inputs"]["midi"] == [{"device": "X", "type": "note", "ch": 0, "num": 50, "button": "joy_up"}]
-    assert st.cfg["panel"]["hardware"]["leds"] is False
-    assert client.post("/api/panel/button", json={"name": "shift", "pressed": True}).get_json()["ok"]
-    assert st.panel.shift
-    client.post("/api/panel/button", json={"name": "shift", "pressed": False})
+    assert j["metro4"] is True and j["rp_buzzer"] is True and j["dac"] is False
+    assert j["inputs"]["keys"] == {"KEY_SPACE": "sustain"}
+    r = client.post("/api/panel", json={"dac": True}).get_json()
+    assert r["ok"] and r["reboot_needed"] and "dtoverlay=hifiberry-dac" in cfgtxt.read_text()
+    client.post("/api/panel", json={"dac": False, "metro4": False})
+    assert "hifiberry" not in cfgtxt.read_text() and "dtoverlay=disable-bt" in cfgtxt.read_text()
+    assert st.cfg["metro4"]["enabled"] is False
 
 
 # --- teclas de las Pico con ALT y CTRL (v0.9) ------------------------------------

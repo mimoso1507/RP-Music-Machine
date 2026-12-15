@@ -1,0 +1,17 @@
+[Unit]
+Description=RP MIDI Studio: apaga los LEDs del metrónomo al encender y al apagar (si no, se quedan prendidos con la RP apagada)
+DefaultDependencies=no
+After=local-fs.target
+Before=midistudio.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=PYTHONPATH=/opt/midistudio
+ExecStart=-/usr/bin/python3 -m midistudio.metro4 apagar
+ExecStop=-/usr/bin/python3 -m midistudio.metro4 apagar
+TimeoutSec=10
+
+[Install]
+WantedBy=multi-user.target
