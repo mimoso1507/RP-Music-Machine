@@ -1,5 +1,39 @@
 # Cambios
 
+## 0.26.0
+**Instalador de sistemas (multiarranque)**
+- **Arreglo del «Falta espacio … quedan 0 MB»:** en la microSD (tabla MBR) el espacio libre se calculaba en 0 y no se instalaba ningún sistema. Ahora se mide el disco. La microSD de la 0.25.0 no hay que quemarla de nuevo: basta con actualizar.
+- **Elegir qué sistemas instalar antes:** al primer arranque la pantallita muestra casillas («¿Qué instalo?», botón Instalar arriba). Sin tocar nada en 1 minuto van los marcados. También en `tamanos.txt` con `escritorio=no` (sin pantallita, van todos menos esos).
+- **Lo que no eliges se guarda** y aparece en Ajustes → Sistemas → «Instalar este archivo» para instalarlo después.
+- **Borrar un sistema** (Ajustes → Sistemas → Borrar): si era el último de la tarjeta el espacio queda libre; si estaba en medio, su lugar se reutiliza solo al instalar otro. Los demás sistemas no se renumeran ni se tocan.
+- **Batocera con tamaño fijo:** 60 GB en tarjetas de menos de 200 GB y 120 GB en las grandes (antes se llevaba «el resto»). Se cambia con `batocera=` en `tamanos.txt`.
+- La instalación automática ya no se reintenta en cada arranque: después de 3 fallos queda guardada para instalarla a mano.
+
+**Se quitó lo que no coincide con el hardware actual**
+- Fuera de la web y de la configuración: tira de LEDs WS2812B y tarjeta «Luces» (miniatura 6 × 5, LEDs principales, colores del metrónomo visual), «Botones fijos de la RP» (MODO, pedales GPIO23/24, botón de pantalla en GPIO16), «Los 13 botones del panel completo», botones virtuales SHIFT/CTRL/1-11, «Botones por modo», sliders y joystick, «Entradas» a botones del panel, botón GPIO17 y el enlace UART con las Pico (v8.1).
+- Se borraron los firmwares viejos de las Pico (CircuitPython con sliders/joystick, v7.0 y v8.1) y la sección del panel anterior del manual.
+- El Bluetooth interno queda **siempre** apagado (antes dependía de la casilla del UART).
+- **DAC I2S opcional:** ya no viene activado (sin la placa, el sonido se iba a un DAC que no existe). Se marca en Panel → Qué hardware tiene tu RP si le sueldas un PCM5102A.
+- Al actualizar desde una versión anterior, la configuración vieja se limpia sola.
+
+**Cartucho**
+- Pantallita, metrónomo de 4 LEDs (botón de brillo en GPIO16) y zumbador **encendidos de fábrica** (perfil Completo).
+- **Los LEDs del metrónomo se apagan al apagar o reiniciar la RP** (también al encender): antes se quedaban prendidos con la RP apagada.
+- El aviso amarillo de abajo de la pantallita se borra solo a los 4 s (tapaba Guardar, Cargar, Modo, Efectos y Táctil).
+- Teclado del nombre del preset con **× (cancelar) y OK arriba**: abajo no se alcanzaba.
+- La **IP** de la RP sale en la pantallita (Sistema y primera página del Sintetizador).
+- Mezclador de la pantallita: tocar la barra pone el volumen (antes solo con joystick).
+
+**Web y apps**
+- **Piano y Mezcla se ponen en horizontal solos:** en la app de Android gira la pantalla al entrar y vuelve como estaba al salir; en el navegador del teléfono se intenta con pantalla completa, y si no deja, aviso «Gira el teléfono».
+- **RP-MIDI-Studio.html busca en toda la red:** botón «Buscar en toda la red» (las redes de casa más comunes, o la que escribas, por ejemplo 192.168.40).
+- **Manual completo al día** (el de la web y el aparte).
+
+**Panel de 30 teclas: firmware v9.1**
+- El equipo conectado puede pedir un canal al conectarse (CC 113 por el canal 16). El cartucho ESP32 pide el canal 10. Es temporal y al desconectar vuelve tu canal. Solo cambia la Pico 1.
+
+- Sin probar en hardware real.
+
 ## 0.25.0
 - **Tamaños según la microSD:** en tarjetas de menos de 200 GB (p. ej. 128 GB) RP MIDI Studio y Escritorio ocupan 16 GB y Kodi 8 GB; Batocera se queda con el resto. En 256 GB sigue igual (32 / 32 / 16).
 - **Elegir los tamaños al quemar:** la unidad «bootfs» trae `tamanos.txt`; se edita en la PC antes del primer arranque (`midistudio=`, `escritorio=`, `kodi=`).

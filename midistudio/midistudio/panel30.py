@@ -1,4 +1,4 @@
-"""Enlace con el panel de 30 teclas (firmware Pico v9.0, un solo USB: «RP-PANEL-30»).
+"""Enlace con el panel de 30 teclas (firmware Pico v9.1, un solo USB: «RP-PANEL-30»).
 
 El panel resuelve solo casi todo (octava, transpose, escalas, acordes, split, layer...). Con la RP habla por
 el canal 16 del mismo USB MIDI:

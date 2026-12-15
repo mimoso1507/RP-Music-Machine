@@ -415,10 +415,10 @@ TOPICS = """
 <div class="box">Sin pantalla en el HDMI, todo queda en la pantallita. El tema de colores se elige en Ajustes → Pantallita y HDMI.</div></article>
 </section>
 
-<section id="panel-30"><h2>Panel de 30 teclas (firmware v9.0, botón Config)</h2>
+<section id="panel-30"><h2>Panel de 30 teclas (firmware v9.1, botón Config)</h2>
 <p class="lead">Las dos Pico van unidas: la Pico 2 manda sus teclas por UART a la Pico 1, y la Pico 1 va por un solo USB a la RP («RP-PANEL-30»). Todo se maneja con <b>Config</b>: mantenlo apretado y toca una tecla.</p>
 <article><h3>Instalar el firmware</h3><ol>
-<li>En la microSD (unidad bootfs) está la carpeta <code>pico-firmware</code> con <code>Pico1_panel_v9.0.uf2</code> y <code>Pico2_panel_v9.0.uf2</code>.</li>
+<li>En la microSD (unidad bootfs) está la carpeta <code>pico-firmware</code> con <code>Pico1_panel_v9.1.uf2</code> y <code>Pico2_panel_v9.1.uf2</code>. La v9.1 solo cambia la Pico 1 (la Pico 2 puede quedarse con la v9.0).</li>
 <li>Mantén BOOTSEL de la Pico y conéctala a la PC: aparece el disco RPI-RP2. Arrastra el .uf2 que le toca (Pico1 = la de abajo, con Config, pedales, LED y zumbador).</li>
 <li>Conecta la Pico 1 al hub de la RP. La Pico 2 se alimenta de la Pico 1 (VSYS y GND) y se une por GP26 → GP28 y GP27 → GP27.</li></ol>
 <div class="scroll"><table><tr><th>Pico 1</th><th>Uso</th></tr>
@@ -448,7 +448,28 @@ TOPICS = """
 <tr><td>Memorias</td><td>16, con canal, escala, octavas, transposición, sustain, giro, acorde, split, layer, fuerza, rasgueo y arpegiador.</td></tr>
 <tr><td>Estilos</td><td>Con «Solo acordes» encendido, las teclas no suenan: cada una pone su acorde del mapa (Estilos → Solo acordes).</td></tr>
 <tr><td>LED</td><td>Verde normal · azul Config · amarillo esperando opción · rojo grabando o apagado · morado bloqueo · cian Estilos · naranja canal 10 · naranja parpadeando = la Pico 2 no contesta.</td></tr>
-<tr><td>Zumbador</td><td>1 pitido hecho · 2 guardado o apagado · 3 pánico o máximo · 4 no se puede · largo = confirmado.</td></tr></table></article>
+<tr><td>Zumbador</td><td>1 pitido hecho · 2 guardado o apagado · 3 pánico o máximo · 4 no se puede · largo = confirmado.</td></tr>
+<tr><td>Canal pedido por el equipo (v9.1)</td><td>El cartucho conectado puede pedir un canal al conectarse. El cartucho ESP32 pide el canal 10 (batería); con Config + Canal lo cambias cuando quieras. Es temporal: no se guarda y al quitar el cartucho vuelve tu canal.</td></tr></table></article>
+</section>
+
+<section id="cartucho-esp32"><h2>Cartucho ESP32 (sobre todo batería)</h2>
+<p class="lead">Un cartucho más chico con un ESP32-S3 N16R8 y un DAC PCM5102A que entra en el mismo conector HDMI del panel de 30 teclas. Sacas el de la RP, metes este, y el panel suena sin cambiarle nada (con el firmware v9.1 empieza en el canal 10). Es tu proyecto ESP32-REC: el launcher, las apps (hola, grabadora, reproductor, radio, synth y router) y la instalación de cualquier .bin desde la microSD siguen igual; solo cambia la app synth.</p>
+<article><h3>Conexiones al conector HDMI</h3><div class="scroll"><table><tr><th>Pin del conector</th><th>ESP32-S3 / PCM5102A</th></tr>
+<tr><td>15, 16, 18, 19</td><td>5 V del ESP32 (pin 5V) y VIN del PCM5102A</td></tr>
+<tr><td>2, 5, 8, 11, 17</td><td>GND</td></tr>
+<tr><td>1 (USB D+)</td><td>GPIO20 del ESP32 (USB nativo)</td></tr>
+<tr><td>3 (USB D−)</td><td>GPIO19 del ESP32</td></tr>
+<tr><td>9 / 12 / 10</td><td>LOUT / ROUT / AGND del PCM5102A: el jack del panel sirve para los dos cartuchos</td></tr>
+<tr><td>14</td><td>KEY del encoder (GPIO39): mantenido al encender abre el launcher</td></tr>
+<tr><td>4, 6, 7 y 13</td><td>sin usar</td></tr></table></div>
+<p>El PCM5102A va como en ESP32-REC: BCK GPIO5, LRCK GPIO6, DIN GPIO7, SCK a GND. La pantallita de 1,8" y el encoder son opcionales en el cartucho: con la web en el teléfono se maneja todo.</p></article>
+<article><h3>La app synth (v0.7)</h3><table><tr><th>Qué</th><th>Cómo es</th></tr>
+<tr><td>16 canales</td><td>Cada canal suena con su instrumento; el canal 10 es batería (banco 128). El split, el layer y la batería del panel funcionan igual que con la RP.</td></tr>
+<tr><td>Canal 10 al conectar</td><td>Al conectarse el panel, el ESP32 le pide el canal 10. En la web del synth: «Canal que se le pide al panel» (10 de fábrica, o «No pedir»).</td></tr>
+<tr><td>Volumen general</td><td>Config + Volumen −/+ del panel cambia el volumen del ESP32.</td></tr>
+<tr><td>Instrumento</td><td>El de la pantalla o la web vale para los canales melódicos que no recibieron cambio de programa. La batería no lleva sustain.</td></tr>
+<tr><td>SoundFont</td><td>Uno a la vez en la PSRAM (hasta unos 7 MB en .sf2, más en .sf3), carpeta <code>/sf2</code> de la microSD del ESP32. Hasta 32 voces a la vez.</td></tr>
+<tr><td>Arranque</td><td>El launcher arranca solo la última app usada: deja elegido el synth y prende directo en él.</td></tr></table></article>
 </section>
 
 <section id="cartucho"><h2>Cartucho: RP + pantallita con conector HDMI</h2>

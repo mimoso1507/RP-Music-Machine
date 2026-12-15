@@ -1,5 +1,7 @@
 // ============================================================================
-// Panel de 30 teclas v9.0 para RP MIDI Studio: UN solo .ino para las dos Pico.
+// Panel de 30 teclas v9.1 para RP MIDI Studio: UN solo .ino para las dos Pico.
+// v9.1: el equipo conectado puede pedir un canal al conectarse (CC 113 por el canal 16, valor 1-16). El cartucho
+//       ESP32 (batería) pide el canal 10. Es temporal: no se guarda, y al desconectar el USB vuelve tu canal.
 // Arduino IDE: placa "Raspberry Pi Pico" (arduino-pico de Earle Philhower), Tools > USB Stack = "Adafruit TinyUSB".
 // Librerías: Adafruit TinyUSB, EEPROM (vienen con la placa) y Adafruit NeoPixel (Administrador de bibliotecas).
 //
@@ -340,10 +342,17 @@ void ee_leer(int dir, void *p, int n) {
     uint8_t *b = (uint8_t *)p;
     for (int i = 0; i < n; i++) b[i] = EEPROM.read(dir + i);
 }
+// Canal pedido por el equipo (v9.1): mientras dure, en la memoria se guarda el canal tuyo, no el pedido.
+bool canal_temporal = false;
+uint8_t canal_tuyo = 1;
+
 void ee_guardar_todo() {
     uint16_t m = MAGIA;
     ee_escribir(EE_MAGIA, &m, 2);
+    uint8_t c = aj.canal;
+    if (canal_temporal) aj.canal = canal_tuyo;
     ee_escribir(EE_AJUSTES, &aj, sizeof(aj));
+    aj.canal = c;
     ee_escribir(EE_ACORDES, acordes, sizeof(acordes));
     EEPROM.commit();
     ee_sucio = false;
@@ -597,7 +606,7 @@ void funcion(uint8_t f) {
 // Segunda parte de las funciones de dos tiempos: n = número de la tecla (1 = abajo a la izquierda)
 void elegir(uint8_t f, int n) {
     switch (f) {
-        case F_CANAL: if (n > 16) { pitido(4); return; } aj.canal = n; break;
+        case F_CANAL: if (n > 16) { pitido(4); return; } aj.canal = n; canal_temporal = false; break;
         case F_ESCALA: aj.escala = n - 1; break;
         case F_SPLIT:
             if (n > 10) { pitido(4); return; }
@@ -761,6 +770,14 @@ void midi_entrante(uint8_t b) {
             bool nuevo = rx_d[1] >= 64;
             if (nuevo != estilos) { for (int i = 0; i < N_KEYS + N_PED; i++) if (sonando[i].n) callar(i); }
             estilos = nuevo;
+        } else if (rx_d[0] == 113 && rx_d[1] >= 1 && rx_d[1] <= 16) {   // v9.1: el equipo pide un canal
+            if (!canal_temporal) canal_tuyo = aj.canal;
+            if (aj.canal != rx_d[1]) {
+                for (int i = 0; i < N_KEYS + N_PED; i++) if (sonando[i].n) callar(i);
+                aj.canal = rx_d[1];
+                pitido(1);
+            }
+            canal_temporal = (aj.canal != canal_tuyo);
         } else if (rx_d[0] == 111) msb = rx_d[1];
         else if (rx_d[0] == 112) {
             float t = ((msb << 7) | rx_d[1]) / 10.0;
@@ -863,6 +880,16 @@ void loop() {
 
     // MIDI de la RP
     while (usb_midi.available()) midi_entrante((uint8_t)usb_midi.read());
+
+    // v9.1: al desconectar el USB (cambio de cartucho) vuelve el canal tuyo
+    static bool montado = false;
+    bool m_ahora = TinyUSBDevice.mounted();
+    if (montado && !m_ahora && canal_temporal) {
+        for (int i = 0; i < N_KEYS + N_PED; i++) if (sonando[i].n) callar(i);
+        aj.canal = canal_tuyo;
+        canal_temporal = false;
+    }
+    montado = m_ahora;
 
     // Teclas de la Pico 2 (por UART): 0xF1/0xF0 + tecla 0..14; 0xFE = latido
     while (enlace.available()) {

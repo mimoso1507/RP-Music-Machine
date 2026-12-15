@@ -11,7 +11,7 @@ def test_manual_page_and_screenshots_exist():
     assert len(imgs) >= 40
     for f in imgs:
         assert os.path.isfile(os.path.join(STATIC, "manual", f)), f
-    for needle in ("APRENDER", "ALT + tecla", "Apéndice A", "400 MB"):
+    for needle in ("APRENDER", "Config", "Apéndice A", "400 MB", "Borrar un sistema", "Cartucho ESP32"):
         assert needle in page
 
 
