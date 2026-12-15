@@ -222,67 +222,24 @@
       <h2>Pantalla y modos</h2>
       <img id="screen-img" class="screen" alt="Pantalla de la RP" width="320" height="240">
       <div id="panel-modes" class="row"></div>
-      <h3>Botones virtuales (para probar sin soldar)</h3>
-      <div id="panel-virtual" class="row"></div>
-      <p class="hint">SHIFT y CTRL no hacen nada solos. SHIFT + SALVAR / CARGAR / MODO / EFECTO abren las pantallas.
-        SHIFT sostenido 1,5 s mueve la pantalla con el joystick. SHIFT + CTRL sostenidos cambian CONFIG / LIVE.</p>
-    </div>
-    <div class="card">
-      <h2>Entradas: teclado HID y MIDI USB</h2>
-      <p class="hint">Cada botón del panel se puede mover con una tecla de un teclado USB o con una nota, CC o cambio de programa
-        de cualquier dispositivo MIDI USB (por ejemplo tus Pico). SHIFT y CTRL funcionan manteniendo apretada la tecla o la nota.
-        Si usas un dispositivo MIDI solo para controlar, márcalo "Solo control" en Inicio para que no suene.</p>
-      <div id="inp-list" class="list"></div>
     </div>
     <div class="card">
       <h2>Qué hardware tiene tu RP</h2>
-      <p class="hint">Marca solo lo que conectaste. Los cambios se aplican al reiniciar el programa (botón de abajo).</p>
-      <label class="chk"><input type="checkbox" id="hw-display"> Pantalla TFT con táctil</label>
-      <label class="chk"><input type="checkbox" id="hw-leds"> Tira de LEDs WS2812B (modos, metrónomo, avisos)</label>
-      <label class="chk"><input type="checkbox" id="hw-buzzer"> Zumbador activo</label>
-      <label class="chk"><input type="checkbox" id="hw-modebtn"> Botones fijos de la RP: MODO (toque = siguiente, 2,5 s = entrar), miniatura, zumbador, LEDs, pantalla y 2 pedales</label>
-      <label class="chk"><input type="checkbox" id="hw-buttons"> Los 13 botones del panel completo (GPIO)</label>
-      <label class="chk"><input type="checkbox" id="hw-picolink"> Enlace UART con las Pico (GPIO14 y GPIO15) y Bluetooth interno apagado; el Bluetooth va por el dongle USB. Desmárcalo solo si quieres el Bluetooth interno (pide reiniciar la RP)</label>
-      <p class="hint" id="picolink-state"></p>
-      <label class="chk"><input type="checkbox" id="keys-rot"> Teclado horizontal (giro de 90º en sentido horario): solo cambia el orden de las notas, también con ALT + tecla 28</label>
+      <p class="hint">El cartucho: pantallita táctil de 2,8", 4 LEDs de metrónomo (GPIO13) con su botón de brillo (GPIO16),
+        zumbador (GPIO27), botón de encendido (GPIO3), hub USB con el dongle Bluetooth y la tarjeta de sonido USB.
+        El panel de 30 teclas (2 Pico) se conecta por USB y se reconoce solo. Desmarca lo que no tengas.</p>
+      <label class="chk"><input type="checkbox" id="hw-display"> Pantallita táctil de 2,8"</label>
+      <label class="chk"><input type="checkbox" id="hw-metro4"> Metrónomo de 4 LEDs (GPIO13) y botón de brillo (GPIO16)</label>
+      <label class="chk"><input type="checkbox" id="hw-rpbuzzer"> Zumbador de la RP (GPIO27)</label>
+      <label class="chk"><input type="checkbox" id="hw-dac"> DAC I2S PCM5102A (opcional, pines 4, 6 y 7 del conector HDMI). Pide reiniciar la RP</label>
+      <p class="hint" id="hw-state"></p>
       <div class="row"><button id="hw-save" class="primary">Guardar</button><button id="hw-restart">Guardar y reiniciar el programa</button></div>
     </div>
     <div class="card">
-      <h2>Luces</h2>
-      <label class="chk"><input type="checkbox" id="led-main"> LEDs principales (modos, metrónomo, botones, avisos)</label>
-      <label class="chk"><input type="checkbox" id="led-matrix"> Miniatura de luces (6 x 5, colores del panel)</label>
-      <div class="row"><label>Brillo <input type="range" id="led-bright" min="2" max="100" step="1"> <span id="led-bright-v"></span> %</label></div>
-    </div>
-    <div class="card">
-      <h2>Colores del metrónomo visual</h2>
-      <p class="hint">Un color por tiempo del compás (los 4 LEDs).</p>
-      <div class="row" id="metro-colors"></div>
-      <div class="row"><button id="metro-save" class="primary">Guardar colores</button></div>
-    </div>
-    <div class="card">
-      <h2>Botones por modo</h2>
-      <div class="row"><label>Modo <select id="pm-edit"></select></label></div>
-      <div id="pm-buttons" class="list"></div>
-      <details><summary>Botones de la Pico A (23) y Pico B (23)</summary><div id="pm-pico" class="list"></div></details>
-      <h3>Con CTRL apretado (segunda capa del modo)</h3>
-      <div id="pm-ctrl" class="list"></div>
-      <details><summary>CTRL + botones de las Pico</summary><div id="pm-ctrl-pico" class="list"></div></details>
-      <h3>Con SHIFT apretado</h3>
-      <div id="pm-shift" class="list"></div>
-      <div class="row"><button id="pm-save" class="primary">Guardar botones</button></div>
-    </div>
-    <div class="card">
-      <h2>Sliders y joystick</h2>
-      <p class="hint">Cada slider de las Pico manda un CC. Cambia aquí qué mueve cada uno.</p>
-      <div id="pm-sliders" class="list"></div>
-      <div class="row"><button id="pm-slider-add">Agregar slider</button><button id="pm-slider-save" class="primary">Guardar sliders</button></div>
+      <h2>Opciones</h2>
       <div class="form">
         <label>Cambios de parte en Estilos <select id="pm-quant">
           <option value="instant">Instantáneo</option><option value="beat">Siguiente beat</option><option value="bar">Siguiente compás</option></select></label>
-        <label>LEDs del metrónomo <select id="pm-metro"><option value="4">4</option><option value="8">8</option></select></label>
-        <label class="chk"><input type="checkbox" id="pm-buzzer"> Zumbador activo</label>
-        <label>Invertir eje X del joystick <input type="checkbox" id="pm-invx"></label>
-        <label>Invertir eje Y del joystick <input type="checkbox" id="pm-invy"></label>
         <button id="pm-opts-save" class="primary">Guardar opciones</button>
       </div>
     </div>
@@ -438,7 +395,7 @@
         <button id="combo-save" class="primary">Guardar</button>
       </div>
     </div>
-    <div class="card">
+    <div class="card" hidden>
       <h2>Botón GPIO</h2>
       <p class="hint">Conecta un pulsador entre el pin GPIO17 (pin físico 11) y GND (pin físico 9). No necesita resistencia.
         Si lo mantienes apretado al encender, la Pi arranca siempre en modo CONFIG.</p>

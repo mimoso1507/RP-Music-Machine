@@ -119,28 +119,28 @@ cat >> "$BOOT/config.txt" <<'EOF'
 # --- RP MIDI Studio ---
 # Sin audio HDMI: la única salida es la tarjeta de sonido USB
 dtparam=audio=off
-# DAC I2S (PCM5102A): BCK=GPIO18, LRCK=GPIO19, DIN=GPIO21. Aparece como tarjeta "sndrpihifiberry"
-# aunque no esté conectado; con una tarjeta USB enchufada, la USB tiene prioridad (se cambia en Ajustes)
-dtoverlay=hifiberry-dac
+# DAC I2S (PCM5102A) opcional: no viene activado (sin la placa, el sonido se iba a un DAC que no existe).
+# Se activa en la web: Panel > Qué hardware tiene tu RP > DAC I2S (agrega dtoverlay=hifiberry-dac).
 # Pantalla TFT y táctil por SPI
 dtparam=spi=on
 # Botón de apagado seguro en GPIO3 (pin 5): apaga bien la Pi y, al apretarlo de nuevo, la enciende
 dtoverlay=gpio-shutdown,gpio_pin=3,active_low=1,gpio_pull=up
-# GPIO14 y GPIO15: enlace UART con las Pico. El Bluetooth interno queda apagado (el Bluetooth va por el dongle USB)
-# y el UART principal queda libre. Se revierte en la web (Panel > hardware) si algún día se quiere el Bluetooth interno.
+# Bluetooth interno siempre apagado: el Bluetooth va por el dongle USB (TP-Link UB500)
 dtoverlay=disable-bt
-enable_uart=1
 EOF
 # Tamaños de los sistemas: se pueden cambiar en la PC después de quemar, antes del primer arranque.
 cat > "$BOOT/tamanos.txt" <<'EOF'
-# RP MIDI Studio: tamaño de cada sistema en GB.
+# RP MIDI Studio: que sistemas se instalan solos y de que tamano (GB).
 # Edita este archivo DESPUES de quemar la microSD y ANTES de ponerla en la Raspberry.
-# Quita el # de la linea que quieras cambiar y escribe el numero. Batocera se queda con el resto.
-# Si no cambias nada: microSD de menos de 200 GB = 16 / 16 / 8; de 200 GB o mas = 32 / 32 / 16.
-# Despues del primer arranque ya no sirve cambiarlo (las particiones ya estan hechas).
+# Quita el # de la linea que quieras cambiar y escribe el numero de GB, o "no" para no instalar ese sistema
+# (por ejemplo escritorio=no). Lo que no se instala se guarda y se puede instalar despues en Ajustes > Sistemas.
+# Con la pantallita conectada, al primer arranque tambien salen casillas para elegir (1 minuto).
+# Si no cambias nada: microSD de menos de 200 GB = 16 / 16 / 8 / 60; de 200 GB o mas = 32 / 32 / 16 / 120.
+# Despues del primer arranque ya no sirve cambiar los tamanos (las particiones ya estan hechas).
 #midistudio=16
 #escritorio=16
 #kodi=8
+#batocera=60
 EOF
 sed -i 's/$/\r/' "$BOOT/tamanos.txt"
 

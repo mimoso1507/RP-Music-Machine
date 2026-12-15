@@ -12,7 +12,7 @@ const OUT=process.env.OUT||'midistudio/static/manual';
  const dump={};
  fs.mkdirSync(OUT,{recursive:true});
  for(const t of tabs){
-  if(t==='mezcla'||t==='piano')await p.setViewportSize({width:900,height:460});await p.click(`#tabs button[data-tab="${t}"]`);await p.waitForTimeout(900);
+  if(t==='mezcla'||t==='piano')await p.setViewportSize({width:900,height:460});await p.$eval(`#tabs button[data-tab="${t}"]`,b=>b.click());await p.waitForTimeout(900);
   const cards=await p.$$(`#${t} .card`);
   dump[t]=[];
   let i=0;

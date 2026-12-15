@@ -38,7 +38,8 @@ IMAGER_LIST = "https://downloads.raspberrypi.com/os_list_imagingutility_v4.json"
 GB = 1024 ** 3
 
 # Qué se instala y cómo se reconoce en la lista de Raspberry Pi Imager (dispositivos de la familia Pi 3,
-# que es la de la Zero 2 W). «datos» = tamaño de la partición de datos en GB (None = el resto de la tarjeta).
+# que es la de la Zero 2 W). «datos» = tamaño de la partición de datos en GB (tamaño fijo desde la 0.26.0:
+# Batocera ya no se lleva «el resto», así queda espacio para instalar o reinstalar otro después).
 SYSTEMS = {
     "midistudio": {"name": "RP MIDI Studio", "builtin": True},
     "escritorio": {"name": "Escritorio (Raspberry Pi OS con escritorio)", "datos": 32, "order": 1,
@@ -46,7 +47,7 @@ SYSTEMS = {
                    "exclude": r"lite|full", "kind": "raspios"},
     "kodi": {"name": "Kodi (LibreELEC): radio, música, YouTube y videos", "datos": 16, "order": 2,
              "match": [r"libreelec"], "kind": "libreelec"},
-    "batocera": {"name": "Batocera (juegos)", "datos": None, "order": 3,
+    "batocera": {"name": "Batocera (juegos)", "datos": 120, "order": 3,
                  "match": [r"batocera"], "kind": "batocera"},
 }
 PI3_DEVICES = ("pi3-64bit", "pi3-32bit", "pi2-32bit")
@@ -114,7 +115,9 @@ def free_layout(pt):
     """(sector de inicio libre, último sector usable, hay extendida, número de la siguiente lógica)."""
     parts = pt["partitions"]
     ssz = pt.get("sectorsize", 512)
-    total = pt.get("lastlba") or 0
+    # sfdisk -J solo trae «lastlba» en tablas GPT; en MBR (la de la microSD) no viene y hay que medir el disco.
+    # Antes quedaba en 0: «Falta espacio … quedan 0 MB» con la tarjeta vacía (0.25.0).
+    total = pt.get("lastlba") or (disk_size(pt.get("device")) // ssz - 1)
     nums = [int(re.search(r"(\d+)$", p["node"]).group(1)) for p in parts]
     ext = next((p for p in parts if p.get("type") in ("5", "f", "85")), None)
     logical = [p for p, n in zip(parts, nums) if n >= 5]
@@ -144,14 +147,35 @@ def disk_size(disk=None):
         return 0
 
 
-# microSD chica (menos de 200 GB, p. ej. 128 GB): RP MIDI Studio y Escritorio 16 GB, Kodi 8 GB; Batocera el resto.
+# microSD chica (menos de 200 GB, p. ej. 128 GB): RP MIDI Studio y Escritorio 16 GB, Kodi 8 GB, Batocera 60 GB
+# (sobran unos 16 GB). Tarjeta grande: 32/32/16 y Batocera 120 GB.
 SMALL_CARD = 200 * 1000 ** 3
-SMALL_GB = {"midistudio": 16, "escritorio": 16, "kodi": 8}
+SMALL_GB = {"midistudio": 16, "escritorio": 16, "kodi": 8, "batocera": 60}
+LARGE_GB = {"midistudio": 32}
 
 
 # tamanos.txt en la unidad «bootfs»: se edita en la PC justo después de quemar, antes del primer arranque.
-# Líneas «nombre=GB» (midistudio, escritorio, kodi). Si un sistema no aparece, va el tamaño automático.
+# Líneas «nombre=GB» (midistudio, escritorio, kodi, batocera). Si un sistema no aparece, va el tamaño automático.
+# «nombre=no» = ese sistema no se instala solo al primer arranque (su imagen se guarda para después).
 TAMANOS = os.path.join(BOOT, "tamanos.txt")
+NO_INSTALAR = ("no", "0", "nada", "sin")
+
+
+def leer_no_instalar(path=None):
+    """Sistemas marcados «=no» en tamanos.txt."""
+    out = set()
+    try:
+        with open(path or TAMANOS, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                line = line.split("#", 1)[0].strip()
+                if "=" not in line:
+                    continue
+                k, v = (x.strip().lower() for x in line.split("=", 1))
+                if k in SYSTEMS and not SYSTEMS[k].get("builtin") and v in NO_INSTALAR:
+                    out.add(k)
+    except OSError:
+        pass
+    return out
 
 
 def leer_tamanos(path=None):
@@ -164,7 +188,7 @@ def leer_tamanos(path=None):
                     continue
                 k, v = (x.strip().lower() for x in line.split("=", 1))
                 v = v.replace("gb", "").strip()
-                if k in SMALL_GB and v.isdigit() and 4 <= int(v) <= 512:
+                if k in SMALL_GB and v.isdigit() and 4 <= int(v) <= 1024:
                     out[k] = int(v)
     except OSError:
         pass
@@ -502,18 +526,27 @@ class Installer:
         if len(parts) < 2:
             raise RuntimeError("La imagen no tiene las dos particiones esperadas (arranque y datos)")
         boot, data = parts[0], parts[1]
-        need = boot["size"] + data["size"] + 64 * 1024 ** 2
-        free = free_bytes(table(disk))
-        if free < need:
-            raise RuntimeError(f"Falta espacio: hacen falta {need // 1024 ** 2} MB y quedan {free // 1024 ** 2} MB")
-        dsize = disk_size(disk)
-        gb = datos_gb(name, dsize)
-        data_size = (gb * GB) if gb else max(data["size"], free - boot["size"]
-                                             - reserved_for_others(reg, name, dsize) - 64 * 1024 ** 2)
-        data_size = max(data_size, data["size"])
-        self._set(step="Creando las particiones", pct=50)
-        boot_n = add_logical(disk, boot["size"], "c")
-        data_n = add_logical(disk, data_size, "83")
+        pt = table(disk)
+        hueco = find_hueco(reg, pt, boot["size"], data["size"])
+        if hueco:
+            self._set(step="Usando el espacio de un sistema borrado", pct=50)
+            boot_n, data_n = hueco["boot"], hueco["datos"]
+            reg["huecos"].remove(hueco)
+            save_reg(reg)
+        else:
+            need = boot["size"] + data["size"] + 64 * 1024 ** 2
+            free = free_bytes(pt)
+            if free < need:
+                raise RuntimeError(f"Falta espacio: hacen falta {need // 1024 ** 2} MB y quedan {free // 1024 ** 2} MB. "
+                                   "Borra un sistema en Ajustes → Sistemas para hacer lugar.")
+            dsize = disk_size(disk)
+            gb = datos_gb(name, dsize)
+            data_size = (gb * GB) if gb else data["size"]
+            # Tamaño fijo, pero nunca más de lo que queda libre (ni menos de lo que trae la imagen)
+            data_size = max(data["size"], min(data_size, free - boot["size"] - 64 * 1024 ** 2))
+            self._set(step="Creando las particiones", pct=50)
+            boot_n = add_logical(disk, boot["size"], "c")
+            data_n = add_logical(disk, data_size, "83")
         self._set(step="Copiando el arranque", pct=55)
         copy_range(img, boot["start"], boot["size"], part_dev(disk, boot_n),
                    lambda d, t: self._set(pct=55 + int(10 * d / t)))
@@ -640,8 +673,9 @@ def kodi_media(storage):
             f.write(KODI_SOURCES)
 
 
-def auto_pending(d=AUTO_DIR):
-    """Imágenes que trae la imagen «todo junto», en el orden de instalación (Batocera al final: toma el resto)."""
+def auto_pending(d=None):
+    """Imágenes que trae la imagen «todo junto», en el orden de instalación."""
+    d = d or AUTO_DIR
     try:
         files = [os.path.join(d, f) for f in sorted(os.listdir(d))]
     except OSError:
@@ -651,24 +685,195 @@ def auto_pending(d=AUTO_DIR):
     return sorted(out, key=lambda it: SYSTEMS[it[0]].get("order", 9))
 
 
-def auto_install(installer, notify=lambda msg: None):
-    """Primer arranque de la imagen «todo junto»: instala cada sistema desde su archivo y lo borra."""
+AUTO_TRIES = 3          # intentos automáticos por sistema; después se instala a mano desde Ajustes → Sistemas
+
+
+def _auto_tries(d=None):
+    d = d or AUTO_DIR
+    try:
+        with open(os.path.join(d, ".intentos.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_auto_tries(tries, d=None):
+    d = d or AUTO_DIR
+    try:
+        with open(os.path.join(d, ".intentos.json"), "w") as f:
+            json.dump(tries, f)
+    except OSError:
+        pass
+
+
+KEEP_DIR = "/var/lib/midistudio/sistemas/guardadas"   # imágenes que no elegiste: se instalan después desde la web
+ELECCION = ".eleccion.json"
+CHOOSE_SECONDS = 60
+
+
+def auto_choice(d=None):
+    """Lo que elegiste en la pantallita al primer arranque (lista de sistemas) o None si todavía no."""
+    try:
+        with open(os.path.join(d or AUTO_DIR, ELECCION)) as f:
+            v = json.load(f)
+        return [n for n in v if n in SYSTEMS] if isinstance(v, list) else None
+    except (OSError, ValueError):
+        return None
+
+
+def save_auto_choice(names, d=None):
+    try:
+        with open(os.path.join(d or AUTO_DIR, ELECCION), "w") as f:
+            json.dump(list(names), f)
+    except OSError:
+        pass
+
+
+def keep_image(path, keep=None):
+    """Guarda una imagen que no se va a instalar ahora (aparece en Ajustes → Sistemas para instalarla después)."""
+    keep = keep or KEEP_DIR
+    os.makedirs(keep, exist_ok=True)
+    dest = os.path.join(keep, os.path.basename(path))
+    try:
+        os.replace(path, dest)
+    except OSError:
+        shutil.move(path, dest)
+    return dest
+
+
+def _cleanup_auto():
+    for f in (".intentos.json", ELECCION):
+        try:
+            os.remove(os.path.join(AUTO_DIR, f))
+        except OSError:
+            pass
+    try:
+        os.rmdir(AUTO_DIR)
+    except OSError:
+        pass
+
+
+def auto_install(installer, notify=lambda msg: None, ask=None):
+    """Primer arranque de la imagen «todo junto».
+    1) Qué se instala: «nombre=no» en bootfs/tamanos.txt lo quita; con pantallita, ask(lista, segundos) muestra las
+       casillas (sin tocar nada en CHOOSE_SECONDS = todos los marcados). La elección se guarda.
+    2) Lo que no elegiste se guarda en KEEP_DIR para instalarlo después desde Ajustes → Sistemas.
+    3) Instala cada uno desde su archivo y lo borra. Si uno falla AUTO_TRIES veces ya no se reintenta solo."""
     pend = auto_pending()
+    if not pend:
+        return
+    reg = load_reg()
+    choice = auto_choice()
+    if choice is None:
+        names = [n for n, _ in pend if n not in reg["sistemas"]]
+        skip = leer_no_instalar()
+        default = [n for n in names if n not in skip]
+        choice = default
+        if ask and names:
+            try:
+                got = ask([(n, n in default) for n in names], CHOOSE_SECONDS)
+                if got is not None:
+                    choice = [n for n in got if n in names]
+            except Exception:
+                log.exception("Elegir sistemas en la pantallita")
+        save_auto_choice(choice)
+    for name, path in pend:
+        if name not in choice and name not in reg["sistemas"]:
+            keep_image(path)
+            notify(f"{SYSTEMS[name]['name'].split(' (')[0]}: guardado para instalarlo después")
+    pend = [(n, p) for n, p in auto_pending() if n in choice]
+    tries = _auto_tries()
     for i, (name, path) in enumerate(pend, 1):
         if name in load_reg()["sistemas"]:
             os.remove(path)
             continue
-        notify(f"Instalando {SYSTEMS[name]['name'].split(' (')[0]} ({i} de {len(pend)}), no apagues")
+        short = SYSTEMS[name]['name'].split(' (')[0]
+        if tries.get(name, 0) >= AUTO_TRIES:
+            notify(f"{short}: falló {AUTO_TRIES} veces; instálalo desde Ajustes → Sistemas")
+            continue
+        notify(f"Instalando {short} ({i} de {len(pend)}), no apagues")
         ok = installer.run_sync(name, path)
         if ok:
             os.remove(path)
-        notify(f"{SYSTEMS[name]['name'].split(' (')[0]}: {'listo' if ok else 'error: ' + str(installer.state.get('error'))}")
-    if pend and not auto_pending():
-        try:
-            os.rmdir(AUTO_DIR)
-        except OSError:
-            pass
-        notify("Sistemas instalados. Mantén el botón al encender para elegir")
+            tries.pop(name, None)
+        else:
+            tries[name] = tries.get(name, 0) + 1
+        _save_auto_tries(tries)
+        notify(f"{short}: {'listo' if ok else 'error: ' + str(installer.state.get('error'))}")
+    left = auto_pending()
+    if not left or all(tries.get(n, 0) >= AUTO_TRIES for n, _ in left):
+        for _, path in left:                    # los que fallaron se guardan para intentarlo a mano
+            keep_image(path)
+        _cleanup_auto()
+        if left:
+            names = ", ".join(SYSTEMS[n]["name"].split(" (")[0] for n, _ in left)
+            notify(f"No se pudo instalar {names}: quedó guardado, instálalo desde Ajustes → Sistemas")
+        else:
+            notify("Sistemas listos. Mantén el botón al encender para elegir")
+
+
+# --- borrar un sistema -------------------------------------------------------------------------
+def borrar(name, disk=None):
+    """Quita un sistema instalado. Si sus particiones son las últimas de la microSD se borran y el espacio vuelve a
+    quedar libre; si no, quedan como «hueco» (borradas por dentro) y el próximo sistema que quepa las reutiliza.
+    No se renumeran las demás particiones: los otros sistemas siguen arrancando igual."""
+    if name not in SYSTEMS or SYSTEMS[name].get("builtin"):
+        raise RuntimeError("Ese sistema no se puede borrar")
+    reg = load_reg()
+    info = reg["sistemas"].get(name)
+    if not info:
+        raise RuntimeError("Ese sistema no está instalado")
+    disk = disk or root_disk()
+    nums = sorted(n for n in (info.get("boot"), info.get("datos")) if n)
+    for n in nums:
+        sh("wipefs", "-a", part_dev(disk, n), check=False)
+    del reg["sistemas"][name]
+    if reg.get("ultimo") == name:
+        reg["ultimo"] = "midistudio"
+    huecos = reg.setdefault("huecos", [])
+    huecos.append({"boot": info.get("boot"), "datos": info.get("datos")})
+    save_reg(reg)
+    _trim_tail(disk)
+    return True
+
+
+def _trim_tail(disk):
+    """Borra de la tabla los huecos que quedaron al final (el espacio vuelve a «libre»)."""
+    reg = load_reg()
+    huecos = reg.get("huecos", [])
+    changed = False
+    while huecos:
+        pt = table(disk)
+        nums = [int(re.search(r"(\d+)$", p["node"]).group(1)) for p in pt["partitions"]]
+        last = max(nums)
+        h = next((h for h in huecos if last in (h.get("boot"), h.get("datos"))), None)
+        if not h or last < 5:
+            break
+        for n in sorted((x for x in (h.get("boot"), h.get("datos")) if x), reverse=True):
+            if n == max(int(re.search(r"(\d+)$", p["node"]).group(1)) for p in table(disk)["partitions"]):
+                sh("sfdisk", "--no-reread", "--no-tell-kernel", "--delete", disk, str(n))
+        huecos.remove(h)
+        changed = True
+    if changed:
+        reg["huecos"] = huecos
+        save_reg(reg)
+        sh("partx", "-u", disk, check=False)
+
+
+def part_bytes(pt, n):
+    for p in pt["partitions"]:
+        if int(re.search(r"(\d+)$", p["node"]).group(1)) == n:
+            return p["size"] * pt.get("sectorsize", 512)
+    return 0
+
+
+def find_hueco(reg, pt, boot_size, data_size):
+    """Un hueco (de un sistema borrado) donde quepan el arranque y los datos de la imagen."""
+    for h in reg.get("huecos", []):
+        if h.get("boot") and h.get("datos") and part_bytes(pt, h["boot"]) >= boot_size \
+                and part_bytes(pt, h["datos"]) >= data_size:
+            return h
+    return None
 
 
 def status():
@@ -682,4 +887,4 @@ def status():
     return {"registro": reg, "catalogo": {k: {"name": v["name"], "datos": datos_gb(k, dsize) if not v.get("builtin") else v.get("datos"),
                                               "builtin": v.get("builtin", False)}
                                           for k, v in SYSTEMS.items()},
-            "libre": free, "disco": disk_size(), "imagenes": local_images()}
+            "libre": free, "disco": dsize, "imagenes": local_images(), "huecos": len(reg.get("huecos", []))}

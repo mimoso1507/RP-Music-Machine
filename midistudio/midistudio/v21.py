@@ -70,7 +70,8 @@ class V21Mixin:
                 self.note(msg)
                 self.ui.msg = msg
                 self.ui.dirty = True
-            threading.Thread(target=sistemas.auto_install, args=(self.installer, notify), daemon=True,
+            ask = self.ui.ask_systems if getattr(self.display, "ok", False) else None
+            threading.Thread(target=sistemas.auto_install, args=(self.installer, notify, ask), daemon=True,
                              name="instalar-todo").start()
         if self.cfg["metro4"].get("enabled"):
             self._safe("metrónomo de 4 LEDs", self.metro4.start, self.metro4_cycle)

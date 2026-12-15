@@ -74,7 +74,9 @@ def draw_synth(ui, d, info):
         d.text((10, 142), f"CPU {sysi.get('temp') or '—'}°C   carga {sysi.get('load') or '—'}", font=U.font(12), fill=U.DIM)
         d.text((10, 160), f"RAM libre {sysi.get('mem_free_mb') or '—'} MB   SD libre {sysi.get('disk_free_mb') or '—'} MB",
                font=U.font(12), fill=U.DIM)
-        d.text((10, 178), "Toca el título para volver", font=U.font(11), fill=U.DIM)
+        hint = "toca el título para volver"
+        d.text((10, 178), (f"IP {sysi['ip']} · {hint}" if sysi.get("ip") else hint.capitalize())[:52],
+               font=U.font(11), fill=U.DIM)
         return
     d.text((10, 34), U.fit(info["preset_name"], 24), font=U.font(18, True), fill=U.TEXT)
     d.text((10, 58), U.fit(info["instrument"], 34), font=U.font(14), fill=U.GREEN)

@@ -23,6 +23,7 @@ import android.content.pm.ActivityInfo
 import android.graphics.drawable.GradientDrawable
 import android.widget.CheckBox
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -124,6 +125,19 @@ class MainActivity : Activity() {
         val ui = getSystemService(UI_MODE_SERVICE) as android.app.UiModeManager
         ui.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
             packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+    }
+
+    /** Lo que la web de la RP le puede pedir a la app. Piano y Mezcla se usan en horizontal: al entrar a esas
+     *  pestañas la web llama RPApp.orientacion("h"), y al salir RPApp.orientacion("") vuelve a la que elegiste. */
+    inner class AppBridge {
+        @JavascriptInterface
+        fun orientacion(modo: String) {
+            handler.post {
+                if (isTv) return@post
+                if (modo == "h") requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                else applyOrientation()
+            }
+        }
     }
 
     private fun applyOrientation() {
@@ -322,6 +336,7 @@ class MainActivity : Activity() {
             mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         }
         CookieManager.getInstance().setAcceptCookie(true)
+        web.addJavascriptInterface(AppBridge(), "RPApp")
         web.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String) { loadedOk = true; refresh(); if (isTv) view.requestFocus() }
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {

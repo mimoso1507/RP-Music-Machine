@@ -1,7 +1,11 @@
-# Panel de 30 teclas v9.0 (botón Config, un solo USB)
+# Panel de 30 teclas v9.1 (botón Config, un solo USB)
 
-Un solo `.ino` (`PICO_PANEL_v9.0.ino`) para las dos Pico; cambia `ROL_PICO` (1 o 2) antes de compilar.
-Ya compilados: `Pico1_panel_v9.0.uf2` y `Pico2_panel_v9.0.uf2` (en los archivos del proyecto, carpeta `panel/firmware_v9.0`).
+**Novedad v9.1:** el equipo conectado puede pedir un canal al conectarse (CC 113 por el canal 16, valor 1-16).
+El cartucho ESP32 pide el canal 10 (batería). Es temporal: no se guarda, Config + Canal lo cambia, y al
+desconectar el USB vuelve tu canal. Solo cambia la Pico 1; la Pico 2 puede seguir con la v9.0.
+
+Un solo `.ino` (`PICO_PANEL_v9.1.ino`) para las dos Pico; cambia `ROL_PICO` (1 o 2) antes de compilar.
+Ya compilados: `Pico1_panel_v9.1.uf2` y `Pico2_panel_v9.1.uf2` (en los archivos del proyecto, carpeta `panel/firmware_v9.1`).
 
 ## Subir el firmware (sin Arduino IDE)
 1. Mantén apretado el botón BOOTSEL de la Pico y conéctala a la PC: aparece el disco `RPI-RP2`.

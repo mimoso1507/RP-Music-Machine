@@ -405,8 +405,9 @@ def create_app(studio):
                        display_enabled=cfg["display"]["enabled"], metro_colors=pc["leds"].get("metro_colors", []),
                        mode_pins=pc["mode_pins"], brightness=pc["leds"]["brightness"],
                        main_on=pc["leds"].get("main_on", True), matrix_on=pc["leds"].get("matrix_on", True),
-                       input_buttons=INPUT_BUTTONS, pico_link=(studio.picolink.view() if studio.picolink else None),
-                       reboot_needed=bool(studio.picolink_reboot), keys_rot=bool(pc.get("keys_rot")))
+                       input_buttons=INPUT_BUTTONS, reboot_needed=bool(studio.boot_reboot),
+                       dac=bool(cfg["audio"].get("dac")), metro4=bool(cfg["metro4"].get("enabled")),
+                       rp_buzzer=bool(cfg["rp_buzzer"].get("enabled")), keys_rot=bool(pc.get("keys_rot")))
 
     @app.post("/api/panel")
     def panel_set():
@@ -446,10 +447,6 @@ def create_app(studio):
                 pc["leds"][k] = bool(b[k])
         if "brightness" in b:
             pc["leds"]["brightness"] = round(num(b["brightness"], 0.02, 1.0, float), 2)
-        if "keys_rot" in b and bool(b["keys_rot"]) != bool(pc.get("keys_rot")):
-            pc["keys_rot"] = bool(b["keys_rot"])
-            if studio.picolink:
-                studio.picolink.set_rot(pc["keys_rot"])
         if "display_enabled" in b:
             cfg.data["display"]["enabled"] = bool(b["display_enabled"])
         if b.get("quantize") in QUANTIZE:
@@ -467,21 +464,15 @@ def create_app(studio):
                                     "ch": int(num(m.get("ch", 0), 0, 16, int)),
                                     "num": int(num(m.get("num", 0), 0, 127, int)), "button": m["button"]})
                 cfg.data["inputs"]["midi"] = lst
-        if "hardware" in b:
-            hw = b["hardware"] or {}
-            changed = False
-            link_changed = False
-            for k in ("buttons", "leds", "mode_buttons", "picolink"):
-                if k in hw and bool(hw[k]) != pc["hardware"].get(k):
-                    pc["hardware"][k] = bool(hw[k])
-                    changed = changed or k in ("buttons", "mode_buttons")
-                    link_changed = link_changed or k == "picolink"
-            if changed:
-                studio.setup_gpio()
-            if link_changed:
-                reboot = studio.setup_picolink()
-                cfg.save_now()
-                return jsonify(ok=True, reboot_needed=bool(reboot))
+        if "rp_buzzer" in b:
+            cfg.data["rp_buzzer"]["enabled"] = bool(b["rp_buzzer"])
+        if "metro4" in b:
+            cfg.data["metro4"]["enabled"] = bool(b["metro4"])
+        if "dac" in b and bool(b["dac"]) != bool(cfg["audio"].get("dac")):
+            cfg.data["audio"]["dac"] = bool(b["dac"])
+            reboot = studio.setup_boot_hw()
+            cfg.save_now()
+            return jsonify(ok=True, reboot_needed=bool(reboot))
         cfg.save_now()
         return ok()
 

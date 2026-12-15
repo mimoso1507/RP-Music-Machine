@@ -71,7 +71,8 @@ class Ui:
         self.phase = "slot"           # en "save": slot -> name
         self.slot = 0
         self.name = ""
-        self.msg = ""                 # aviso corto abajo
+        self.msg = ""                 # aviso corto abajo (se borra solo a los MSG_SECONDS)
+        self._msg_seen = ("", 0.0)    # (aviso, cuándo apareció)
         self.alert = None             # None o (título, [líneas]): cuadro que tapa la pantalla (apagado seguro)
         self.calib = None             # lista de toques crudos durante la calibración
         self.page = 0                 # inicio del sintetizador: 0 = resumen, 1 = teclado y sistema
@@ -150,6 +151,19 @@ class Ui:
         self.msg = text
         self.dirty = True
 
+    MSG_SECONDS = 4
+
+    def _expire_msg(self, now=None):
+        """El aviso de abajo tapa la fila de botones: se quita solo a los pocos segundos.
+        Los de una instalación en curso («no apagues») se quedan hasta que cambian."""
+        import time
+        now = time.time() if now is None else now
+        if self.msg != self._msg_seen[0]:
+            self._msg_seen = (self.msg, now)
+        elif self.msg and "no apagues" not in self.msg and now - self._msg_seen[1] > self.MSG_SECONDS:
+            self.msg = ""
+            self._msg_seen = ("", now)
+
     # --- diseño ----------------------------------------------------------
     def widgets(self):
         """Lista de elementos: r (rectángulo), kind, id, label, nav."""
@@ -177,6 +191,9 @@ class Ui:
                                    label=f"{n + 1:02d}", sub=p["name"] if p else "— vacío —", nav=True,
                                    empty=not p))
         elif sc == "save":
+            # Arriba, junto al nombre (fácil de tocar): Cancelar y OK. La fila de abajo queda pegada al borde.
+            ws.append(dict(r=(196, 40, 252, 80), kind="key", id="k:cancel", label="×", nav=True))
+            ws.append(dict(r=(256, 40, 312, 80), kind="key", id="k:>", label="OK", nav=True))
             for r, row in enumerate(KEYS):
                 for c, ch in enumerate(row):
                     ws.append(dict(r=(c * 32 + 1, 92 + r * 36, c * 32 + 31, 92 + r * 36 + 34), kind="key",
@@ -302,7 +319,10 @@ class Ui:
                 self._set_screen("home")
         elif i.startswith("k:"):
             ch = i[2:]
-            if ch == "<":
+            if ch == "cancel":
+                self.toast("Sin guardar")
+                self._set_screen("home")
+            elif ch == "<":
                 self.name = self.name[:-1]
             elif ch == ">":
                 self.s.save_preset(self.slot, self.name.strip() or f"PRESET {self.slot + 1}")
@@ -335,6 +355,9 @@ class Ui:
                 import time
                 self.stage_off_until = time.time() + 120
                 self.dirty = True
+                return
+            if self.screen == "elegir":
+                self._tap_elegir(x, y)
                 return
             if self.screen == "sistemas":
                 from . import selector
@@ -380,6 +403,10 @@ class Ui:
                     self.cursor = n
                     if w["kind"] == "slider":
                         self._slider_x(w, x)
+                    elif w["kind"] == "strip" and 55 <= y <= 165:      # tocar la barra = poner el volumen ahí
+                        ch = int(w["id"][4:])
+                        self.s.player.set_volume(ch, 1.27 * max(0, min(100, 160 - y)) / 100)
+                        self.dirty = True
                     else:
                         self._activate(w)
                     return
@@ -454,6 +481,7 @@ class Ui:
                 ui_v21.draw_stage(self, d, info)
             else:
                 getattr(self, "_draw_" + self.screen)(d, info)
+            self._expire_msg()
             if self.msg:
                 d.rectangle((0, 218, W, H), fill=PANEL)
                 d.text((8, 222), fit(self.msg, 38), font=font(13), fill=AMBER)
@@ -513,12 +541,13 @@ class Ui:
                 d.text((w["r"][0] + 6, w["r"][1] + 26), fit(w["sub"], 10), font=font(11), fill=GREEN)
         else:
             self._header(d, f"Nombre (espacio {self.slot + 1})", info)
-            d.rounded_rectangle((8, 40, 312, 80), 5, fill=PANEL)
-            d.text((16, 48), self.name + "_", font=font(22, True), fill=TEXT)
+            d.rounded_rectangle((8, 40, 192, 80), 5, fill=PANEL)
+            d.text((14, 50), self.name[-11:] + "_", font=font(18, True), fill=TEXT)
             for n, w in enumerate(self.widgets()):
                 self._cell(d, w, n == self.cursor)
+                color = GREEN if w["id"] == "k:>" else RED if w["id"] == "k:cancel" else TEXT
                 d.text(((w["r"][0] + w["r"][2]) // 2, (w["r"][1] + w["r"][3]) // 2), w["label"],
-                       font=font(15, True), fill=GREEN if w["id"] == "k:>" else TEXT, anchor="mm")
+                       font=font(15, True), fill=color, anchor="mm")
 
     def _draw_load(self, d, info):
         self._header(d, "Cargar preset", info)
@@ -544,6 +573,64 @@ class Ui:
         self.stage_off_until = __import__("time").time() + 120
         self.screen = "sistemas"
         self.dirty = True
+
+    # --- primer arranque de la imagen «todo junto»: qué sistemas se instalan -------------------------
+    ELEGIR_OK = (200, 2, 316, 36)          # arriba: la parte de abajo de la pantallita casi no se alcanza
+
+    def ask_systems(self, items, seconds):
+        """items = [(nombre, marcado)]. Muestra las casillas; devuelve la lista marcada al tocar «Instalar»
+        o al pasar «seconds» sin tocar nada (entonces van los que estaban marcados)."""
+        import threading
+        import time
+        self.choose = [[n, bool(on)] for n, on in items]
+        self.choose_until = time.time() + seconds
+        self.choose_done = threading.Event()
+        with self.lock:
+            self.screen = "elegir"
+            self.dirty = True
+        while not self.choose_done.wait(1):
+            if time.time() >= self.choose_until:
+                break
+            self.dirty = True                  # cuenta regresiva
+        with self.lock:
+            self.screen = "home"
+            self.dirty = True
+        return [n for n, on in self.choose if on]
+
+    def _elegir_rows(self):
+        return [(i, (8, 44 + 46 * i, W - 8, 84 + 46 * i)) for i in range(len(self.choose))]
+
+    def _tap_elegir(self, x, y):
+        import time
+        if inside(self.ELEGIR_OK, x, y):
+            self.choose_done.set()
+            return
+        for i, r in self._elegir_rows():
+            if inside(r, x, y):
+                self.choose[i][1] = not self.choose[i][1]
+                self.choose_until = max(self.choose_until, time.time() + 30)   # tocaste algo: más tiempo
+        self.dirty = True
+
+    def _draw_elegir(self, d, info):
+        import time
+        from . import sistemas
+        d.rectangle((0, 0, W, 38), fill=PANEL)
+        d.text((8, 4), "¿Qué instalo?", font=font(16, True), fill=TEXT)
+        left = max(0, int(self.choose_until - time.time()))
+        d.text((8, 22), f"solos en {left} s", font=font(11), fill=DIM)
+        d.rounded_rectangle(self.ELEGIR_OK, 6, fill=self.U.GREEN)
+        d.text(((self.ELEGIR_OK[0] + self.ELEGIR_OK[2]) // 2, 19), "Instalar", font=font(14, True), fill=(0, 0, 0), anchor="mm")
+        for i, r in self._elegir_rows():
+            name, on = self.choose[i]
+            d.rounded_rectangle(r, 6, fill=PANEL)
+            box = (r[0] + 8, r[1] + 8, r[0] + 32, r[1] + 32)
+            d.rounded_rectangle(box, 4, outline=TEXT, width=2, fill=self.U.GREEN if on else None)
+            if on:
+                d.text(((box[0] + box[2]) // 2, (box[1] + box[3]) // 2), "✓", font=font(16, True), fill=(0, 0, 0), anchor="mm")
+            label = sistemas.SYSTEMS[name]["name"].split(" (")[0]
+            gb = sistemas.datos_gb(name)
+            d.text((r[0] + 42, r[1] + 11), fit(label + (f" · {gb} GB" if gb else ""), 28), font=font(14), fill=TEXT)
+        d.text((8, 44 + 46 * len(self.choose) + 4), "Lo que no marques se guarda para después.", font=font(11), fill=DIM)
 
     def _draw_sistemas(self, d, info):
         from . import selector
@@ -592,7 +679,7 @@ class Ui:
             d.rectangle((x0, 160 - h, x0 + 14, 160), fill=(90, 90, 100) if muted else GREEN)
             d.text((w["r"][0] + 18, 46), str(ch + 1), font=font(11, True), fill=DIM if muted else TEXT, anchor="mm")
             d.text((w["r"][0] + 18, 172), CH_NAMES[ch][:6], font=font(9), fill=DIM, anchor="mm")
-        d.text((8, 196), "◀▶ canal   ▲▼ volumen   CTRL = silenciar", font=font(10), fill=DIM)
+        d.text((8, 196), "Toca la barra = volumen · el número = silenciar", font=font(10), fill=DIM)
 
     def _draw_info(self, d, info):
         self._header(d, "Sistema", info)
@@ -600,7 +687,8 @@ class Ui:
         lines = [f"Temperatura  {sysi.get('temp') or '—'} °C", f"Carga  {sysi.get('load') or '—'}",
                  f"RAM libre  {sysi.get('mem_free_mb') or '—'} MB", f"SD libre  {sysi.get('disk_free_mb') or '—'} MB",
                  f"Voces  {info.get('voices', 0)}", f"Dispositivos MIDI  {info['devices']}",
-                 f"Tempo  {info['bpm']:.0f}  ·  Modo {'CONFIG' if info['wifi'] == 'config' else 'LIVE'}"]
+                 f"Tempo  {info['bpm']:.0f}  ·  Modo {'CONFIG' if info['wifi'] == 'config' else 'LIVE'}",
+                 f"IP  {sysi.get('ip') or '—'}"]
         if sysi.get("throttled"):
             lines.append("⚠ Fuente de poder débil")
         for k, t in enumerate(lines):

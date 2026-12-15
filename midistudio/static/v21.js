@@ -117,13 +117,18 @@
     let S;
     try { S = await api("/api/sistemas"); } catch (e) { c.append(el("p", { class: "hint" }, "No disponible aquí.")); return; }
     if (S.error) { c.append(el("p", { class: "hint" }, S.error)); return; }
-    c.append(el("p", { class: "hint" }, "Al encender arranca el último sistema usado. Mantén el botón de encendido apretado al prender para ver el menú en la pantallita. Libre en la microSD: " + GBf(S.libre) + " de " + GBf(S.disco) + "."));
+    c.append(el("p", { class: "hint" }, "Al encender arranca el último sistema usado. Mantén el botón de encendido apretado al prender para ver el menú en la pantallita. Libre en la microSD: " + GBf(S.libre) + " de " + GBf(S.disco) + "." + (S.huecos ? " Hay espacio de " + S.huecos + " sistema(s) borrado(s) que se reutiliza al instalar." : "")));
     const reg = S.registro.sistemas;
     const list = el("div", { class: "list" });
     for (const [k, def] of Object.entries(S.catalogo)) {
       const inst = reg[k];
-      const row = el("div", { class: "item" }, el("span", {}, `${inst ? "✔" : "○"} ${def.name}` + (def.datos ? ` · ${def.datos} GB` : (def.builtin ? "" : " · el resto")) + (S.registro.ultimo === k ? " · (último)" : "")));
+      const row = el("div", { class: "item" }, el("span", {}, `${inst ? "✔" : "○"} ${def.name}` + (def.datos ? ` · ${def.datos} GB` : "") + (S.registro.ultimo === k ? " · (último)" : "")));
       if (inst) row.append(el("button", { class: "small", onclick: async () => { if (!confirm("La RP se reinicia en " + def.name + ". ¿Seguro?")) return; await api("/api/sistemas/arrancar", { sistema: k }); toast("Reiniciando…"); } }, k === "midistudio" ? "Reiniciar aquí" : "Arrancar"));
+      if (inst && !def.builtin) row.append(el("button", { class: "small danger", disabled: S.instalacion.running, onclick: async () => {
+        if (!confirm("Se borra " + def.name + " con todo lo que tenga guardado (juegos, archivos, ajustes). Su espacio queda libre para instalar otro. ¿Seguro?")) return;
+        if (!confirm("Última confirmación: ¿borrar " + def.name + "?")) return;
+        try { await api("/api/sistemas/borrar", { sistema: k }); toast(def.name + " borrado"); } catch (e) { toast(String(e.message || e)); }
+        sistemasCard(); } }, "Borrar"));
       else if (!def.builtin) {
         row.append(el("button", { class: "small primary", disabled: S.instalacion.running, onclick: async () => {
           if (!confirm("Se baja " + def.name + " de internet (la RP necesita estar conectada a tu red Wi-Fi) y se instala en el espacio libre. Tarda bastante. ¿Seguir?")) return;

@@ -374,9 +374,16 @@ def set_country(code):
 
 
 # --- Enlace UART con las Pico ------------------------------------------------
-def set_pico_uart(on, path=None):
-    """Activa o desactiva el UART del header (GPIO14/15) para las Pico. Libera el PL011 quitando el Bluetooth interno
-    (el Bluetooth pasa al dongle USB). Devuelve True si cambió el archivo, y entonces hay que reiniciar."""
+DAC_LINE = "dtoverlay=hifiberry-dac"
+DAC_NOTE = "# DAC I2S opcional (PCM5102A): BCK=GPIO18, LRCK=GPIO19, DIN=GPIO21 (pines 4, 6 y 7 del conector HDMI)"
+BT_LINE = "dtoverlay=disable-bt"
+BT_NOTE = "# Bluetooth interno siempre apagado: el Bluetooth va por el dongle USB"
+
+
+def set_boot_hw(dac=False, path=None):
+    """config.txt según el hardware del cartucho (0.26.0): Bluetooth interno SIEMPRE apagado (disable-bt) y el DAC
+    I2S solo si lo marcaste (si no hay DAC, el controlador «hifiberry» aparecía como tarjeta y el sonido se iba ahí).
+    Devuelve True si cambió el archivo, y entonces hay que reiniciar la RP."""
     path = path or os.environ.get("MIDISTUDIO_BOOT_CONFIG", "/boot/firmware/config.txt")
     try:
         with open(path) as f:
@@ -384,24 +391,26 @@ def set_pico_uart(on, path=None):
     except OSError as e:
         log.warning("No se pudo leer %s: %s", path, e)
         return False
-    new, had_bt, had_uart = [], False, False
+    new, had_bt, had_dac = [], False, False
     for ln in lines:
         k = ln.strip()
-        if k == "dtoverlay=disable-bt":
+        if k == BT_LINE:
             had_bt = True
-            if not on:
+        if k == DAC_LINE:
+            had_dac = True
+            if not dac:
                 continue
-        if k.startswith("enable_uart="):
-            had_uart = True
-            ln = "enable_uart=1" if on else "enable_uart=0"
+        if k.startswith("# DAC I2S") and not dac:
+            continue
         new.append(ln)
-    if on and not had_bt:
-        idx = max(i for i, ln in enumerate(new) if ln.strip()) + 1
-        new[idx:idx] = ["# Enlace UART con las Pico: libera el UART principal (el Bluetooth pasa al dongle USB)", "dtoverlay=disable-bt"]
-    if on and not had_uart:
-        new.append("enable_uart=1")
-    text = "\n".join(new)
-    if text == "\n".join(lines):
+    while new and not new[-1].strip():
+        new.pop()
+    if not had_bt:
+        new += [BT_NOTE, BT_LINE]
+    if dac and not had_dac:
+        new += [DAC_NOTE, DAC_LINE]
+    text = "\n".join(new) + "\n"
+    if text.strip() == "\n".join(lines).strip():
         return False
     try:
         with open(path, "w") as f:
@@ -486,6 +495,10 @@ def system_info():
         info["disk_free_mb"] = st.f_bavail * st.f_frsize // (1024 * 1024)
     except OSError:
         info["disk_free_mb"] = None
+    try:
+        info["ip"] = ", ".join(ip_addresses())
+    except Exception:
+        info["ip"] = ""
     code, out = run("vcgencmd", "get_throttled", timeout=3)
     m = re.search(r"0x([0-9a-f]+)", out)
     info["throttled"] = int(m.group(1), 16) if code == 0 and m else 0
