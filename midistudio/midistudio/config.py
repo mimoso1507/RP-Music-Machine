@@ -308,7 +308,7 @@ DEFAULTS = {
     "layer_presets": [],
     # «Bloquear volumen de los estilos»: ignora el CC7 que mandan los estilos y deja mandar los faders de la Mezcla
     "layer_lock_vol": False,
-    "display": {"enabled": False, "rotation": 0x28, "dc": 25, "rst": 26, "touch_cs": 1,
+    "display": {"enabled": True, "rotation": 0x28, "dc": 25, "rst": 26, "touch_cs": 1,
                 "touch_irq": 5, "mhz": 32,
                 "touch": {"calibrated": False, "swap_xy": True, "inv_x": False, "inv_y": False,
                           "x_min": 200, "x_max": 3900, "y_min": 200, "y_max": 3900}},

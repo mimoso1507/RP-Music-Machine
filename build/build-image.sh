@@ -133,14 +133,17 @@ enable_uart=1
 EOF
 # Tamaños de los sistemas: se pueden cambiar en la PC después de quemar, antes del primer arranque.
 cat > "$BOOT/tamanos.txt" <<'EOF'
-# RP MIDI Studio: tamaño de cada sistema en GB.
+# RP MIDI Studio: que sistemas se instalan solos y de que tamano (GB).
 # Edita este archivo DESPUES de quemar la microSD y ANTES de ponerla en la Raspberry.
-# Quita el # de la linea que quieras cambiar y escribe el numero. Batocera se queda con el resto.
-# Si no cambias nada: microSD de menos de 200 GB = 16 / 16 / 8; de 200 GB o mas = 32 / 32 / 16.
-# Despues del primer arranque ya no sirve cambiarlo (las particiones ya estan hechas).
+# Quita el # de la linea que quieras cambiar y escribe el numero de GB, o "no" para no instalar ese sistema
+# (por ejemplo escritorio=no). Lo que no se instala se guarda y se puede instalar despues en Ajustes > Sistemas.
+# Con la pantallita conectada, al primer arranque tambien salen casillas para elegir (1 minuto).
+# Si no cambias nada: microSD de menos de 200 GB = 16 / 16 / 8 / 60; de 200 GB o mas = 32 / 32 / 16 / 120.
+# Despues del primer arranque ya no sirve cambiar los tamanos (las particiones ya estan hechas).
 #midistudio=16
 #escritorio=16
 #kodi=8
+#batocera=60
 EOF
 sed -i 's/$/\r/' "$BOOT/tamanos.txt"
 

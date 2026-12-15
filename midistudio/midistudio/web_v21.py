@@ -286,6 +286,16 @@ def register(app, studio, ok, body, num):
             return bad(str(e))
         return ok()
 
+    @app.post("/api/sistemas/borrar")
+    def sistemas_delete():
+        if installer.state.get("running"):
+            return bad("Espera a que termine la instalación")
+        try:
+            sistemas.borrar(body().get("sistema", ""))
+        except RuntimeError as e:
+            return bad(str(e))
+        return ok()
+
     @app.post("/api/sistemas/menu")
     def sistemas_menu():
         sistemas.request_menu()

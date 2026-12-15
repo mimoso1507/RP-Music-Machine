@@ -117,7 +117,7 @@ def test_instalacion_automatica(tmp_path, monkeypatch):
     monkeypatch.setattr(sistemas.auto_pending, "__defaults__", (str(tmp_path),))
     msgs = []
     sistemas.auto_install(FakeInst(), msgs.append)
-    assert sistemas.auto_pending(str(tmp_path)) == [] and "Sistemas instalados" in msgs[-1]
+    assert sistemas.auto_pending(str(tmp_path)) == [] and "Sistemas listos" in msgs[-1]
 
 
 def test_tamanos_segun_tarjeta():
@@ -125,7 +125,8 @@ def test_tamanos_segun_tarjeta():
     g128, g256 = 128 * 1000 ** 3, 256 * 1000 ** 3
     assert s.datos_gb("escritorio", g128, {}) == 16
     assert s.datos_gb("kodi", g128, {}) == 8
-    assert s.datos_gb("batocera", g128, {}) is None
+    assert s.datos_gb("batocera", g128, {}) == 60       # 0.26.0: tamaño fijo, ya no «el resto»
+    assert s.datos_gb("batocera", g256, {}) == 120
     assert s.datos_gb("escritorio", g256, {}) == 32
     assert s.datos_gb("kodi", g256, {}) == 16
     assert s.datos_gb("kodi", g128, {"kodi": 12}) == 12
@@ -135,7 +136,7 @@ def test_leer_tamanos(tmp_path):
     from midistudio import sistemas as s
     p = tmp_path / "tamanos.txt"
     p.write_bytes(b"# hola\r\n#kodi=8\r\nescritorio = 24GB\r\nkodi=2\r\nbatocera=50\r\nmidistudio=20 # x\r\n")
-    assert s.leer_tamanos(str(p)) == {"escritorio": 24, "midistudio": 20}
+    assert s.leer_tamanos(str(p)) == {"escritorio": 24, "midistudio": 20, "batocera": 50}
     assert s.leer_tamanos(str(tmp_path / "no")) == {}
 
 
@@ -146,3 +147,166 @@ def test_kodi_media(tmp_path):
     auto = (tmp_path / ".config" / "autostart.sh").read_text()
     assert auto.count("storage/batocera") >= 1 and auto.count("blkid") == 1
     assert "multimedia" in (tmp_path / ".kodi" / "userdata" / "sources.xml").read_text()
+
+
+def test_free_layout_mbr_sin_lastlba(monkeypatch):
+    """0.25.1: sfdisk -J de una tabla MBR no trae «lastlba»: el espacio libre salía 0 con la tarjeta vacía."""
+    monkeypatch.setattr(sistemas, "disk_size", lambda disk=None: 125_069_950_976)
+    pt = {"sectorsize": 512, "device": "/dev/mmcblk0", "partitions": [
+        {"node": "/dev/mmcblk0p1", "start": 8192, "size": 1_048_576, "type": "c"},
+        {"node": "/dev/mmcblk0p2", "start": 1_056_768, "size": 33_554_432, "type": "83"}]}
+    start, end, ext, nxt, ssz = sistemas.free_layout(pt)
+    assert end == 125_069_950_976 // 512 - 1 and not ext
+    assert sistemas.free_bytes(pt) > 90 * sistemas.GB
+
+
+def test_auto_install_deja_de_reintentar(tmp_path, monkeypatch):
+    auto = tmp_path / "auto"
+    auto.mkdir()
+    (auto / "raspios-escritorio-trixie-arm64.img.xz").write_bytes(b"x")
+    monkeypatch.setattr(sistemas, "AUTO_DIR", str(auto))
+    monkeypatch.setattr(sistemas, "KEEP_DIR", str(tmp_path / "guardadas"))
+    monkeypatch.setattr(sistemas, "load_reg", lambda path=None: {"sistemas": {"midistudio": {"boot": 1}}})
+
+    class Falla:
+        state = {"error": "algo"}
+        n = 0
+
+        def run_sync(self, name, path):
+            Falla.n += 1
+            return False
+    msgs = []
+    for _ in range(5):
+        sistemas.auto_install(Falla(), msgs.append)
+    assert Falla.n == sistemas.AUTO_TRIES
+    assert any("Ajustes → Sistemas" in m for m in msgs)
+    assert os.listdir(tmp_path / "guardadas") == ["raspios-escritorio-trixie-arm64.img.xz"]   # queda para instalarlo a mano
+
+
+def _auto_setup(tmp_path, monkeypatch, files):
+    auto = tmp_path / "auto"
+    auto.mkdir()
+    for f in files:
+        (auto / f).write_text("x")
+    monkeypatch.setattr(sistemas, "AUTO_DIR", str(auto))
+    monkeypatch.setattr(sistemas, "KEEP_DIR", str(tmp_path / "guardadas"))
+    monkeypatch.setattr(sistemas, "load_reg", lambda path=None: {"sistemas": {"midistudio": {"boot": 1}}, "ultimo": "midistudio"})
+    monkeypatch.setattr(sistemas, "TAMANOS", str(tmp_path / "tamanos.txt"))
+    return auto
+
+
+class _Ok:
+    state = {}
+
+    def __init__(self):
+        self.done = []
+
+    def run_sync(self, name, path):
+        self.done.append(name)
+        return True
+
+
+FILES = ("batocera-bcm2837-41.img.gz", "raspios-escritorio-2025.img.xz", "LibreELEC-RPi2.img.gz")
+
+
+def test_elegir_en_la_pantallita_y_guardar_lo_demas(tmp_path, monkeypatch):
+    """0.26.0: casillas al primer arranque; lo que no marcas se guarda para instalarlo después."""
+    _auto_setup(tmp_path, monkeypatch, FILES)
+    vistos = []
+
+    def ask(items, secs):
+        vistos.append((items, secs))
+        return ["kodi"]
+    inst = _Ok()
+    sistemas.auto_install(inst, lambda m: None, ask)
+    assert inst.done == ["kodi"]
+    assert [n for n, _ in vistos[0][0]] == ["escritorio", "kodi", "batocera"] and vistos[0][1] == 60
+    assert sorted(os.listdir(tmp_path / "guardadas")) == ["batocera-bcm2837-41.img.gz", "raspios-escritorio-2025.img.xz"]
+    assert not (tmp_path / "auto").exists()
+
+
+def test_tamanos_txt_no_instalar(tmp_path, monkeypatch):
+    _auto_setup(tmp_path, monkeypatch, FILES)
+    (tmp_path / "tamanos.txt").write_bytes(b"escritorio=no\r\n#kodi=8\r\n")
+    assert sistemas.leer_no_instalar() == {"escritorio"}
+    inst = _Ok()
+    sistemas.auto_install(inst, lambda m: None)              # sin pantallita: todos menos los «=no»
+    assert inst.done == ["kodi", "batocera"]
+    assert os.listdir(tmp_path / "guardadas") == ["raspios-escritorio-2025.img.xz"]
+
+
+def test_casillas_marcadas_segun_tamanos(tmp_path, monkeypatch):
+    _auto_setup(tmp_path, monkeypatch, FILES)
+    (tmp_path / "tamanos.txt").write_text("batocera=no\n")
+    got = {}
+
+    def ask(items, secs):
+        got.update(dict(items))
+        return None                                          # se acabó el minuto: van los marcados
+    inst = _Ok()
+    sistemas.auto_install(inst, lambda m: None, ask)
+    assert got == {"escritorio": True, "kodi": True, "batocera": False}
+    assert inst.done == ["escritorio", "kodi"]
+
+
+class _Disco:
+    """Tabla MBR falsa para probar borrar/reutilizar sin tocar ningún disco."""
+
+    def __init__(self):
+        self.parts = {1: (8192, 1_048_576, "c"), 2: (1_056_768, 33_554_432, "83"), 3: (34_611_200, 200_000_000, "5"),
+                      5: (34_613_248, 1_048_576, "c"), 6: (35_663_872, 33_554_432, "83"),
+                      7: (69_220_352, 1_048_576, "c"), 8: (70_270_976, 16_777_216, "83")}
+        self.cmds = []
+
+    def table(self, disk=None):
+        return {"sectorsize": 512, "device": "/dev/mmcblk0", "lastlba": 250_000_000,
+                "partitions": [{"node": f"/dev/mmcblk0p{n}", "start": a, "size": b, "type": t}
+                               for n, (a, b, t) in sorted(self.parts.items())]}
+
+    def sh(self, *cmd, **kw):
+        self.cmds.append(cmd)
+        if "--delete" in cmd:
+            del self.parts[int(cmd[-1])]
+        return ""
+
+
+def _reg_en_memoria(monkeypatch, reg):
+    monkeypatch.setattr(sistemas, "load_reg", lambda path=None: reg)
+    monkeypatch.setattr(sistemas, "save_reg", lambda r, path=None: None)
+
+
+def test_borrar_el_ultimo_libera_espacio(monkeypatch):
+    disco = _Disco()
+    monkeypatch.setattr(sistemas, "table", disco.table)
+    monkeypatch.setattr(sistemas, "sh", disco.sh)
+    reg = {"sistemas": {"midistudio": {"boot": 1}, "escritorio": {"boot": 5, "datos": 6}, "kodi": {"boot": 7, "datos": 8}},
+           "ultimo": "kodi"}
+    _reg_en_memoria(monkeypatch, reg)
+    sistemas.borrar("kodi", "/dev/mmcblk0")
+    assert "kodi" not in reg["sistemas"] and reg["ultimo"] == "midistudio"
+    assert 7 not in disco.parts and 8 not in disco.parts and reg["huecos"] == []
+    assert any(c[:2] == ("wipefs", "-a") for c in disco.cmds)
+
+
+def test_borrar_uno_del_medio_deja_hueco_y_se_reutiliza(monkeypatch):
+    disco = _Disco()
+    monkeypatch.setattr(sistemas, "table", disco.table)
+    monkeypatch.setattr(sistemas, "sh", disco.sh)
+    reg = {"sistemas": {"midistudio": {"boot": 1}, "escritorio": {"boot": 5, "datos": 6}, "kodi": {"boot": 7, "datos": 8}},
+           "ultimo": "midistudio"}
+    _reg_en_memoria(monkeypatch, reg)
+    sistemas.borrar("escritorio", "/dev/mmcblk0")
+    assert 5 in disco.parts and 6 in disco.parts          # no se renumera nada: Kodi sigue en 7 y 8
+    assert reg["huecos"] == [{"boot": 5, "datos": 6}]
+    pt = disco.table()
+    assert sistemas.find_hueco(reg, pt, 256 * 1024 ** 2, 4 * sistemas.GB) == {"boot": 5, "datos": 6}
+    assert sistemas.find_hueco(reg, pt, 256 * 1024 ** 2, 40 * sistemas.GB) is None
+
+
+def test_no_se_borra_rp_midi_studio(monkeypatch):
+    import pytest
+    _reg_en_memoria(monkeypatch, {"sistemas": {"midistudio": {"boot": 1}}})
+    with pytest.raises(RuntimeError):
+        sistemas.borrar("midistudio")
+    with pytest.raises(RuntimeError):
+        sistemas.borrar("kodi")

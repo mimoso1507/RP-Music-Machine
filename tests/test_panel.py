@@ -778,3 +778,30 @@ def test_auto_sustain_fades_within_the_time(st):
     calls.clear()
     on(62)
     assert st._as_down and ["cc 0 11 127"] in calls
+
+
+def test_aviso_de_abajo_se_quita_solo(st):
+    """0.25.1: el aviso amarillo tapaba la fila Guardar/Cargar/Modo/Efectos/Táctil para siempre."""
+    ui = st.ui
+    ui.toast("Táctil calibrado")
+    ui._expire_msg(now=100.0)
+    assert ui.msg == "Táctil calibrado"
+    ui._expire_msg(now=100.0 + ui.MSG_SECONDS + 1)
+    assert ui.msg == ""
+    ui.toast("Instalando Batocera (3 de 3), no apagues")
+    ui._expire_msg(now=200.0)
+    ui._expire_msg(now=900.0)
+    assert "no apagues" in ui.msg
+
+
+def test_nombre_de_preset_se_puede_cancelar(st):
+    ui = st.ui
+    ui.open("save")
+    ui._activate({"id": "slot:11"})
+    assert ui.phase == "name"
+    ids = [w["id"] for w in ui.widgets()]
+    assert "k:cancel" in ids and ids.count("k:>") == 2
+    antes = len([p for p in st.cfg["presets"] if p])
+    ui._activate({"id": "k:cancel"})
+    assert ui.screen == "home" and len([p for p in st.cfg["presets"] if p]) == antes
+    ui.render()

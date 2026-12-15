@@ -486,6 +486,10 @@ def system_info():
         info["disk_free_mb"] = st.f_bavail * st.f_frsize // (1024 * 1024)
     except OSError:
         info["disk_free_mb"] = None
+    try:
+        info["ip"] = ", ".join(ip_addresses())
+    except Exception:
+        info["ip"] = ""
     code, out = run("vcgencmd", "get_throttled", timeout=3)
     m = re.search(r"0x([0-9a-f]+)", out)
     info["throttled"] = int(m.group(1), 16) if code == 0 and m else 0
