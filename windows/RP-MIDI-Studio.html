@@ -20,8 +20,14 @@
   <button id="go">Abrir</button>
   <button id="again">Buscar otra vez</button>
 </div>
+<div class="row" style="margin-top:12px">
+  <input id="net" placeholder="192.168.1" aria-label="Red de tu casa">
+  <button id="scan">Buscar en toda la red</button>
+</div>
 <p>Conecta la PC al Wi‑Fi <b>RP-MIDI-STUDIO</b> (clave <b>midistudio</b>) o a la misma red de tu casa donde está la RP.
-   Si la RP usa otro puerto, escríbelo así: 192.168.1.50:8080</p>
+   Si la RP usa otro puerto, escríbelo así: 192.168.1.50:8080<br>
+   La IP de la RP sale en su pantallita (Sistema). Si no la sabes, «Buscar en toda la red» prueba las 254 direcciones
+   de las redes de casa más comunes (o de la que escribas, por ejemplo 192.168.40). Tarda hasta un minuto.</p>
 <script>
   const st = document.getElementById("st"), hostIn = document.getElementById("host");
   const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -40,8 +46,34 @@
       st.textContent = "Probando " + h + "…";
       if (await probe(h, 2500)) { st.textContent = "RP encontrada en " + h; open(h); return; }
     }
-    st.textContent = "No encontré la RP. Escribe su dirección y toca Abrir.";
+    st.textContent = "No la encontré en las direcciones conocidas. Toca «Buscar en toda la red» o escribe su dirección.";
   }
+  // Un navegador no puede saber la red de la PC: se prueban las redes de casa más comunes (o la que escribas).
+  const COMMON = ["192.168.1", "192.168.0", "192.168.100", "192.168.40", "192.168.2", "192.168.10", "192.168.3",
+                  "192.168.8", "192.168.18", "192.168.20", "192.168.50", "192.168.88", "10.0.0", "10.0.1"];
+  let scanning = false;
+  async function scan() {
+    if (scanning) return;
+    scanning = true;
+    const typed = (document.getElementById("net").value || "").trim().match(/^(\d{1,3}\.\d{1,3}\.\d{1,3})/);
+    const last = (get("rp_host") || "").match(/^(\d{1,3}\.\d{1,3}\.\d{1,3})\./);
+    const nets = typed ? [typed[1]] : [...new Set([last && last[1], ...COMMON].filter(Boolean))];
+    for (const n of nets) {
+      put("rp_net", n);
+      for (let a = 1; a < 255; a += 32) {
+        st.textContent = `Buscando en ${n}.x … (${a} de 254)`;
+        const batch = [];
+        for (let i = a; i < Math.min(a + 32, 255); i++) batch.push(n + "." + i);
+        const hits = await Promise.all(batch.map((h) => probe(h, 1500).then((ok) => ok && h)));
+        const h = hits.find(Boolean);
+        if (h) { scanning = false; st.textContent = "RP encontrada en " + h; open(h); return; }
+      }
+    }
+    scanning = false;
+    st.textContent = "No encontré la RP en " + nets.join(", ") + ". Mira la IP en la pantallita y escríbela arriba.";
+  }
+  document.getElementById("net").value = get("rp_net") || "";
+  document.getElementById("scan").onclick = scan;
   hostIn.value = get("rp_host") || "";
   document.getElementById("go").onclick = () => open((hostIn.value || "192.168.4.1").trim().replace(/^https?:\/\//, "").replace(/\/$/, ""));
   document.getElementById("again").onclick = find;
