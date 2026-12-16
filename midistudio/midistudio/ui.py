@@ -134,6 +134,9 @@ class Ui:
                 self.cursor = self.items.index(cur) if cur in self.items else 0
                 self.offset = max(0, self.cursor - 2)
 
+    # Pantallas que se cierran tocando el título de arriba
+    BACK_SCREENS = ("save", "load", "mode", "styles", "mixer", "effects", "info")
+
     def back(self):
         with self.lock:
             if self.screen == "save" and self.phase == "name":
@@ -359,6 +362,9 @@ class Ui:
             if self.screen == "elegir":
                 self._tap_elegir(x, y)
                 return
+            if y < 30 and self.screen in self.BACK_SCREENS:
+                self.back()                    # el título «‹ …» de arriba = Volver (ya no hay botones físicos)
+                return
             if self.screen == "sistemas":
                 from . import selector
                 key = selector.hit(self.sys_items, x, y)
@@ -500,6 +506,8 @@ class Ui:
 
     def _header(self, d, title, info=None, right=None):
         d.rectangle((0, 0, W, 28), fill=PANEL)
+        if self.screen in self.BACK_SCREENS:
+            title = "‹ " + title               # tocarlo = Volver
         d.text((8, 4), title, font=font(16, True), fill=TEXT)
         if info:
             tag = "CONFIG" if info["wifi"] == "config" else "LIVE"

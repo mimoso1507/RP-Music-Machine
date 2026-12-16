@@ -766,3 +766,13 @@ def test_nombre_de_preset_se_puede_cancelar(st):
     ui._activate({"id": "k:cancel"})
     assert ui.screen == "home" and len([p for p in st.cfg["presets"] if p]) == antes
     ui.render()
+
+
+def test_tocar_el_titulo_vuelve_al_inicio(st):
+    for sc in ("effects", "mixer", "styles", "load", "mode", "info"):
+        st.ui.open(sc)
+        assert st.ui.screen == sc
+        st.ui.tap(40, 10)
+        assert st.ui.screen == "home", sc
+    st.ui.tap(40, 10)                       # en el inicio no hace nada raro
+    assert st.ui.screen == "home"
