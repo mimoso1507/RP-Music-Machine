@@ -38,7 +38,8 @@ TABS = [
    "Pestaña <b>Inicio</b> → «Sistema».",
    [("Temperatura, Carga CPU, RAM libre, Espacio libre", "Estado de la Raspberry Pi."),
     ("Alimentación", "Aparece un aviso si la Pi detecta voltaje bajo o calor: usa una fuente de 5 V 2,5 A."),
-    ("Actividad", "Registro de lo último que pasó (SoundFont cargado, dispositivos que se conectan, acciones) con la hora.")]),
+    ("Actividad", "Registro de lo último que pasó (SoundFont cargado, dispositivos que se conectan, acciones) con la hora."),
+    ("Diagnóstico completo", "Revisa todo en español, con ✔ (bien), ⚠ (ojo) y ✘ (falla): tarjeta de sonido USB, desconexiones y errores USB (cables D+/D−), alimentación, cada aparato MIDI (si llega a FluidSynth y cuándo llegó su última nota), FluidSynth y el soundfont, los 4 LEDs y el botón de brillo, el botón de encendido, la pantallita y el táctil, Bluetooth, Wi-Fi, temperatura, espacio y memoria. «Detalle técnico» trae los datos crudos. Si algo falla, manda una captura de esto.")]),
  ]),
  ("piano", "Piano", "Piano virtual de tres octavas para tocar desde la pantalla. Se usa con el teléfono en horizontal.", [
   ("piano-1", "Piano virtual",
@@ -230,10 +231,11 @@ TABS = [
   ("panel-2", "Qué hardware tiene tu RP",
    "Pestaña <b>Panel</b> → «Qué hardware tiene tu RP». De fábrica viene todo marcado menos el DAC: desmarca lo que no tengas.",
    [("Pantallita táctil de 2,8\"", "ILI9341 con táctil XPT2046. Si no la tienes, desmárcala."),
-    ("Metrónomo de 4 LEDs (GPIO13) y botón de brillo (GPIO16)", "Cada tiempo del compás enciende su LED. El botón cambia el brillo: alto, medio, bajo y apagado. Los LEDs se apagan solos al apagar la RP."),
+    ("Metrónomo de 4 LEDs (GPIO13) y botón de brillo (GPIO16)", "Cada tiempo del compás enciende su LED mientras suena el metrónomo (estilos, ritmos, looper); quietos quedan apagados. Al arrancar el programa hacen un barrido para que veas que están vivos. El botón cambia el brillo (alto, medio, bajo y apagado) y los 4 prenden un momento con el brillo nuevo. Se apagan solos al apagar la RP."),
     ("Zumbador de la RP (GPIO27)", "Avisos del sistema (arranque, errores)."),
     ("DAC I2S PCM5102A", "Opcional: solo si le soldaste un PCM5102A a los pines 4, 6 y 7 del conector HDMI. Pide reiniciar la RP. Sin DAC, el sonido sale por la tarjeta de sonido USB (o la organeta)."),
-    ("Guardar / Guardar y reiniciar el programa", "Los cambios se aplican al reiniciar el programa.")]),
+    ("Guardar / Guardar y reiniciar el programa", "Los cambios se aplican al reiniciar el programa."),
+    ("Probar LEDs", "Prende los 4 LEDs uno por uno y luego juntos, y dice cuántas veces se apretó el botón de brillo. Si no prenden, mira Inicio → Sistema → Diagnóstico completo.")]),
   ("panel-3", "Opciones",
    "Pestaña <b>Panel</b> → «Opciones».",
    [("Cambios de parte en Estilos", "Instantáneo, siguiente beat o siguiente compás.")]),
@@ -403,6 +405,13 @@ TABS = [
 
 
 TOPICS = """
+<section id="problemas"><h2>Si algo no funciona</h2>
+<p class="lead">Primero: Inicio → Sistema → <b>Diagnóstico completo</b>. Cada línea dice qué está bien (✔), qué revisar (⚠) y qué falla (✘), y qué hacer.</p>
+<article><h3>Casos comunes</h3><table><tr><th>Qué pasa</th><th>Qué revisar</th></tr>
+<tr><td>Tocas y no suena</td><td>En el Diagnóstico: «FluidSynth sonando por…» (si dice que no corre, no hay tarjeta de audio), el soundfont cargado y tu aparato MIDI «conectado a FluidSynth». Si su última nota dice «nunca», el aparato no manda notas (firmware o cable).</td></tr>
+<tr><td>La tarjeta de sonido aparece y desaparece</td><td>Si el Diagnóstico cuenta desconexiones o errores USB que no hiciste tú, son los cables D+/D− o la soldadura de ese puerto del hub. Si marca voltaje bajo, cambia la fuente (5 V, 2,5 A o más).</td></tr>
+<tr><td>Los LEDs no prenden</td><td>Panel → Qué hardware tiene tu RP: marca los LEDs, «Guardar y reiniciar el programa» y luego «Probar LEDs». Recuerda que quietos se quedan apagados: prenden con el metrónomo.</td></tr>
+<tr><td>Un botón no hace nada</td><td>El Diagnóstico cuenta cuántas veces llegó cada botón (brillo y encendido). Si aprietas y el número no sube, el botón no llega al pin.</td></tr></table></article></section>
 <section id="pantallita"><h2>Pantallita y HDMI</h2>
 <p class="lead">La pantalla táctil de 2,8" del cartucho. Lo mismo se ve en grande por HDMI si conectas una pantalla (Ajustes → Pantallita y HDMI → Salida HDMI: Automática).</p>
 <article><h3>Cómo se usa</h3><table><tr><th>Pantalla</th><th>Qué tiene</th></tr>
@@ -643,7 +652,7 @@ code{{background:#171a5a;padding:1px 5px;border-radius:4px;font-size:12.5px}}
 <p class="lead">Pestañas de la web:</p>
 <nav class="toc">{''.join(toc)}</nav>
 <p class="lead">Temas:</p>
-<nav class="toc"><a href="#pantallita">Pantallita y HDMI</a><a href="#panel-30">Panel de 30 teclas (Config)</a><a href="#cartucho">Cartucho, soldaduras y caja</a><a href="#multiarranque">Varios sistemas (multiarranque)</a><a href="#audio">Audio, Bluetooth y micrófono</a><a href="#apps">Apps (Android, TV, Windows, HTML)</a><a href="#cartucho-esp32">Cartucho ESP32 (batería)</a><a href="#carpetas">Carpetas</a><a href="#apendice">Apéndice</a></nav>
+<nav class="toc"><a href="#problemas">Si algo no funciona</a><a href="#pantallita">Pantallita y HDMI</a><a href="#panel-30">Panel de 30 teclas (Config)</a><a href="#cartucho">Cartucho, soldaduras y caja</a><a href="#multiarranque">Varios sistemas (multiarranque)</a><a href="#audio">Audio, Bluetooth y micrófono</a><a href="#apps">Apps (Android, TV, Windows, HTML)</a><a href="#cartucho-esp32">Cartucho ESP32 (batería)</a><a href="#carpetas">Carpetas</a><a href="#apendice">Apéndice</a></nav>
 </section>
 {''.join(body)}
 {topics}

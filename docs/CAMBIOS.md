@@ -1,5 +1,8 @@
 # Cambios
 
+## 0.26.8
+- **Manual al día:** el botón «Diagnóstico completo», «Probar LEDs», cómo prenden ahora los 4 LEDs y una sección nueva «Si algo no funciona» (no suena, la tarjeta aparece y desaparece, LEDs, botones).
+
 ## 0.26.7
 - **«Diagnóstico completo»** (antes «Diagnóstico USB y audio», en Inicio → Sistema) ahora también revisa:
   - cada aparato MIDI (teclado, PAD16, panel de 30): si está conectado a FluidSynth, si está ignorado y cuándo llegó su última nota;

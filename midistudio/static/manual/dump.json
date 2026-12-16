@@ -33,6 +33,7 @@
    "title": "Sistema",
    "file": "inicio-4.png",
    "items": [
+    "button: Diagnóstico completo",
     "h3: Actividad"
    ]
   }
@@ -665,7 +666,8 @@
     "label: Zumbador de la RP (GPIO27)",
     "label: DAC I2S PCM5102A (opcional, pines 4, 6 y 7 del conector HDMI). Pide reiniciar la RP",
     "button: Guardar",
-    "button: Guardar y reiniciar el programa"
+    "button: Guardar y reiniciar el programa",
+    "button: Probar LEDs"
    ]
   },
   {
