@@ -44,6 +44,9 @@ class Display:
     def __init__(self, studio):
         self.s = studio
         self.ok = False
+        self.error = ""                  # por qué no arrancó (para el Diagnóstico)
+        self.touch_error = ""
+        self.touches = 0                 # toques en la pantallita desde que arrancó
         self.spi = None
         self.tspi = None
         self.last_hash = None
@@ -78,10 +81,12 @@ class Display:
                 self.irq = Button(d["touch_irq"], pull_up=True)
             except Exception as e:
                 log.warning("Táctil no disponible: %s", e)
+                self.touch_error = str(e) or type(e).__name__
                 self.tspi = None
             self.ok = True
         except Exception as e:
             log.warning("Pantalla TFT no disponible: %s", e)
+            self.error = str(e) or type(e).__name__
             return
         threading.Thread(target=self._draw_loop, daemon=True, name="tft").start()
         if self.tspi:
@@ -164,6 +169,7 @@ class Display:
                         x, y = map_touch(rx, ry, self.s.cfg["display"]["touch"])
                         if not self.touching:
                             self.touching = True
+                            self.touches += 1
                             ui.tap(x, y)
                         else:
                             ui.drag(x, y)
