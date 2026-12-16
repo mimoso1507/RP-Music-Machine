@@ -70,6 +70,12 @@ def create_app(studio):
         return send_from_directory(STATIC, p)
 
     # --- estado ----------------------------------------------------------
+    @app.get("/api/ping")
+    def ping():
+        """Respuesta instantánea para que las apps encuentren la RP rápido (sin leer nada del sistema)."""
+        from . import __version__
+        return jsonify(rp_midi_studio=True, version=__version__)
+
     @app.get("/api/status")
     def status():
         studio.web_seen = time.time()          # alguien usa la web: la pantallita puede mostrar otra vista

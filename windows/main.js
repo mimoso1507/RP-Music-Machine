@@ -64,15 +64,26 @@ const usbHost = () => USB_HOST + (port() === 80 ? "" : ":" + port());
 let via = "";      // "usb" o "wifi": por dónde se abrió la RP
 
 // ¿Es una RP MIDI Studio la que responde en esta dirección? (tiempo corto para no hacer esperar)
+// Pregunta /api/ping (instantáneo desde la 0.26.3); una RP más vieja contesta 404 y se usa /api/status.
 async function probe(host, ms = 1200) {
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), ms);
+  const get = async (p, wait) => {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), wait);
+    try { return await net.fetch(`http://${host}${p}`, { signal: ctl.signal, cache: "no-store" }); }
+    finally { clearTimeout(t); }
+  };
   try {
-    const r = await net.fetch(`http://${host}/api/status`, { signal: ctl.signal, cache: "no-store" });
+    const r = await get("/api/ping", ms);
+    if (r.status === 404) {
+      const s = await get("/api/status", ms + 1500);
+      if (!s.ok) return false;
+      const j = await s.json();
+      return j && typeof j === "object" && "audio_ok" in j && "mode" in j;
+    }
     if (!r.ok) return false;
     const j = await r.json();
-    return j && typeof j === "object" && "audio_ok" in j && "mode" in j;
-  } catch { return false; } finally { clearTimeout(t); }
+    return !!(j && j.rp_midi_studio);
+  } catch { return false; }
 }
 
 // Busca la RP en las redes a las que está conectada la PC (la RP conectada a tu Wi-Fi de casa).
@@ -116,10 +127,12 @@ async function openRP() {
 // Orden: cable USB → la última dirección donde estuvo → red propia RP-MIDI-STUDIO → buscar en tu red → conectar el Wi-Fi a RP-MIDI-STUDIO.
 async function findAndOpen() {
   const show = (host, how) => { via = how; setTitle(); return win && win.loadURL(`http://${host}`).catch(() => {}); };
-  if (await probe(usbHost())) return show(usbHost(), "usb");
-  if (await probe(cfg.host)) return show(cfg.host, "wifi");
   const ap = DEFAULTS.host + (port() === 80 ? "" : ":" + port());
-  if (ap !== cfg.host && await probe(ap)) return show(ap, "wifi");
+  // Cable, última dirección y red propia, todas a la vez (antes una por una)
+  const [u, last, own] = await Promise.all([probe(usbHost()), probe(cfg.host, 2500), ap !== cfg.host ? probe(ap) : false]);
+  if (u) return show(usbHost(), "usb");
+  if (last) return show(cfg.host, "wifi");
+  if (own) return show(ap, "wifi");
   if (win) win.setTitle("RP MIDI Studio · buscando la RP en tu red…");
   const lan = await scanLan();
   if (lan) { cfg.host = lan; save(cfg); return show(lan, "wifi"); }

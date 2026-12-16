@@ -1,5 +1,8 @@
 # Cambios
 
+## 0.26.3
+- **Las apps encuentran la RP mucho más rápido:** la RP contesta en `/api/ping` al instante (antes las apps preguntaban `/api/status`, que en la Zero 2 W podía tardar más que el tiempo de espera y la daban por perdida). La app de Android ya no espera 2,5 s al cable USB, prueba la última dirección y la red propia a la vez y, si no la encuentra, busca 4 veces antes de cambiar el Wi-Fi del teléfono. La de Windows también prueba todo a la vez. Con una RP más vieja siguen funcionando.
+
 ## 0.26.2
 - **Imagen solo RP MIDI Studio:** la imagen normal (`rp-midi-studio-X.img.xz`) ahora usa toda la microSD al primer arranque, sin editar `tamanos.txt`. La imagen «todo junto» sigue dejando lugar a los otros sistemas.
 - Las imágenes se arman aunque el repositorio de Microsoft del servidor de GitHub dé error 403.

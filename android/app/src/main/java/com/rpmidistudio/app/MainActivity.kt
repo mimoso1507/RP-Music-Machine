@@ -260,13 +260,14 @@ class MainActivity : Activity() {
             wifiText = "Buscando la RP por USB…"
             refresh()
             runCatching { usb.watch(net.port, ::onUsbUp, ::onUsbDown) }
-            handler.postDelayed({ if (!net.usb) findRP() }, 2500)
+            handler.postDelayed({ if (!net.usb) findRP() }, 300)
         }
     }
 
     // ---------------------------------------------------------------- buscar la RP en el Wi-Fi actual
     private val finder by lazy { Finder(this) }
     @Volatile private var finding = false
+    private var findTries = 0
 
     /** Sin cable: busca la RP en el Wi-Fi donde ya está el teléfono (su red propia o tu red de casa). Si no está, conecta a RP-MIDI-STUDIO. */
     private fun findRP() {
@@ -281,13 +282,20 @@ class MainActivity : Activity() {
                 finding = false
                 if (net.usb) return@runOnUiThread
                 if (r != null) {
+                    findTries = 0
                     net.host = r.first
                     r.second?.let { usb.bind(it) }
                     net.reachable = true
                     wifiText = "Wi-Fi: RP encontrada en ${r.first}"
                     refresh()
                     load()
+                } else if (++findTries < 4) {
+                    // La RP puede estar arrancando todavía: se vuelve a buscar antes de cambiar el Wi-Fi del teléfono
+                    wifiText = "Buscando la RP en tu Wi-Fi… (intento ${findTries + 1} de 4)"
+                    refresh()
+                    handler.postDelayed({ findRP() }, 3000)
                 } else {
+                    findTries = 0
                     runCatching { connectWifi() }
                 }
             }
