@@ -719,3 +719,25 @@ function netStatus(s) {
     ? "Direcciones de la RP: " + n.ips.map((ip) => `http://${ip}${pp}`).join("  ·  ") + (n.mode === "client" ? `  (conectada a «${n.ssid}»)` : "")
     : "La RP todavía no tiene dirección de red.";
 }
+
+
+// ---------- Diagnóstico USB y audio (para mandar una captura, sin SSH) ----------
+(() => {
+  const b = document.getElementById("diag-btn"), box = document.getElementById("diag");
+  if (!b || !box) return;
+  b.addEventListener("click", async () => {
+    b.disabled = true; b.textContent = "Revisando…";
+    try {
+      const d = await (await fetch("/api/diagnostico", { cache: "no-store" })).json();
+      box.innerHTML = "";
+      d.resumen.forEach((t) => box.append(el("p", {}, t)));
+      const det = el("details", {}, el("summary", {}, "Detalle técnico"),
+        el("pre", { style: "white-space:pre-wrap;font-size:12px" },
+          ["Tarjetas:", ...d.detalle.tarjetas, "", "USB:", ...d.detalle.usb, "", "Registro:", ...d.detalle.registro,
+           "", "throttled " + d.detalle.throttled].join("\n")));
+      box.append(det);
+      box.classList.remove("hidden");
+    } catch (e) { toast("No se pudo hacer el diagnóstico"); }
+    b.disabled = false; b.textContent = "Diagnóstico USB y audio";
+  });
+})();

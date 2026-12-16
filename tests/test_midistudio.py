@@ -554,3 +554,21 @@ def test_subir_actualizacion_con_otro_nombre(studio, monkeypatch, tmp_path):
     r = c.post("/api/actualizar/subir", data={"file": (io.BytesIO(b"no es un tar"), "rp-midistudio-programa-1.0.0.tar.gz")},
                content_type="multipart/form-data")
     assert r.status_code == 400 and "no es el paquete" in r.get_json()["error"]
+
+
+def test_diagnostico_usb_y_audio(studio, monkeypatch):
+    from midistudio import hardware
+    cards = " 0 [vc4hdmi        ]: vc4-hdmi - vc4-hdmi\n 1 [AB13X          ]: USB-Audio - AB13X USB Audio\n"
+    dmesg = ("[x] usb 1-1.2: new full-speed USB device number 5 using dwc_otg\n"
+             "[x] usb 1-1.2: USB disconnect, device number 5\n"
+             "[x] usb 1-1.2: device descriptor read/64, error -71\n")
+    d = hardware.diagnose(dmesg_text=dmesg, cards_text=cards, lsusb_text="Bus 001 Device 002: ID 1a40:0101 Hub\n",
+                          throttled=0x50005)
+    txt = "\n".join(d["resumen"])
+    assert "AB13X USB Audio" in txt and "1 veces" in txt and "1 errores" in txt and "Alimentación" in txt
+    assert d["detalle"]["throttled"] == "0x50005" and len(d["detalle"]["registro"]) == 3
+    d = hardware.diagnose(dmesg_text="", cards_text=" 0 [vc4hdmi ]: vc4-hdmi\n", lsusb_text="", throttled=0)
+    assert d["resumen"][0].startswith("✘") and "Sin desconexiones" in d["resumen"][-1]
+    monkeypatch.setattr(hardware, "diagnose", lambda: {"resumen": ["ok"], "detalle": {}})
+    from midistudio.web import create_app
+    assert create_app(studio).test_client().get("/api/diagnostico").get_json()["resumen"] == ["ok"]

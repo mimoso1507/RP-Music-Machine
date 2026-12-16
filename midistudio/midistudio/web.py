@@ -70,6 +70,10 @@ def create_app(studio):
         return send_from_directory(STATIC, p)
 
     # --- estado ----------------------------------------------------------
+    @app.get("/api/diagnostico")
+    def diagnostico():
+        return jsonify(hardware.diagnose())
+
     @app.get("/api/ping")
     def ping():
         """Respuesta instantánea para que las apps encuentren la RP rápido (sin leer nada del sistema)."""

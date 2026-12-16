@@ -513,6 +513,65 @@ def system_info():
     return info
 
 
+
+# --- Diagnóstico USB y audio (botón en la web: sin SSH) -----------------------------
+THROTTLE_BITS = {0: "voltaje bajo AHORA", 1: "frecuencia limitada AHORA", 2: "frenada AHORA", 3: "temperatura alta AHORA",
+                 16: "hubo voltaje bajo desde que encendió", 17: "hubo frecuencia limitada", 18: "se frenó",
+                 19: "hubo temperatura alta"}
+
+
+def diagnose(dmesg_text=None, cards_text=None, lsusb_text=None, throttled=None):
+    """Revisa USB, tarjetas de sonido y alimentación. Devuelve {"resumen": [...], "detalle": {...}}."""
+    if cards_text is None:
+        try:
+            with open("/proc/asound/cards") as f:
+                cards_text = f.read()
+        except OSError:
+            cards_text = ""
+    if lsusb_text is None:
+        lsusb_text = run("lsusb", timeout=5)[1]
+    if dmesg_text is None:
+        dmesg_text = run("dmesg", "--ctime", timeout=5)[1]
+    if throttled is None:
+        code, out = run("vcgencmd", "get_throttled", timeout=3)
+        m = re.search(r"0x([0-9a-f]+)", out)
+        throttled = int(m.group(1), 16) if code == 0 and m else 0
+    usb_lines = [ln for ln in dmesg_text.splitlines()
+                 if re.search(r"usb|voltage|snd|audio", ln, re.I) and not re.search(r"usbcore: registered", ln)]
+    disconnects = [ln for ln in usb_lines if re.search(r"USB disconnect", ln)]
+    errors = [ln for ln in usb_lines if re.search(r"error -(71|110|32|62)|device descriptor read|unable to enumerate|"
+                                                   r"not accepting address|over-current|reset .* USB device", ln, re.I)]
+    under = [ln for ln in usb_lines if re.search(r"under-?voltage", ln, re.I)]
+    sound = [ln.strip() for ln in cards_text.splitlines() if re.match(r"\s*\d+ \[", ln)]
+    usb_sound = [ln for ln in sound if "USB-Audio" in ln]
+    res = []
+    if usb_sound:
+        res.append("✔ Tarjeta de sonido USB conectada ahora: " + "; ".join(re.sub(r"^\d+ \[\S+\s*\]:\s*", "", x)
+                                                                       for x in usb_sound))
+    else:
+        res.append("✘ Ahora mismo NO hay ninguna tarjeta de sonido USB conectada (el sistema no la ve).")
+    bits = [t for b, t in THROTTLE_BITS.items() if throttled & (1 << b)]
+    if throttled & 0x10001:
+        res.append("✘ Alimentación: " + ", ".join(bits) + ". Usa una fuente de 5 V y 2,5 A o más, con cable corto.")
+    elif bits:
+        res.append("⚠ " + ", ".join(bits) + ".")
+    else:
+        res.append("✔ Alimentación bien: no ha habido voltaje bajo desde que encendió.")
+    if disconnects:
+        res.append(f"⚠ Se desconectaron aparatos USB {len(disconnects)} veces desde que encendió. Si no los "
+                   "desconectaste tú, el aparato se cae solo: cable de datos (D+/D−) o soldadura del puerto.")
+    if errors:
+        res.append(f"✘ Hubo {len(errors)} errores de comunicación USB: casi siempre son los cables de datos "
+                   "(D+/D−) largos, flojos o cruzados en ese puerto del hub.")
+    if under and not throttled & 0x10001:
+        res.append("✘ El sistema avisó de voltaje bajo.")
+    if not disconnects and not errors:
+        res.append("✔ Sin desconexiones ni errores USB.")
+    return {"resumen": res,
+            "detalle": {"tarjetas": sound, "usb": [ln for ln in lsusb_text.splitlines() if ln.strip()],
+                        "registro": usb_lines[-40:], "throttled": hex(throttled)}}
+
+
 def power(action):
     def later():
         time.sleep(1)
