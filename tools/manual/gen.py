@@ -528,7 +528,7 @@ TOPICS = """
 <li>Se borra todo lo que tenía ese sistema (juegos, archivos, ajustes). Los demás sistemas no se tocan y siguen arrancando igual.</li>
 <li>Si era el último de la tarjeta, su espacio vuelve a quedar libre. Si estaba en medio, su espacio queda reservado y el próximo sistema que quepa ahí lo usa solo.</li></ol></article>
 <article><h3>Instalar uno por uno (sin la imagen «todo junto»)</h3><ol>
-<li>Graba la imagen de RP MIDI Studio como siempre. Al primer arranque ocupa 16 GB (tarjeta de menos de 200 GB) o 32 GB y deja libre el resto.</li>
+<li>Graba la imagen de RP MIDI Studio como siempre. Al primer arranque usa toda la microSD. Si quieres dejar lugar para otros sistemas, antes del primer arranque pon <code>midistudio=16</code> en <code>tamanos.txt</code> (o usa la imagen «todo junto», que deja 16 o 32 GB).</li>
 <li>Conecta la RP a tu red Wi-Fi (Ajustes → Red Wi-Fi y puerto) o copia las imágenes a la carpeta <code>RP-MIDI/sistemas</code> de la microSD desde la PC.</li>
 <li>En Ajustes → Sistemas en la microSD pulsa «Instalar de internet» o «Instalar este archivo» en cada sistema. Uno a la vez; Batocera tarda más.</li></ol></article>
 <article><h3>Arrancar</h3><table><tr><th>Qué haces</th><th>Qué pasa</th></tr>

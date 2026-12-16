@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.26.2
+- **Imagen solo RP MIDI Studio:** la imagen normal (`rp-midi-studio-X.img.xz`) ahora usa toda la microSD al primer arranque, sin editar `tamanos.txt`. La imagen «todo junto» sigue dejando lugar a los otros sistemas.
+- Las imágenes se arman aunque el repositorio de Microsoft del servidor de GitHub dé error 403.
+
 ## 0.26.1
 - **Batocera no se instalaba («No se pudo descomprimir la imagen») con RP MIDI Studio en 8 GB:** la imagen se descomprimía entera en la raíz y no cabía. Ahora se copia directo a la microSD, partición por partición, sin descomprimirla al disco. Si ya falló: actualiza (Ajustes → Actualizar) y en Ajustes → Sistemas toca «Instalar este archivo» con la imagen de Batocera que quedó guardada.
 - **App de Android en Android Studio:** ya compila sin la llave de GitHub («Keystore file … not found»): en la laptop se firma con la llave de depuración, como antes.

@@ -137,6 +137,7 @@ cat > "$BOOT/tamanos.txt" <<'EOF'
 # Con la pantallita conectada, al primer arranque tambien salen casillas para elegir (1 minuto).
 # Si no cambias nada: microSD de menos de 200 GB = 16 / 16 / 8 / 60; de 200 GB o mas = 32 / 32 / 16 / 120.
 # Despues del primer arranque ya no sirve cambiar los tamanos (las particiones ya estan hechas).
+# Imagen normal (solo RP MIDI Studio, sin otros sistemas): RP MIDI Studio usa toda la microSD.
 #midistudio=16
 #escritorio=16
 #kodi=8

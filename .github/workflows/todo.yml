@@ -20,6 +20,7 @@ jobs:
           df -h / /mnt
       - name: Instalar herramientas
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft* || true   # ese repo a veces da 403 y no se usa
           sudo apt-get update
           sudo apt-get install -y xz-utils parted e2fsprogs p7zip-full python3
       - name: Armar la imagen
