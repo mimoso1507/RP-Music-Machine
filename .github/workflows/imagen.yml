@@ -20,6 +20,7 @@ jobs:
         with: { python-version: '3.13' }
       - name: Pruebas del servicio y la web
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft* || true   # ese repo a veces da 403 y no se usa
           sudo apt-get update
           sudo apt-get install -y fluidsynth
           pip install flask pytest pillow numpy
@@ -45,6 +46,7 @@ jobs:
           df -h /
       - name: Instalar herramientas
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft* || true   # ese repo a veces da 403 y no se usa
           sudo apt-get update
           sudo apt-get install -y qemu-user-static binfmt-support xz-utils parted e2fsprogs
           sudo update-binfmts --enable qemu-aarch64 || true
