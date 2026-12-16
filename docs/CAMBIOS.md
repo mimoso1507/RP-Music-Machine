@@ -1,5 +1,8 @@
 # Cambios
 
+## 0.26.5
+- **Botón «Diagnóstico USB y audio»** en Inicio → Sistema: dice en español si hay tarjeta de sonido USB conectada, cuántas veces se desconectaron aparatos USB, si hubo errores de comunicación (cables D+/D−) y si la corriente bajó. Así no hace falta SSH: basta una captura.
+
 ## 0.26.4
 - **Actualizar subiendo el archivo desde el teléfono:** ya no importa el nombre (el teléfono le pone «(1)» o, desde la app de Android, un número); se revisa el contenido. En Android el selector ya deja elegir el `.tar.gz`, y si algo falla el aviso se ve (antes se borraba al instante). Si subes la imagen `.img.xz` por error, lo dice.
 
