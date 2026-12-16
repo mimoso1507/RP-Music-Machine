@@ -114,6 +114,13 @@ def register(app, studio, ok, body, num):
         cfg.save()
         return ok(restart=restart)
 
+    @app.post("/api/metro4/probar")
+    def metro4_probar():
+        if not studio.metro4.started and cfg["metro4"].get("enabled"):
+            studio.metro4.start(studio.metro4_cycle)
+        studio.metro4.test()
+        return ok(**studio.metro4.view())
+
     @app.post("/api/rp_buzzer")
     def rp_buzzer():
         cfg.data["rp_buzzer"]["enabled"] = bool(body().get("enabled"))

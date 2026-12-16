@@ -31,6 +31,59 @@ def num(v, lo, hi, cast=float):
     return clamp(cast(v), lo, hi)
 
 
+def audio_lines(studio):
+    """Líneas del Diagnóstico para FluidSynth y los soundfonts (si no carga el .sf2 no suena nada)."""
+    import os
+    from .config import DEFAULT_SF
+    out = []
+    syn = studio.synth
+    if syn.running():
+        out.append(f"✔ FluidSynth sonando por {getattr(studio, 'card', None) and studio.card.get('name') or syn.device}.")
+    else:
+        out.append("✘ FluidSynth NO está corriendo: sin tarjeta de audio que abrir, no hay sonido.")
+    try:
+        files = sorted(f for f in os.listdir(studio.sf_dir) if f.lower().endswith((".sf2", ".sf3")))
+    except OSError:
+        files = []
+    sizes = {f: os.path.getsize(os.path.join(studio.sf_dir, f)) for f in files}
+    if DEFAULT_SF not in files:
+        out.append(f"✘ Falta el soundfont de fábrica {DEFAULT_SF} en la RP: súbelo en Archivos → Soundfonts.")
+    elif sizes[DEFAULT_SF] < 1_000_000:
+        out.append(f"✘ El soundfont {DEFAULT_SF} está dañado ({sizes[DEFAULT_SF]} bytes): súbelo de nuevo.")
+    else:
+        out.append(f"✔ Soundfont {DEFAULT_SF} presente ({sizes[DEFAULT_SF] // 1_000_000} MB).")
+    missing = sorted({c.get("sf") for c in studio.cfg["channels"] if c.get("sf") and c.get("sf") not in files})
+    if missing:
+        out.append("⚠ Canales con un soundfont que ya no está (usan el de fábrica): " + ", ".join(missing))
+    if syn.running():
+        loaded = [os.path.basename(p) for p in syn.sf_ids]
+        if loaded:
+            out.append("✔ Cargados en FluidSynth: " + ", ".join(loaded))
+        else:
+            out.append("✘ FluidSynth corre pero NO tiene ningún soundfont cargado: por eso no suena.")
+    return out
+
+
+def metro4_lines(enabled, v):
+    """Líneas del Diagnóstico para los 4 LEDs y el botón de brillo."""
+    if not enabled:
+        return ["✘ Los 4 LEDs y el botón de brillo están desactivados (Panel → Qué hardware tiene tu RP)."]
+    out = []
+    if v["listos"]:
+        out.append(f"✔ LEDs del metrónomo listos (brillo {v['level']}). Prenden con el metrónomo en marcha; "
+                   "«Probar LEDs» en Panel los prende uno por uno.")
+    elif not v["started"]:
+        out.append("⚠ Los LEDs están activados pero el programa no los ha arrancado: toca «Guardar y reiniciar el programa».")
+    else:
+        out.append("✘ Los LEDs no arrancaron: " + (v["error"] or "error desconocido"))
+    if v["button"]:
+        out.append(f"✔ Botón de brillo (GPIO16) listo: apretado {v['presses']} veces desde que arrancó el programa. "
+                   "Si lo aprietas y este número no sube, el botón no llega a la RP (cable o pin).")
+    elif v["started"]:
+        out.append("✘ Botón de brillo no disponible: " + (v["button_error"] or "error desconocido"))
+    return out
+
+
 def create_app(studio):
     app = Flask(__name__, static_folder=None)
     cfg = studio.cfg
@@ -72,7 +125,10 @@ def create_app(studio):
     # --- estado ----------------------------------------------------------
     @app.get("/api/diagnostico")
     def diagnostico():
-        return jsonify(hardware.diagnose())
+        d = hardware.diagnose()
+        d["resumen"] += audio_lines(studio)
+        d["resumen"] += metro4_lines(cfg["metro4"].get("enabled"), studio.metro4.view())
+        return jsonify(d)
 
     @app.get("/api/ping")
     def ping():

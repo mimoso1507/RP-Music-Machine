@@ -569,6 +569,15 @@ $("#hw-restart").addEventListener("click", async () => {
   api("/api/system/restart-app", {}).catch(() => {});
 });
 
+$("#hw-test").addEventListener("click", async () => {
+  try {
+    const r = await api("/api/metro4/probar", {});
+    if (!r.started) toast("Primero marca los LEDs y toca «Guardar y reiniciar el programa»");
+    else if (!r.listos) toast("Los LEDs no arrancaron: " + (r.error || "error desconocido"));
+    else toast("Mira los LEDs: prenden uno por uno y luego los 4. Botón de brillo apretado " + r.presses + " veces.");
+  } catch (e) { toast("No se pudo probar"); }
+});
+
 async function loadRecs() {
   const box = $("#rec-list");
   const list = await api("/api/recordings");
