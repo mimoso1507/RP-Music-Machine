@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.26.6
+- **Los 4 LEDs del metrónomo ya se ven al encender:** hacen un barrido corto al arrancar el programa y, al apretar el botón de brillo, los 4 prenden un momento con el brillo nuevo (antes se quedaban negros hasta poner a andar el metrónomo, y parecía que no funcionaban).
+- **Botón «Probar LEDs»** en Panel → Qué hardware tiene tu RP: los prende uno por uno y dice cuántas veces se apretó el botón de brillo.
+- **El Diagnóstico revisa más:** si FluidSynth está corriendo, si el soundfont de fábrica está entero y cargado, si algún canal usa un soundfont borrado, si los LEDs arrancaron (o por qué no) y si el botón de brillo llega a la RP.
+
 ## 0.26.5
 - **Botón «Diagnóstico USB y audio»** en Inicio → Sistema: dice en español si hay tarjeta de sonido USB conectada, cuántas veces se desconectaron aparatos USB, si hubo errores de comunicación (cables D+/D−) y si la corriente bajó. Así no hace falta SSH: basta una captura.
 

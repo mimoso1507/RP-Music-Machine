@@ -571,4 +571,37 @@ def test_diagnostico_usb_y_audio(studio, monkeypatch):
     assert d["resumen"][0].startswith("✘") and "Sin desconexiones" in d["resumen"][-1]
     monkeypatch.setattr(hardware, "diagnose", lambda: {"resumen": ["ok"], "detalle": {}})
     from midistudio.web import create_app
-    assert create_app(studio).test_client().get("/api/diagnostico").get_json()["resumen"] == ["ok"]
+    r = create_app(studio).test_client().get("/api/diagnostico").get_json()["resumen"]
+    assert r[0] == "ok" and any("LEDs" in x for x in r) and any("Soundfont" in x or "soundfont" in x for x in r)
+    from midistudio.web import audio_lines
+    assert any(x.startswith(("✔", "✘", "⚠")) for x in audio_lines(studio))
+
+
+def test_metro4_prueba_boton_y_diagnostico(studio):
+    import time as _t
+    from midistudio.leds import FakeStrip
+    from midistudio.metro4 import Metro4
+    from midistudio.web import metro4_lines, create_app
+    m = Metro4({"level": 3, "colors": ["#ff0000", "#00ff00", "#00ff00", "#00ff00"]}, FakeStrip(4))
+    assert m.test(0.01)
+    _t.sleep(0.05)
+    assert m.strip.frame[0] == (0, 0, 0) or m._busy           # termina en negro (quieto)
+    while m._busy:
+        _t.sleep(0.01)
+    shows = m.strip.shows
+    m.cycle()                                                  # apagado → alto: parpadeo visible
+    _t.sleep(0.02)
+    assert m.strip.frame[0] == (255, 0, 0)
+    while m._busy:
+        _t.sleep(0.01)
+    assert m.strip.shows > shows and m.strip.frame[0] == (0, 0, 0)
+    v = m.view()
+    assert v["listos"] and v["level"] == "alto"
+    assert "desactivados" in metro4_lines(False, v)[0]
+    v.update(button=True, presses=3, started=True)
+    assert any("3 veces" in x for x in metro4_lines(True, v))
+    v.update(listos=False, error="sin /dev/mem")
+    assert "sin /dev/mem" in metro4_lines(True, v)[0]
+    studio.cfg.data["metro4"]["enabled"] = True
+    j = create_app(studio).test_client().post("/api/metro4/probar", json={}).get_json()
+    assert j["ok"] is True and j["started"] is True and "presses" in j
