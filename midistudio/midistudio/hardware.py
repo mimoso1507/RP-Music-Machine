@@ -362,10 +362,18 @@ def wifi_scan(rescan=False):
     return sorted(best.values(), key=lambda n: -n["signal"])
 
 
+_ips_cache = (0.0, [])
+
+
 def ip_addresses():
-    """Direcciones IPv4 de la RP (para decirte dónde abrir la web)."""
+    """Direcciones IPv4 de la RP (para decirte dónde abrir la web). Se guardan 10 s: la web las pide seguido."""
+    global _ips_cache
+    if time.time() - _ips_cache[0] < 10:
+        return list(_ips_cache[1])
     code, out = run("hostname", "-I")
-    return [a for a in out.split() if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", a)] if code == 0 else []
+    ips = [a for a in out.split() if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", a)] if code == 0 else []
+    _ips_cache = (time.time(), ips)
+    return list(ips)
 
 
 def set_country(code):

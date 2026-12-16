@@ -206,6 +206,8 @@ def test_web_api(studio, monkeypatch):
     assert c.post("/api/settings", json={"wifi": {"password": "corta"}}).status_code == 400
     assert safe_name("../../etc/passwd.sf2") == "passwd.sf2"
     assert c.get("/api/status").get_json()["mode"] in ("config", "live")
+    from midistudio import __version__
+    assert c.get("/api/ping").get_json() == {"rp_midi_studio": True, "version": __version__}
 
 
 def test_synth_without_echo(studio, monkeypatch):
