@@ -1,6 +1,7 @@
 # Cambios
 
 ## 0.26.1
+- **Batocera no se instalaba («No se pudo descomprimir la imagen») con RP MIDI Studio en 8 GB:** la imagen se descomprimía entera en la raíz y no cabía. Ahora se copia directo a la microSD, partición por partición, sin descomprimirla al disco. Si ya falló: actualiza (Ajustes → Actualizar) y en Ajustes → Sistemas toca «Instalar este archivo» con la imagen de Batocera que quedó guardada.
 - **App de Android en Android Studio:** ya compila sin la llave de GitHub («Keystore file … not found»): en la laptop se firma con la llave de depuración, como antes.
 
 ## 0.26.0
