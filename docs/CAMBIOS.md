@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.26.7
+- **«Diagnóstico completo»** (antes «Diagnóstico USB y audio», en Inicio → Sistema) ahora también revisa:
+  - cada aparato MIDI (teclado, PAD16, panel de 30): si está conectado a FluidSynth, si está ignorado y cuándo llegó su última nota;
+  - el botón de encendido (GPIO3): si el sistema lo tiene y cuántas veces se apretó;
+  - la pantallita y el táctil: si arrancaron (o por qué no) y cuántos toques llegaron;
+  - Bluetooth (dongle y aparatos conectados), Wi-Fi (red y dirección IP), temperatura del chip, espacio libre en la microSD y memoria.
+
 ## 0.26.6
 - **Los 4 LEDs del metrónomo ya se ven al encender:** hacen un barrido corto al arrancar el programa y, al apretar el botón de brillo, los 4 prenden un momento con el brillo nuevo (antes se quedaban negros hasta poner a andar el metrónomo, y parecía que no funcionaban).
 - **Botón «Probar LEDs»** en Panel → Qué hardware tiene tu RP: los prende uno por uno y dice cuántas veces se apretó el botón de brillo.

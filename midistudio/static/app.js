@@ -747,6 +747,6 @@ function netStatus(s) {
       box.append(det);
       box.classList.remove("hidden");
     } catch (e) { toast("No se pudo hacer el diagnóstico"); }
-    b.disabled = false; b.textContent = "Diagnóstico USB y audio";
+    b.disabled = false; b.textContent = "Diagnóstico completo";
   });
 })();

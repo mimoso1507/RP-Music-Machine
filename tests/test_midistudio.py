@@ -605,3 +605,24 @@ def test_metro4_prueba_boton_y_diagnostico(studio):
     studio.cfg.data["metro4"]["enabled"] = True
     j = create_app(studio).test_client().post("/api/metro4/probar", json={}).get_json()
     assert j["ok"] is True and j["started"] is True and "presses" in j
+
+
+def test_diagnostico_midi_y_sistema(studio):
+    import time as _t
+    from midistudio.web import midi_lines, system_lines
+    studio.midi_devices = []
+    assert midi_lines(studio)[0].startswith("✘ No hay ningún aparato MIDI")
+    studio.midi_devices = [
+        {"client": 20, "port": 0, "name": "PAD16", "port_name": "p", "kind": "usb", "ignored": False,
+         "controller_only": False, "to_synth": True},
+        {"client": 21, "port": 0, "name": "Otro", "port_name": "p", "kind": "usb", "ignored": True,
+         "controller_only": False, "to_synth": False}]
+    studio.activity.pop("PAD16", None)
+    r = midi_lines(studio)
+    assert "conectado a FluidSynth" in r[0] and "nunca" in r[0] and "IGNORADOS" in r[1] and r[-1].startswith("⚠")
+    studio.activity["PAD16"] = _t.time() - 5
+    assert "hace 5 s" in midi_lines(studio)[0]
+    studio.power_button_found, studio.power_presses = True, 2
+    s = system_lines(studio)
+    assert any("apretado 2 veces" in x for x in s) and any("Pantallita" in x for x in s)
+    assert any("Wi-Fi" in x for x in s)

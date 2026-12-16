@@ -31,6 +31,95 @@ def num(v, lo, hi, cast=float):
     return clamp(cast(v), lo, hi)
 
 
+def midi_lines(studio):
+    """Líneas del Diagnóstico para los aparatos MIDI (teclados, PAD16, panel de 30): ¿llegan a FluidSynth?"""
+    import time
+    devs = [d for d in getattr(studio, "midi_devices", []) if d.get("kind") != "app"
+            and not d["name"].startswith(("Midi Through", "FLUID", "RP-MIDI-Monitor"))]
+    if not devs:
+        return ["✘ No hay ningún aparato MIDI conectado (teclado, PAD16 o panel). Si lo tienes enchufado, el sistema "
+                "no lo ve: revisa el cable USB o el puerto del hub."]
+    out = []
+    now = time.time()
+    for d in devs:
+        last = studio.activity.get(d["name"])
+        when = "nunca has tocado desde que arrancó" if not last else (
+            f"última nota hace {int(now - last)} s" if now - last < 3600 else "última nota hace más de 1 hora")
+        if d.get("ignored"):
+            out.append(f"⚠ MIDI {d['name']}: está en la lista de IGNORADOS (MIDI → aparatos). No suena.")
+        elif d.get("controller_only"):
+            out.append(f"✔ MIDI {d['name']}: conectado como control (no toca notas por sí mismo); {when}.")
+        elif d.get("to_synth"):
+            out.append(f"✔ MIDI {d['name']}: conectado a FluidSynth; {when}.")
+        else:
+            out.append(f"✘ MIDI {d['name']}: conectado, pero NO llega a FluidSynth (FluidSynth no está corriendo); {when}.")
+    if all(not studio.activity.get(d["name"]) for d in devs):
+        out.append("⚠ Toca unas teclas y vuelve a apretar «Diagnóstico»: si sigue en «nunca», el aparato no manda "
+                   "notas (firmware o canal).")
+    return out
+
+
+def system_lines(studio):
+    """Líneas del Diagnóstico: botón de encendido, pantallita, Bluetooth, Wi-Fi, temperatura y espacio."""
+    import os
+    import shutil
+    cfg = studio.cfg
+    out = []
+    found = getattr(studio, "power_button_found", None)
+    presses = getattr(studio, "power_presses", 0)
+    if found is False:
+        out.append("✘ Botón de encendido (GPIO3): el sistema no lo tiene registrado (falta la línea gpio-shutdown en "
+                   "config.txt).")
+    elif found:
+        out.append(f"✔ Botón de encendido (GPIO3) listo: apretado {presses} veces desde que arrancó. Si lo aprietas "
+                   "y no sube, el botón no llega al pin 5 (GPIO3).")
+    disp = studio.display
+    if not cfg["display"].get("enabled"):
+        out.append("✘ Pantallita desactivada (Panel → Qué hardware tiene tu RP).")
+    elif getattr(disp, "ok", False):
+        t = (f"táctil listo, {getattr(disp, 'touches', 0)} toques desde que arrancó" if getattr(disp, "tspi", None)
+             else "táctil NO disponible: " + (getattr(disp, "touch_error", "") or "error desconocido"))
+        out.append(f"✔ Pantallita funcionando; {t}.")
+    else:
+        out.append("✘ Pantallita no arrancó: " + (getattr(disp, "error", "") or
+                                                "no se intentó (toca «Guardar y reiniciar el programa»)"))
+    if os.path.isdir("/sys/class/bluetooth"):
+        hcis = sorted(os.listdir("/sys/class/bluetooth"))
+        if hcis:
+            try:
+                con = [d["name"] for d in studio.bt.devices() if d.get("connected")]
+            except Exception:
+                con = []
+            out.append("✔ Bluetooth (dongle) listo" + (": conectados " + ", ".join(con) if con else
+                                                      ", sin aparatos conectados") + ".")
+        else:
+            out.append("✘ No hay adaptador Bluetooth: el dongle USB no está conectado o no lo detecta.")
+    w = cfg["wifi"]
+    try:
+        ips = hardware.ip_addresses()
+    except Exception:
+        ips = []
+    if w.get("mode") == "client":
+        out.append(f"✔ Wi-Fi conectado a la red de la casa «{w.get('client_ssid', '')}»: " + (", ".join(ips) or "sin IP"))
+    else:
+        out.append("✔ Wi-Fi: la RP crea su propia red (192.168.4.1)" + (" — IP: " + ", ".join(ips) if ips else ""))
+    info = hardware.system_info()
+    t = info.get("temp")
+    if t is not None:
+        out.append(("✘" if t >= 80 else "⚠" if t >= 70 else "✔") + f" Temperatura del chip: {t} °C"
+                   + (" (muy caliente: se frena)" if t >= 80 else " (caliente)" if t >= 70 else "."))
+    try:
+        free = shutil.disk_usage("/").free // 1_000_000
+        out.append(("✘" if free < 300 else "✔") + f" Espacio libre en la microSD: {free} MB"
+                   + (" (casi lleno: borra grabaciones o soundfonts)" if free < 300 else "."))
+    except OSError:
+        pass
+    m = info.get("mem_free_mb")
+    if m is not None and m < 60:
+        out.append(f"⚠ Memoria casi llena ({m} MB libres): un soundfont muy grande puede no cargar.")
+    return out
+
+
 def audio_lines(studio):
     """Líneas del Diagnóstico para FluidSynth y los soundfonts (si no carga el .sf2 no suena nada)."""
     import os
@@ -126,8 +215,10 @@ def create_app(studio):
     @app.get("/api/diagnostico")
     def diagnostico():
         d = hardware.diagnose()
+        d["resumen"] += midi_lines(studio)
         d["resumen"] += audio_lines(studio)
         d["resumen"] += metro4_lines(cfg["metro4"].get("enabled"), studio.metro4.view())
+        d["resumen"] += system_lines(studio)
         return jsonify(d)
 
     @app.get("/api/ping")

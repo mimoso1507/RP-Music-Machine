@@ -91,12 +91,14 @@ class V21Mixin:
             return
         while True:
             dev = selector.power_button_device()
+            self.power_button_found = dev is not None
             if dev is None:
                 time.sleep(30)
                 continue
             try:
                 for ev in dev.read_loop():
                     if ev.type == evdev.ecodes.EV_KEY and ev.code == evdev.ecodes.KEY_POWER and ev.value == 1:
+                        self.power_presses = getattr(self, "power_presses", 0) + 1
                         if getattr(self.display, "ok", False):
                             self.ui.open_system_menu()
                         else:
