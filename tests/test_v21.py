@@ -310,3 +310,41 @@ def test_no_se_borra_rp_midi_studio(monkeypatch):
         sistemas.borrar("midistudio")
     with pytest.raises(RuntimeError):
         sistemas.borrar("kodi")
+
+
+def test_imagen_se_lee_sin_descomprimir_al_disco(tmp_path):
+    """La imagen comprimida se copia partición por partición sin dejar un .img grande en el disco."""
+    import gzip, lzma, shutil, subprocess, zipfile
+    import pytest
+    from midistudio import sistemas
+    if not shutil.which("sfdisk"):
+        pytest.skip("sin sfdisk")
+    img = tmp_path / "prueba.img"
+    with open(img, "wb") as f:
+        f.truncate(8 * 1024 * 1024)
+    subprocess.run(["sfdisk", "-q", str(img)], input="label: dos\n2048,4096,c\n8192,6144,83\n", text=True, check=True)
+    data = bytearray(img.read_bytes())
+    data[2048 * 512:2048 * 512 + 4] = b"BOOT"
+    data[8192 * 512:8192 * 512 + 4] = b"ROOT"
+    data[-4:] = b"FINx"
+    img.write_bytes(bytes(data))
+    gz = tmp_path / "prueba.img.gz"
+    gz.write_bytes(gzip.compress(bytes(data)) + b"basura")       # LibreELEC trae basura al final
+    xz = tmp_path / "prueba.img.xz"
+    xz.write_bytes(lzma.compress(bytes(data)))
+    zp = tmp_path / "prueba.zip"
+    with zipfile.ZipFile(zp, "w") as z:
+        z.write(img, "dentro.img")
+    for src in (img, gz, xz, zp):
+        work = tmp_path / ("w-" + src.name)
+        r = sistemas.ImageReader(str(src), work=str(work))
+        boot, root = sorted(r.parts, key=lambda p: p["start"])
+        b, d = tmp_path / "b.bin", tmp_path / "d.bin"
+        for x, part in ((b, boot), (d, root)):
+            x.write_bytes(bytes(part["size"]))
+        r.copy(boot["start"], boot["size"], str(b))
+        r.copy(root["start"], root["size"], str(d))
+        r.close()
+        assert b.read_bytes() == bytes(data[2048 * 512:(2048 + 4096) * 512])
+        assert d.read_bytes() == bytes(data[8192 * 512:(8192 + 6144) * 512])
+        assert not list(work.iterdir())                         # no quedó nada en el disco

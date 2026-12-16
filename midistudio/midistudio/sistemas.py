@@ -305,50 +305,98 @@ def imager_find(name, url=IMAGER_LIST, opener=urllib.request.urlopen):
     return None
 
 
-def open_image(path, work=WORK):
-    """Deja la imagen como un .img sin comprimir en work. Devuelve la ruta."""
-    os.makedirs(work, exist_ok=True)
-    low = path.lower()
-    if low.endswith(".img"):
-        return path
-    out = os.path.join(work, "imagen.img")
-    if low.endswith(".zip"):
-        names = sh("unzip", "-Z1", path).split()
-        inner = next((n for n in names if n.lower().endswith(".img")), None)
-        if not inner:
-            raise RuntimeError("El .zip no trae un .img")
-        with open(out, "wb") as f:
-            subprocess.run(["unzip", "-p", path, inner], stdout=f, check=True)
-        return out
-    tool = "xz" if low.endswith(".xz") else "gzip"
-    with open(out, "wb") as f:
-        r = subprocess.run([tool, "-dc", path], stdout=f)
-    if r.returncode not in (0, 2):            # gzip devuelve 2 con «trailing garbage» (normal en LibreELEC)
-        raise RuntimeError("No se pudo descomprimir la imagen")
-    return out
-
-
 def image_parts(img):
     pt = json.loads(sh("sfdisk", "-J", img))["partitiontable"]
     ssz = pt.get("sectorsize", 512)
     return [{"start": p["start"] * ssz, "size": p["size"] * ssz, "type": p.get("type", "")} for p in pt["partitions"]]
 
+class ImageReader:
+    """Lee una imagen (.img, .img.gz, .img.xz o .zip) SIN descomprimirla al disco: la raíz de RP MIDI Studio puede ser
+    chica (8 GB) y la imagen de Batocera descomprimida no cabe. Se lee de corrido, partición por partición."""
+    HEAD = 1024 * 1024
 
-def copy_range(src, offset, size, dst, progress=None):
-    bs = 4 * 1024 * 1024
-    done = 0
-    with open(src, "rb") as fi, open(dst, "r+b") as fo:
-        fi.seek(offset)
-        while done < size:
-            chunk = fi.read(min(bs, size - done))
+    def __init__(self, path, work=WORK):
+        self.path, self.proc, self.pos = path, None, 0
+        low = path.lower()
+        if low.endswith(".img"):
+            self.f = open(path, "rb")
+        else:
+            if low.endswith(".zip"):
+                names = sh("unzip", "-Z1", path).split()
+                inner = next((n for n in names if n.lower().endswith(".img")), None)
+                if not inner:
+                    raise RuntimeError("El .zip no trae un .img")
+                cmd = ["unzip", "-p", path, inner]
+            else:
+                cmd = ["xz" if low.endswith(".xz") else "gzip", "-dc", path]
+            self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+            self.f = self.proc.stdout
+        head = self._read(self.HEAD)
+        if len(head) < 512:
+            self.close()
+            raise RuntimeError("No se pudo descomprimir la imagen")
+        os.makedirs(work, exist_ok=True)
+        hp = os.path.join(work, "cabecera.img")
+        with open(hp, "wb") as f:
+            f.write(head)
+        try:
+            self.parts = image_parts(hp)
+        except Exception:
+            self.close()
+            raise RuntimeError("La imagen no trae una tabla de particiones que se entienda")
+        finally:
+            try:
+                os.remove(hp)
+            except OSError:
+                pass
+
+    def _read(self, n):
+        buf = bytearray()
+        while len(buf) < n:
+            chunk = self.f.read(n - len(buf))
             if not chunk:
                 break
-            fo.write(chunk)
-            done += len(chunk)
-            if progress:
-                progress(done, size)
-        fo.flush()
-        os.fsync(fo.fileno())
+            buf += chunk
+        self.pos += len(buf)
+        return bytes(buf)
+
+    def copy(self, offset, size, dst, progress=None):
+        """Copia [offset, offset+size) de la imagen a dst. Solo hacia adelante."""
+        if offset < self.pos:
+            if self.proc:
+                raise RuntimeError("Las particiones de la imagen no vienen en orden")
+            self.f.seek(offset)
+            self.pos = offset
+        bs = 4 * 1024 * 1024
+        while self.pos < offset:                       # saltar lo que hay entre particiones
+            if not self._read(min(bs, offset - self.pos)):
+                raise RuntimeError("No se pudo descomprimir la imagen (se acabó antes de tiempo)")
+        done = 0
+        with open(dst, "r+b") as fo:
+            while done < size:
+                chunk = self._read(min(bs, size - done))
+                if not chunk:
+                    break
+                fo.write(chunk)
+                done += len(chunk)
+                if progress:
+                    progress(done, size)
+            fo.flush()
+            os.fsync(fo.fileno())
+        if done < size:
+            raise RuntimeError("No se pudo descomprimir la imagen (se acabó antes de tiempo)")
+
+    def close(self):
+        try:
+            self.f.close()
+        except Exception:
+            pass
+        if self.proc:
+            try:
+                self.proc.kill()
+                self.proc.wait(timeout=10)
+            except Exception:
+                pass
 
 
 # --- pantalla de cada sistema: HDMI si hay, si no la pantallita ---------------------------------
@@ -520,9 +568,15 @@ class Installer:
                 raise RuntimeError("No encontré la imagen en internet: pon el archivo en la microSD (RP-MIDI/sistemas)")
             self._set(step=f"Bajando {found[0]}")
             path = self._download(found[1])
-        self._set(step="Descomprimiendo", pct=42)
-        img = open_image(path)
-        parts = image_parts(img)
+        self._set(step="Leyendo la imagen", pct=42)
+        img = ImageReader(path)
+        try:
+            self._install_from(name, sysdef, disk, img)
+        finally:
+            img.close()
+
+    def _install_from(self, name, sysdef, disk, img):
+        parts = sorted(img.parts, key=lambda p: p["start"])
         if len(parts) < 2:
             raise RuntimeError("La imagen no tiene las dos particiones esperadas (arranque y datos)")
         boot, data = parts[0], parts[1]
@@ -548,10 +602,10 @@ class Installer:
             boot_n = add_logical(disk, boot["size"], "c")
             data_n = add_logical(disk, data_size, "83")
         self._set(step="Copiando el arranque", pct=55)
-        copy_range(img, boot["start"], boot["size"], part_dev(disk, boot_n),
+        img.copy(boot["start"], boot["size"], part_dev(disk, boot_n),
                    lambda d, t: self._set(pct=55 + int(10 * d / t)))
         self._set(step="Copiando el sistema (tarda varios minutos)", pct=65)
-        copy_range(img, data["start"], data["size"], part_dev(disk, data_n),
+        img.copy(data["start"], data["size"], part_dev(disk, data_n),
                    lambda d, t: self._set(pct=65 + int(25 * d / t)))
         self._set(step="Ajustando", pct=92)
         dpart = part_dev(disk, data_n)
