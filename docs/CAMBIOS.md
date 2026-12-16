@@ -1,5 +1,8 @@
 # Cambios
 
+## 0.26.1
+- **App de Android en Android Studio:** ya compila sin la llave de GitHub («Keystore file … not found»): en la laptop se firma con la llave de depuración, como antes.
+
 ## 0.26.0
 **Instalador de sistemas (multiarranque)**
 - **Arreglo del «Falta espacio … quedan 0 MB»:** en la microSD (tabla MBR) el espacio libre se calculaba en 0 y no se instalaba ningún sistema. Ahora se mide el disco. La microSD de la 0.25.0 no hay que quemarla de nuevo: basta con actualizar.

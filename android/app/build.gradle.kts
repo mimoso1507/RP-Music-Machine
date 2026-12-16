@@ -28,9 +28,11 @@ android {
     // Llave fija: cada versión se instala sobre la anterior (y la app se puede actualizar sola).
     // La llave NO está en el repositorio: GitHub Actions la escribe desde el secreto ANDROID_KEYSTORE_B64.
     // Sin ese secreto se usa una llave de prueba y esa APK no se publica.
+    // En Android Studio (sin llave) se firma con la llave de depuración de la laptop.
+    val llave = file(System.getenv("RP_KEYSTORE") ?: "release.keystore")
     signingConfigs {
         create("fixed") {
-            storeFile = file(System.getenv("RP_KEYSTORE") ?: "release.keystore")
+            storeFile = llave
             storePassword = System.getenv("RP_KEYSTORE_PASS") ?: "rpmidistudio"
             keyAlias = System.getenv("RP_KEY_ALIAS") ?: "rpmidistudio"
             keyPassword = System.getenv("RP_KEY_PASS") ?: "rpmidistudio"
@@ -40,10 +42,10 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("fixed")
+            signingConfig = signingConfigs.getByName(if (llave.exists()) "fixed" else "debug")
         }
         debug {
-            signingConfig = signingConfigs.getByName("fixed")
+            if (llave.exists()) signingConfig = signingConfigs.getByName("fixed")
         }
     }
 
