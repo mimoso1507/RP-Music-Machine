@@ -1,5 +1,8 @@
 # Cambios
 
+## 0.26.9
+- **Ya se puede salir de Efectos (y de las demás pantallas) con el dedo:** en Efectos, Mezcla, Estilos, Guardar, Cargar, Elegir modo y Sistema el título de arriba dice «‹ …»; tocarlo vuelve al inicio. Antes se salía con los botones viejos, que se quitaron en la 0.26.0, y uno quedaba atrapado.
+
 ## 0.26.8
 - **Manual al día:** el botón «Diagnóstico completo», «Probar LEDs», cómo prenden ahora los 4 LEDs y una sección nueva «Si algo no funciona» (no suena, la tarjeta aparece y desaparece, LEDs, botones).
 
