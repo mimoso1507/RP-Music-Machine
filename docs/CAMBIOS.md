@@ -1,5 +1,8 @@
 # Cambios
 
+## 0.26.4
+- **Actualizar subiendo el archivo desde el teléfono:** ya no importa el nombre (el teléfono le pone «(1)» o, desde la app de Android, un número); se revisa el contenido. En Android el selector ya deja elegir el `.tar.gz`, y si algo falla el aviso se ve (antes se borraba al instante). Si subes la imagen `.img.xz` por error, lo dice.
+
 ## 0.26.3
 - **Las apps encuentran la RP mucho más rápido:** la RP contesta en `/api/ping` al instante (antes las apps preguntaban `/api/status`, que en la Zero 2 W podía tardar más que el tiempo de espera y la daban por perdida). La app de Android ya no espera 2,5 s al cable USB, prueba la última dirección y la red propia a la vez y, si no la encuentra, busca 4 veces antes de cambiar el Wi-Fi del teléfono. La de Windows también prueba todo a la vez. Con una RP más vieja siguen funcionando.
 

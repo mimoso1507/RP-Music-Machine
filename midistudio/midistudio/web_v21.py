@@ -3,6 +3,7 @@ mapa de acordes de Estilos, tema de la pantallita y respaldo del panel de 30 tec
 import base64
 import os
 import re
+import tarfile
 import threading
 
 from flask import Response, jsonify, request
@@ -330,11 +331,20 @@ def register(app, studio, ok, body, num):
     @app.post("/api/actualizar/subir")
     def update_upload():
         f = request.files.get("file")
-        if not f or not re.match(r"^rp-midistudio-programa-\d+\.\d+\.\d+\.tar\.gz$", f.filename or ""):
+        if not f:
             return bad("Sube el archivo rp-midistudio-programa-X.Y.Z.tar.gz del Release")
+        # El nombre no se revisa: el teléfono lo cambia («… (1).tar.gz», o un número desde la app de Android).
+        # Lo que vale es el contenido: unpack() comprueba que sea el paquete del programa.
         os.makedirs(actualizar.WORK, exist_ok=True)
         path = os.path.join(actualizar.WORK, "subido.tar.gz")
         f.save(path)
+        try:
+            with tarfile.open(path, "r:gz") as t:
+                t.getmember("programa/VERSION")
+        except Exception:
+            os.remove(path)
+            return bad("Ese archivo no es el paquete del programa: sube rp-midistudio-programa-X.Y.Z.tar.gz "
+                       "(no la imagen .img.xz) y sin descomprimir")
         try:
             updater.start(local=path)
         except RuntimeError as e:

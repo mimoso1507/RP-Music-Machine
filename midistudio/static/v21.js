@@ -186,7 +186,8 @@
       if (A.running) setTimeout(() => actualizarCard(), 2000);
       if (A.done) setTimeout(() => location.reload(), 12000);
     }
-    const up = el("input", { type: "file", accept: ".tar.gz,.gz" });
+    // Sin «accept»: en Android el selector deja gris el .tar.gz (no conoce ese tipo) y no se podía elegir
+    const up = el("input", { type: "file" });
     const st = el("span", { class: "hint" });
     up.addEventListener("change", () => {
       const f = up.files[0]; if (!f) return;
@@ -194,7 +195,10 @@
       const x = new XMLHttpRequest(); x.open("POST", "/api/actualizar/subir");
       x.upload.onprogress = (ev) => { if (ev.lengthComputable) st.textContent = `Subiendo ${Math.round(ev.loaded * 100 / ev.total)} %`; };
       x.onload = () => { let r = {}; try { r = JSON.parse(x.responseText); } catch (e) { /* nada */ }
-        st.textContent = r.error || ""; actualizarCard(); };
+        if (r.error) toast(r.error); else if (x.status !== 200) toast("No se pudo subir (error " + x.status + ")");
+        actualizarCard(); };       // el aviso va en un toast: la tarjeta se vuelve a dibujar y borraba el mensaje
+      x.onerror = () => toast("No se pudo subir el archivo: revisa la conexión con la RP");
+      st.textContent = "Subiendo…";
       x.send(fd);
     });
     c.append(el("p", { class: "hint" }, "Sin internet en la RP: baja rp-midistudio-programa-X.Y.Z.tar.gz del Release en el teléfono o la PC y súbelo aquí."),

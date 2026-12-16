@@ -532,3 +532,25 @@ def test_midi_file_plays_through_recorder_and_mp3_converts(studio, monkeypatch, 
     up = c.post("/api/files/audio", data={"file": (io.BytesIO(b"ID3"), "tema.mp3")}).get_json()
     assert up["ok"] and up["wav"] is None
     assert c.post("/api/files/audio/tema.mp3/convert", json={}).status_code == 400
+
+
+def test_subir_actualizacion_con_otro_nombre(studio, monkeypatch, tmp_path):
+    """El teléfono cambia el nombre del archivo («(1)», un número): vale el contenido, no el nombre."""
+    import io, tarfile
+    from midistudio import actualizar, hardware, web
+    monkeypatch.setattr(hardware, "wifi_ap", lambda *a, **k: True)
+    monkeypatch.setattr(actualizar, "WORK", str(tmp_path / "act"))
+    started = []
+    monkeypatch.setattr(studio.updater, "start", lambda **kw: started.append(kw))
+    c = web.create_app(studio).test_client()
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as t:
+        data = b"0.99.0\n"
+        info = tarfile.TarInfo("programa/VERSION"); info.size = len(data)
+        t.addfile(info, io.BytesIO(data))
+    r = c.post("/api/actualizar/subir", data={"file": (io.BytesIO(buf.getvalue()), "1000680123")},
+               content_type="multipart/form-data")
+    assert r.get_json()["ok"] and started
+    r = c.post("/api/actualizar/subir", data={"file": (io.BytesIO(b"no es un tar"), "rp-midistudio-programa-1.0.0.tar.gz")},
+               content_type="multipart/form-data")
+    assert r.status_code == 400 and "no es el paquete" in r.get_json()["error"]
