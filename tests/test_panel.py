@@ -704,10 +704,10 @@ def test_channel_effects_commands(client, st):
     assert "cc 2 11 100" in sent
     i = sent.index("cc 2 98 8")                             # brillo: generador 8 (filtro) por NRPN
     assert sent[i - 1] == "cc 2 99 120"
-    v = (int(sent[i + 2].split()[-1]) << 7) | int(sent[i + 1].split()[-1])
-    assert v == 8192 + (127 - 64) * 75 // 2
+    assert sent[i + 1] == f"cc 2 6 {round((8192 + (127 - 64) * 75 / 2) / 128)}"   # solo byte alto, sin CC 38
+    assert not any(x.startswith("cc 2 38 ") for x in sent[i - 1:i + 2])
     j = sent.index("cc 2 98 34")                            # ataque más corto: dato por debajo del centro
-    assert (int(sent[j + 2].split()[-1]) << 7) < 8192
+    assert int(sent[j + 1].split()[-1]) < 64
     assert sent[-2:] == ["cc 2 101 127", "cc 2 100 127"]
     # canal sin cambios: todo en el centro
     plain = channel_fx_cmds(0, {})

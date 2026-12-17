@@ -1,5 +1,8 @@
 # Cambios
 
+## 0.26.15
+- **Arreglado: la RP quedaba muda con FluidSynth 2.4** (el de Raspberry Pi OS Trixie). El ajuste de brillo y envolvente de cada canal se mandaba con dos bytes (CC 38 y CC 6); esta versión de FluidSynth aplica el ajuste ya al primero, con el otro todavía en cero, y eso cerraba el filtro del todo. Ahora se manda solo el byte alto. Lo encontró el botón «Buscar el ajuste que calla el sonido».
+
 ## 0.26.14
 - **Botón «Buscar el ajuste que calla el sonido»** (Inicio → Sistema): sin tener que oír nada, graba un acorde a un archivo con los ajustes que la RP le pone a FluidSynth (canales, efectos, enrutado), mide qué tan fuerte salió y va quitando ajustes hasta encontrar la línea exacta que lo deja mudo.
 
