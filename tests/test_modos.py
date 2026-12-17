@@ -1096,3 +1096,30 @@ def test_salir_del_looper_para_los_loops(st):
     st.set_panel_mode("looper", quiet=True)
     st.set_panel_mode("synth", quiet=True)
     assert t.state == "play"
+
+
+def test_audio_trabado_se_reinicia_solo_y_boton(st, monkeypatch):
+    from midistudio import hardware
+    card = {"num": 0, "id": "Audio", "name": "AB13X"}
+    estados = iter([{"state": "RUNNING", "hw_ptr": 10}, {"state": "RUNNING", "hw_ptr": 10},
+                    {"state": "RUNNING", "hw_ptr": 10}])
+    monkeypatch.setattr(hardware, "pcm_state", lambda n: next(estados))
+    assert not st._audio_stuck(card) and not st._audio_stuck(card)
+    assert st._audio_stuck(card)                    # quieto en 3 revisiones seguidas → reiniciar
+    monkeypatch.setattr(hardware, "pcm_state", lambda n: {"state": "RUNNING", "hw_ptr": 10 + len(st.cfg.data)})
+    st.ui.open("info")
+    st.ui.render()
+    w = [w for w in st.ui.widgets() if w["id"] == "sys:restart_audio"][0]
+    st.restart_wanted = False
+    st.ui.tap(w["r"][0] + 5, w["r"][1] + 5)
+    assert st.restart_wanted
+
+
+def test_metronomo_desde_ajustes_del_looper(st):
+    st.set_panel_mode("looper", quiet=True)
+    st.ui.open("loopset")
+    st.ui.render()
+    w = {w["id"]: w for w in st.ui.widgets()}["ls:metro"]
+    on = st.cfg["metronome"]["on"]
+    st.ui.tap(w["r"][0] + 5, w["r"][1] + 5)
+    assert st.cfg["metronome"]["on"] != on

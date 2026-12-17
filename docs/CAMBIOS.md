@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.27.2
+- **Metrónomo y tap tempo en Looper → Ajustes ▸** (pantallita): «Metrónomo: SÍ/NO» y «Tempo · toca = tap». El metrónomo usa el mismo reloj que la grabación de los loops y las luces de pulso, así que van juntos.
+- **Si la salida de audio se traba** (por ejemplo al activar «Todo junto» con muchos canales), la RP lo detecta en unos segundos y reinicia el sintetizador sola; ya no hace falta desconectar la tarjeta.
+- **Botón «Reiniciar sonido»** en la pantalla Sistema de la pantallita, para hacerlo a mano.
+
 ## 0.27.1
 - **Al salir del Looper a otro modo, los loops se paran** (y con ellos las luces del metrónomo). Al volver, «▶ Seguir» los retoma. Opción `parar_al_salir` en la configuración del looper.
 
