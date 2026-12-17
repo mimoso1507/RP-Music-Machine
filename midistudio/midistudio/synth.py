@@ -10,6 +10,7 @@ import socket
 import subprocess
 import threading
 import time
+from collections import deque
 
 log = logging.getLogger("synth")
 
@@ -93,6 +94,7 @@ class Synth:
         self.has_echo = None             # se averigua con el primer comando
         self.fast = None                 # segunda conexión solo para notas (sin esperar respuesta)
         self.flock = threading.Lock()
+        self.stderr_tail = deque(maxlen=20)   # últimos avisos de FluidSynth (para el Diagnóstico)
 
     # --- proceso -----------------------------------------------------------
     def command_line(self, device):
@@ -151,7 +153,10 @@ class Synth:
         proc = self.proc
         try:
             for line in proc.stderr:
-                log.info("fluidsynth: %s", line.decode(errors="replace").rstrip())
+                txt = line.decode(errors="replace").rstrip()
+                log.info("fluidsynth: %s", txt)
+                if txt:
+                    self.stderr_tail.append(time.strftime("%H:%M:%S ") + txt)
         except (OSError, ValueError, AttributeError):
             pass
 

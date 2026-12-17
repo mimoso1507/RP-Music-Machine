@@ -144,12 +144,53 @@ def audio_lines(studio):
     missing = sorted({c.get("sf") for c in studio.cfg["channels"] if c.get("sf") and c.get("sf") not in files})
     if missing:
         out.append("⚠ Canales con un soundfont que ya no está (usan el de fábrica): " + ", ".join(missing))
+    card = getattr(studio, "card", None)
+    if syn.running() and card:
+        out += output_lines(card, syn)
     if syn.running():
         loaded = [os.path.basename(p) for p in syn.sf_ids]
         if loaded:
             out.append("✔ Cargados en FluidSynth: " + ", ".join(loaded))
         else:
             out.append("✘ FluidSynth corre pero NO tiene ningún soundfont cargado: por eso no suena.")
+    return out
+
+
+def output_lines(card, syn, wait=0.4):
+    """¿Le llegan de verdad las muestras a la tarjeta? Mira si el puntero de la salida avanza, el volumen y el mute."""
+    out = []
+    a = hardware.pcm_state(card["num"])
+    time.sleep(wait)
+    b = hardware.pcm_state(card["num"])
+    moving = a["hw_ptr"] is not None and b["hw_ptr"] is not None and b["hw_ptr"] != a["hw_ptr"]
+    if b["state"] == "RUNNING" and moving:
+        out.append(f"✔ La RP SÍ está mandando sonido a «{card['name']}» (la salida corre).")
+    elif b["state"] == "RUNNING":
+        out.append(f"✘ La salida de «{card['name']}» está abierta pero TRABADA (no avanza): la tarjeta no recibe el "
+                   "sonido por USB.")
+    elif b["state"] == "XRUN":
+        out.append(f"✘ La salida de «{card['name']}» se cortó (XRUN): el buffer es muy chico para esa tarjeta. "
+                   "Prueba un buffer más grande en Ajustes → Audio.")
+    else:
+        out.append(f"✘ La salida de «{card['name']}» está «{b['state']}»: FluidSynth no la está usando.")
+    if b["params"]:
+        p = dict(re.findall(r"^(\w+):\s*(.+)$", b["params"], re.M))
+        out.append(f"   ↳ Formato: {p.get('format', '?')}, {p.get('rate', '?')}, periodo {p.get('period_size', '?')} "
+                   f"x {p.get('buffer_size', '?')}.")
+    levels = hardware.mixer_levels(card["num"])
+    muted = [n for n, _, sw in levels if sw == "off"]
+    low = [f"{n} {pct}" for n, pct, _ in levels if pct and int(pct.rstrip("%")) < 20]
+    if muted:
+        out.append("✘ Control de volumen de la tarjeta en SILENCIO (mute): " + ", ".join(muted))
+    if low:
+        out.append("⚠ Volumen de la tarjeta muy bajo: " + ", ".join(low))
+    if levels and not muted and not low:
+        out.append("✔ Volumen de la tarjeta: " + ", ".join(f"{n} {pct}".strip() for n, pct, _ in levels))
+    elif not levels:
+        out.append("⚠ La tarjeta no tiene control de volumen (normal en algunos adaptadores).")
+    errs = [ln for ln in syn.stderr_tail if re.search(r"error|warn|underrun|xrun|fail", ln, re.I)]
+    if errs:
+        out.append("⚠ Avisos de FluidSynth: " + " | ".join(errs[-4:]))
     return out
 
 
@@ -220,6 +261,24 @@ def create_app(studio):
         d["resumen"] += metro4_lines(cfg["metro4"].get("enabled"), studio.metro4.view())
         d["resumen"] += system_lines(studio)
         return jsonify(d)
+
+    @app.post("/api/probar_sonido")
+    def probar_sonido():
+        """Toca un acorde de Do en el canal 1 y revisa a la vez si la salida de audio corre."""
+        syn, card = studio.synth, getattr(studio, "card", None)
+        if not syn.running() or not card:
+            return jsonify(ok=False, lineas=["✘ FluidSynth no está corriendo: no hay tarjeta de audio abierta."])
+        notes = (60, 64, 67, 72)
+        for n in notes:
+            syn.noteon(0, n, 110)
+        try:
+            lineas = output_lines(card, syn, wait=0.6)
+        finally:
+            time.sleep(0.6)
+            for n in notes:
+                syn.noteoff(0, n)
+        lineas.insert(0, f"♪ Sonó un acorde de Do en el canal 1 por «{card['name']}». ¿Lo oíste?")
+        return jsonify(ok=True, lineas=lineas)
 
     @app.get("/api/ping")
     def ping():

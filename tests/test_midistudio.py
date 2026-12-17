@@ -626,3 +626,29 @@ def test_diagnostico_midi_y_sistema(studio):
     s = system_lines(studio)
     assert any("apretado 2 veces" in x for x in s) and any("Pantallita" in x for x in s)
     assert any("Wi-Fi" in x for x in s)
+
+
+def test_diagnostico_urb_status_y_salida(studio, tmp_path, monkeypatch):
+    from midistudio import hardware, web
+    dmesg = "".join("[x] usb 1-1.2: urb status -32\n" for _ in range(5))
+    d = hardware.diagnose(dmesg_text=dmesg, cards_text=" 0 [Audio ]: USB-Audio - AB13X USB Audio\n",
+                          lsusb_text="", throttled=0)
+    txt = "\n".join(d["resumen"])
+    assert "5 errores" in txt and "puerto USB 1-1.2" in txt and "Sin desconexiones" not in txt
+    (tmp_path / "1-1.2").mkdir()
+    (tmp_path / "1-1.2" / "product").write_text("PAD16\n")
+    assert hardware.usb_port_name("1-1.2", base=str(tmp_path)) == "PAD16"
+    assert hardware.usb_port_name("1-1.9", base=str(tmp_path)) == "aparato desconocido"
+    pcm = tmp_path / "card0" / "pcm0p" / "sub0"
+    pcm.mkdir(parents=True)
+    (pcm / "status").write_text("state: RUNNING\nowner_pid   : 1\nhw_ptr      : 1000\nappl_ptr    : 1200\n")
+    (pcm / "hw_params").write_text("access: MMAP_INTERLEAVED\nformat: S16_LE\nrate: 48000 (48000/1)\n"
+                                   "period_size: 64\nbuffer_size: 192\n")
+    st = hardware.pcm_state(0, base=str(tmp_path))
+    assert st["state"] == "RUNNING" and st["hw_ptr"] == 1000 and "S16_LE" in st["params"]
+    assert hardware.pcm_state(5, base=str(tmp_path))["state"] == "closed"
+    # Salida trabada (el puntero no avanza) y volumen en mute
+    monkeypatch.setattr(hardware, "pcm_state", lambda n: st)
+    monkeypatch.setattr(hardware, "mixer_levels", lambda n: [("PCM", "90%", "off")])
+    lines = web.output_lines({"num": 0, "name": "AB13X"}, studio.synth, wait=0)
+    assert "TRABADA" in lines[0] and any("mute" in x for x in lines) and "S16_LE" in lines[1]

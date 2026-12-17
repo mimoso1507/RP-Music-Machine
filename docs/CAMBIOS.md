@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.26.10
+- **Botón «Probar sonido»** (Inicio → Sistema): toca un acorde de Do en el canal 1 y al mismo tiempo revisa si el sonido de verdad sale hacia la tarjeta de audio.
+- **El Diagnóstico revisa la salida de audio por dentro:** si la RP le está mandando sonido a la tarjeta (o si la salida está trabada o cortada), el formato y el buffer con que se abrió, si el volumen de la tarjeta está en silencio o muy bajo, y los últimos avisos de FluidSynth.
+- **Arreglado:** los errores USB del tipo «urb status -32» no se contaban y el Diagnóstico decía «Sin errores USB». Ahora los cuenta y dice en qué aparato pasan (por ejemplo «PAD16», puerto 1-1.2).
+- **Botón «Copiar todo»:** copia el resultado completo, con el detalle técnico, para pegarlo en un mensaje.
+
 ## 0.26.9
 - **Ya se puede salir de Efectos (y de las demás pantallas) con el dedo:** en Efectos, Mezcla, Estilos, Guardar, Cargar, Elegir modo y Sistema el título de arriba dice «‹ …»; tocarlo vuelve al inicio. Antes se salía con los botones viejos, que se quitaron en la 0.26.0, y uno quedaba atrapado.
 

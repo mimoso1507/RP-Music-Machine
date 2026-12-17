@@ -520,6 +520,65 @@ THROTTLE_BITS = {0: "voltaje bajo AHORA", 1: "frecuencia limitada AHORA", 2: "fr
                  19: "hubo temperatura alta"}
 
 
+def usb_error_ports(lines):
+    """Cuenta los errores por puerto USB (1-1.2 = puerto 2 del hub)."""
+    out = {}
+    for ln in lines:
+        m = re.search(r"usb (\d+-[\d.]+)", ln)
+        if m:
+            out[m.group(1)] = out.get(m.group(1), 0) + 1
+    return out
+
+
+def usb_port_name(port, base="/sys/bus/usb/devices"):
+    """Nombre del aparato conectado en ese puerto USB (o «aparato desconocido»)."""
+    for f in ("product", "manufacturer"):
+        try:
+            with open(os.path.join(base, port, f)) as fh:
+                name = fh.read().strip()
+            if name:
+                return name
+        except OSError:
+            pass
+    return "aparato desconocido"
+
+
+def _read(path):
+    try:
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def pcm_state(card_num, base="/proc/asound"):
+    """Estado de la salida de una tarjeta: {"state", "hw_ptr", "params"} (state = closed si nadie la usa)."""
+    st = _read(f"{base}/card{card_num}/pcm0p/sub0/status")
+    hp = _read(f"{base}/card{card_num}/pcm0p/sub0/hw_params")
+    out = {"state": "closed", "hw_ptr": None, "params": hp.strip() if hp.strip() != "closed" else ""}
+    m = re.search(r"state:\s*(\S+)", st)
+    if m:
+        out["state"] = m.group(1)
+    m = re.search(r"hw_ptr\s*:\s*(\d+)", st)
+    if m:
+        out["hw_ptr"] = int(m.group(1))
+    return out
+
+
+def mixer_levels(card_num):
+    """Volumen y mute de los controles de salida de una tarjeta: [(nombre, '75%', 'on'), ...]."""
+    code, out = run("amixer", "-c", str(card_num), "scontents", timeout=3)
+    res = []
+    for block in out.split("Simple mixer control ")[1:]:
+        m = re.match(r"'([^']+)',(\d+)", block)
+        if not m or not re.search(r"Capabilities:.*p(volume|switch)", block):
+            continue
+        pct = re.search(r"Playback.*?\[(\d+%)\]", block)
+        sw = re.search(r"Playback.*?\[(on|off)\]", block)
+        res.append((m.group(1), pct.group(1) if pct else "", sw.group(1) if sw else ""))
+    return res
+
+
 def diagnose(dmesg_text=None, cards_text=None, lsusb_text=None, throttled=None):
     """Revisa USB, tarjetas de sonido y alimentación. Devuelve {"resumen": [...], "detalle": {...}}."""
     if cards_text is None:
@@ -539,7 +598,8 @@ def diagnose(dmesg_text=None, cards_text=None, lsusb_text=None, throttled=None):
     usb_lines = [ln for ln in dmesg_text.splitlines()
                  if re.search(r"usb|voltage|snd|audio", ln, re.I) and not re.search(r"usbcore: registered", ln)]
     disconnects = [ln for ln in usb_lines if re.search(r"USB disconnect", ln)]
-    errors = [ln for ln in usb_lines if re.search(r"error -(71|110|32|62)|device descriptor read|unable to enumerate|"
+    errors = [ln for ln in usb_lines if re.search(r"error -(71|110|32|62)|status -(71|110|32|62|75|84)\b|"
+                                                   r"device descriptor read|unable to enumerate|"
                                                    r"not accepting address|over-current|reset .* USB device", ln, re.I)]
     under = [ln for ln in usb_lines if re.search(r"under-?voltage", ln, re.I)]
     sound = [ln.strip() for ln in cards_text.splitlines() if re.match(r"\s*\d+ \[", ln)]
@@ -563,6 +623,8 @@ def diagnose(dmesg_text=None, cards_text=None, lsusb_text=None, throttled=None):
     if errors:
         res.append(f"✘ Hubo {len(errors)} errores de comunicación USB: casi siempre son los cables de datos "
                    "(D+/D−) largos, flojos o cruzados en ese puerto del hub.")
+        for port, n in usb_error_ports(errors).items():
+            res.append(f"   ↳ {n} de ellos en «{usb_port_name(port)}» (puerto USB {port}).")
     if under and not throttled & 0x10001:
         res.append("✘ El sistema avisó de voltaje bajo.")
     if not disconnects and not errors:
