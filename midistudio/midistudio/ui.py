@@ -222,6 +222,9 @@ class Ui:
         elif sc == "mixer":
             for k, ch in enumerate(range(8, 16)):
                 ws.append(dict(r=(k * 40 + 2, 40, k * 40 + 38, 190), kind="strip", id=f"mix:{ch}", nav=True))
+        elif sc == "info":
+            ws.append(dict(r=(196, 36, 316, 62), kind="button", id="sys:restart_audio", label="Reiniciar sonido",
+                           nav=True))
         elif sc == "looptrack":
             ws = ui_looper.track_widgets(self.s)
         elif sc == "loopset":
@@ -311,6 +314,11 @@ class Ui:
         i = w["id"]
         if i.startswith(("lt:", "ls:")):
             ui_looper.activate(self, i)
+            return
+        if i == "sys:restart_audio":
+            self.s.restart_wanted = True
+            self.s.note("Reiniciando el sonido")
+            self.toast("Reiniciando el sonido…")
             return
         if i.startswith("menu:"):
             self.open(i[5:])
@@ -760,6 +768,10 @@ class Ui:
             lines.append("⚠ Fuente de poder débil")
         for k, t in enumerate(lines):
             d.text((12, 40 + k * 22), t, font=font(14), fill=AMBER if t.startswith("⚠") else TEXT)
+        for w in self.widgets():
+            d.rounded_rectangle(w["r"], 5, fill=PANEL, outline=BLUE, width=1)
+            d.text(((w["r"][0] + w["r"][2]) // 2, (w["r"][1] + w["r"][3]) // 2), w["label"], font=font(12, True),
+                   fill=TEXT, anchor="mm")
 
     def _draw_calib(self, d, info):
         self._header(d, "Calibrar táctil", info)

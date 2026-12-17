@@ -559,6 +559,9 @@ class Studio(V21Mixin, ModesMixin):
                 if not device:
                     self.card = None
                 ok = self.synth.running()
+                if ok and self.card and self._audio_stuck(self.card):
+                    self.note("La salida de audio se trabó: reinicio el sintetizador solo")
+                    self.restart_wanted = True
                 if ok and self.pmode == "synth" and self.ui.screen == "home" and self.ui.page == 1:
                     self.voices_cache = self.synth.voice_count() or 0
                 if ok != self.audio_ok:
@@ -567,6 +570,24 @@ class Studio(V21Mixin, ModesMixin):
             except Exception:
                 log.exception("Error en el ciclo del sintetizador")
             time.sleep(2)
+
+    def _audio_stuck(self, card):
+        """True si la salida de la tarjeta lleva ~4 s trabada (en XRUN o con el puntero quieto) con FluidSynth vivo.
+        Pasaba con tarjetas USB al sobrecargar el sintetizador (por ejemplo «Todo junto»): quedaba muda hasta
+        desconectarla."""
+        try:
+            st = hardware.pcm_state(card["num"])
+        except (KeyError, TypeError):
+            return False
+        key = (st["state"], st["hw_ptr"])
+        bad = st["state"] in ("XRUN", "SUSPENDED") or (st["state"] == "RUNNING" and key == getattr(self, "_pcm_last", None))
+        self._pcm_last = key
+        self._pcm_bad = getattr(self, "_pcm_bad", 0) + 1 if bad else 0
+        if self._pcm_bad >= 2:
+            self._pcm_bad = 0
+            self._pcm_last = None
+            return True
+        return False
 
     def apply_all(self):
         c = self.cfg

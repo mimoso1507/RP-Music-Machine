@@ -70,10 +70,12 @@ def settings_widgets(s):
         ("ls:count", f"Cuenta previa: {lp.count_in}", bool(lp.count_in)),
         ("ls:quant", "Arranca al " + ("compás" if lp.start_quant == "bar" else "pulso"), False),
         ("ls:bounce", "Mezclar audio", False),
+        ("ls:metro", "Metrónomo: " + ("SÍ" if s.cfg["metronome"]["on"] else "NO"), s.cfg["metronome"]["on"]),
+        ("ls:tap", f"Tempo {s.transport.bpm:.0f} · toca = tap", False),
         ("ls:stop", "■ Parar todo", False),
         ("ls:clear_all", "¿Seguro? Borrar todo" if getattr(s.ui, "confirm_clear", False) else "Borrar todo", False),
     ]
-    return [dict(r=r, kind="button", id=cid, label=lab, on=on, nav=True) for r, (cid, lab, on) in zip(_grid(2, 4), items)]
+    return [dict(r=r, kind="button", id=cid, label=lab, on=on, nav=True) for r, (cid, lab, on) in zip(_grid(2, 5), items)]
 
 
 def cycle_input(s):
@@ -161,6 +163,10 @@ def activate(ui, wid):
             s.do("loop_bounce")
         elif act == "stop":
             s.do("loop_stop_all")
+        elif act == "metro":
+            s.do("metro_toggle")
+        elif act == "tap":
+            s.do("tap_tempo")
         elif act == "clear_all":
             if getattr(ui, "confirm_clear", False):
                 s.do("loop_clear_all")
