@@ -664,3 +664,40 @@ def test_probar_tarjeta_tres_pitidos(studio, monkeypatch):
     assert [a[3] for a in llamadas] == ["plughw:CARD=Audio,DEV=0", "plughw:CARD=Audio,DEV=0", "hw:CARD=Audio,DEV=0"]
     assert "✔ Pitido 1" in lines[1] and "✔ Pitido 2" in lines[2] and "✘ Pitido 3" in lines[3]
     assert "fallo" in lines[3]
+
+
+def test_niveles_de_probar_sonido(studio):
+    from midistudio import web
+    lines = web.level_lines(studio)
+    assert lines and "ganancia" in lines[0] and any("canal 1" in x for x in lines)
+
+
+def test_probar_fluidsynth(studio, monkeypatch, tmp_path):
+    from midistudio import hardware, web
+    web.chord_midi(str(tmp_path / "a.mid"))
+    assert (tmp_path / "a.mid").read_bytes().startswith(b"MThd")
+    llamadas = []
+
+    def run(*a, **k):
+        llamadas.append(a)
+        if "-F" in a:                       # «graba» un archivo con silencio
+            web._tone_wav(a[a.index("-F") + 1], 440, 0.05, 48000)
+        return 0, ""
+    monkeypatch.setattr(hardware, "run", run)
+    monkeypatch.setattr(web.time, "sleep", lambda s: None)
+    lines = web.fluidsynth_test({"id": "Audio", "name": "AB13X"}, "/x/GeneralUser-GS.sf2")
+    assert [a[0] for a in llamadas] == ["fluidsynth", "aplay", "fluidsynth"]
+    assert "✔ Acorde 1" in lines[1] and "48.8 %" in lines[1]
+    assert "✘ Acorde 2" in lines[3] and "sin tocar" in lines[3]     # terminó al instante: no abrió la tarjeta
+
+
+def test_endpoint_probar_sonido_no_falla(studio, monkeypatch):
+    from midistudio import web
+    monkeypatch.setattr(studio.synth, "running", lambda: True)
+    monkeypatch.setattr(studio.synth, "noteon", lambda *a: None, raising=False)
+    monkeypatch.setattr(studio.synth, "noteoff", lambda *a: None, raising=False)
+    monkeypatch.setattr(web, "output_lines", lambda card, syn, wait=0: ["✔ salida"])
+    monkeypatch.setattr(web.time, "sleep", lambda s: None)
+    studio.card = {"num": 0, "id": "Audio", "name": "AB13X"}
+    r = web.create_app(studio).test_client().post("/api/probar_sonido")
+    assert r.status_code == 200 and any("ganancia" in x for x in r.get_json()["lineas"])

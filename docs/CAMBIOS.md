@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.26.12
+- **Arreglado:** «Probar sonido» fallaba con «No se pudo probar el sonido» (error al leer los volúmenes de la RP).
+- **Botón «Probar FluidSynth (2 acordes)»** (Inicio → Sistema): para el sintetizador de la RP y toca dos acordes de piano con un FluidSynth aparte. El 1 lo graba a un archivo (y dice qué tan fuerte salió) y lo toca con aplay; el 2 lo toca FluidSynth directo a la tarjeta, sin las opciones de la RP. Así se sabe si falla la síntesis, la salida de FluidSynth o la forma en que la RP lo arranca.
+
 ## 0.26.11
 - **Botón «Probar tarjeta (3 pitidos)»** (Inicio → Sistema): para FluidSynth un momento y toca tres pitidos directo a la tarjeta de sonido (grave a 48 kHz, medio a 44,1 kHz y agudo abriendo la tarjeta sin conversión). Así se sabe si la falla está en la tarjeta o en FluidSynth, y cuál modo sí suena. Al terminar FluidSynth vuelve solo.
 - **«Probar sonido» revisa también los volúmenes de la RP:** ganancia de FluidSynth, volumen del canal 1 y si está en silencio o hay otro canal en solo.
