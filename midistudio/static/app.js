@@ -746,7 +746,33 @@ function netStatus(s) {
            "", "throttled " + d.detalle.throttled].join("\n")));
       box.append(det);
       box.classList.remove("hidden");
+      copy.classList.remove("hidden");
     } catch (e) { toast("No se pudo hacer el diagnóstico"); }
     b.disabled = false; b.textContent = "Diagnóstico completo";
+  });
+  // Probar sonido: toca un acorde y revisa si la salida de audio corre
+  const t = document.getElementById("sound-test-btn");
+  if (t) t.addEventListener("click", async () => {
+    t.disabled = true; t.textContent = "Sonando…";
+    try {
+      const d = await (await fetch("/api/probar_sonido", { method: "POST" })).json();
+      box.innerHTML = "";
+      d.lineas.forEach((x) => box.append(el("p", {}, x)));
+      box.classList.remove("hidden");
+      copy.classList.remove("hidden");
+    } catch (e) { toast("No se pudo probar el sonido"); }
+    t.disabled = false; t.textContent = "Probar sonido";
+  });
+  // Copiar todo el texto (con el detalle abierto) para pegarlo en un mensaje: sirve también sin HTTPS
+  const copy = document.getElementById("diag-copy");
+  if (copy) copy.addEventListener("click", () => {
+    box.querySelectorAll("details").forEach((d) => { d.open = true; });
+    const ta = el("textarea", { style: "position:fixed;left:-9999px" });
+    ta.value = box.innerText;
+    document.body.append(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    ta.remove();
+    toast(ok ? "Copiado: pégalo en el mensaje con Ctrl+V" : "No se pudo copiar");
   });
 })();
