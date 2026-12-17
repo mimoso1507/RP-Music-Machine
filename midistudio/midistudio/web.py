@@ -196,7 +196,7 @@ def output_lines(card, syn, wait=0.4):
 
 def level_lines(studio):
     """Volúmenes de la RP que podrían dejar el sonido en cero (ganancia, canal 1, mute/solo de la Mezcla)."""
-    c = studio.cfg
+    c = studio.cfg.data
     out = []
     g = c.get("gain", 0.6)
     out.append(("✘" if g < 0.05 else "✔") + f" Volumen general (ganancia) de FluidSynth: {g}.")
@@ -253,6 +253,82 @@ def tone_test(card, seconds=2.0):
         time.sleep(0.4)
     out.append("   Si oíste alguno: la tarjeta sirve y se ajusta FluidSynth a ese modo.")
     out.append("   Si no oíste ninguno: la tarjeta recibe el sonido pero no lo saca en la RP.")
+    return out
+
+
+def chord_midi(path, notes=(60, 64, 67, 72), seconds=1.5):
+    """Archivo MIDI mínimo (tipo 0) con un acorde de piano en el canal 1."""
+    import struct
+
+    def vlq(n):
+        out = [n & 0x7F]
+        n >>= 7
+        while n:
+            out.insert(0, (n & 0x7F) | 0x80)
+            n >>= 7
+        return bytes(out)
+    ticks = int(seconds * 960)                      # 480 por negra a 120 BPM = 960 por segundo
+    ev = bytearray(b"\x00\xc0\x00" + b"\x00\xb0\x07\x7f")    # piano y volumen al máximo
+    for n in notes:
+        ev += b"\x00" + bytes([0x90, n, 110])
+    for i, n in enumerate(notes):
+        ev += vlq(ticks if i == 0 else 0) + bytes([0x80, n, 0])
+    ev += vlq(480) + b"\xff\x2f\x00"
+    with open(path, "wb") as f:
+        f.write(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480) + b"MTrk" + struct.pack(">I", len(ev)) + bytes(ev))
+
+
+def wav_peak(path):
+    """Pico del WAV (0 a 100 %): 0 quiere decir que FluidSynth sacó puro silencio."""
+    import array
+    import wave
+    with wave.open(path, "rb") as w:
+        if w.getsampwidth() != 2:
+            return None
+        a = array.array("h", w.readframes(w.getnframes()))
+    return round(100 * max((abs(x) for x in a), default=0) / 32768, 1)
+
+
+def fluidsynth_test(card, sf, rate=48000):
+    """Separa si falla la síntesis o la salida de FluidSynth: A) graba el acorde a un archivo y lo toca con aplay;
+    B) FluidSynth sencillo (sin las opciones de la RP) tocando directo a la tarjeta."""
+    tmp = tempfile.gettempdir()
+    mid, wav = os.path.join(tmp, "rp-acorde.mid"), os.path.join(tmp, "rp-acorde.wav")
+    chord_midi(mid)
+    out = [f"♪ Prueba de FluidSynth en «{card['name']}» con {os.path.basename(sf)}. Suenan 2 acordes de piano, "
+           "uno tras otro. ¿Cuáles oíste, el 1, el 2, los dos o ninguno?"]
+    try:
+        os.remove(wav)
+    except OSError:
+        pass
+    code, txt = hardware.run("fluidsynth", "-ni", "-q", "-F", wav, "-T", "wav", "-O", "s16", "-r", str(rate),
+                             "-g", "0.5", sf, mid, timeout=60)
+    peak = wav_peak(wav) if os.path.isfile(wav) else None
+    if peak is None:
+        out.append(f"✘ Acorde 1: FluidSynth no pudo crear el archivo ({(txt or '').strip()[-200:] or 'error ' + str(code)}).")
+    else:
+        out.append(("✔" if peak > 1 else "✘") + f" Acorde 1: FluidSynth lo grabó a un archivo con volumen máximo "
+                   f"{peak} %" + ("" if peak > 1 else " (¡silencio! el problema está en el soundfont o la síntesis)") + ".")
+        dev = f"plughw:CARD={card['id']},DEV=0"
+        code, txt = hardware.run("aplay", "-q", "-D", dev, "--buffer-time=200000", wav, timeout=20)
+        out.append("   ↳ tocado con aplay: " + ("mandado." if code == 0 else
+                                               f"no se pudo ({(txt or '').strip()[-200:] or 'error ' + str(code)})."))
+    time.sleep(0.5)
+    dev = f"plughw:CARD={card['id']},DEV=0"
+    t0 = time.time()
+    code, txt = hardware.run("fluidsynth", "-ni", "-a", "alsa", "-o", f"audio.alsa.device={dev}",
+                             "-r", str(rate), "-z", "512", "-c", "4", "-g", "0.5", sf, mid, timeout=60)
+    dur = time.time() - t0
+    if code == 0 and dur < 1.5:                 # sin tarjeta abierta FluidSynth termina enseguida y sin error
+        code, txt = 1, f"terminó en {dur:.1f} s sin tocar: " + " ".join(
+            x for x in (txt or "").splitlines() if "rror" in x or "arn" in x)[-200:]
+    out.append(("✔ Acorde 2: FluidSynth sencillo tocó directo a la tarjeta." if code == 0 else
+                "✘ Acorde 2: FluidSynth sencillo no pudo abrir la tarjeta ("
+                + (" ".join(x for x in (txt or "").splitlines() if "rror" in x)[-250:] or (txt or "").strip()[-200:]
+                   or "error " + str(code)) + ")."))
+    out.append("   Si oíste el 1 y no el 2: la síntesis sirve y falla la salida de FluidSynth a la tarjeta.")
+    out.append("   Si oíste los dos: FluidSynth sirve; falla algo de cómo lo arranca la RP.")
+    out.append("   Si no oíste ninguno: revisa el volumen máximo del acorde 1.")
     return out
 
 
@@ -354,6 +430,23 @@ def create_app(studio):
             studio.synth.stop()
             time.sleep(0.5)
             lineas = tone_test(card)
+        finally:
+            studio.audio_hold = False
+            studio.restart_wanted = True
+        return jsonify(ok=True, lineas=lineas)
+
+    @app.post("/api/probar_fluidsynth")
+    def probar_fluidsynth():
+        """Dos acordes con FluidSynth aparte (a archivo y directo a la tarjeta) con el sintetizador de la RP parado."""
+        card = getattr(studio, "card", None) or hardware.pick_card("auto")
+        if not card:
+            return jsonify(ok=False, lineas=["✘ No hay ninguna tarjeta de audio."])
+        sf = studio.sf_path(cfg["channels"][0]["sf"])
+        studio.audio_hold = True
+        try:
+            studio.synth.stop()
+            time.sleep(0.5)
+            lineas = fluidsynth_test(card, sf, int(cfg["audio"].get("rate", 48000)))
         finally:
             studio.audio_hold = False
             studio.restart_wanted = True

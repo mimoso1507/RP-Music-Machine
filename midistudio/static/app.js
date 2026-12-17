@@ -776,6 +776,19 @@ function netStatus(s) {
     } catch (e) { toast("No se pudo probar la tarjeta"); }
     ct.disabled = false; ct.textContent = "Probar tarjeta (3 pitidos)";
   });
+  // Probar FluidSynth: acorde grabado a archivo y FluidSynth sencillo, con el sintetizador de la RP parado
+  const ft = document.getElementById("fs-test-btn");
+  if (ft) ft.addEventListener("click", async () => {
+    ft.disabled = true; ft.textContent = "Probando… (hasta 30 s)";
+    try {
+      const d = await (await fetch("/api/probar_fluidsynth", { method: "POST" })).json();
+      box.innerHTML = "";
+      d.lineas.forEach((x) => box.append(el("p", {}, x)));
+      box.classList.remove("hidden");
+      copy.classList.remove("hidden");
+    } catch (e) { toast("No se pudo probar FluidSynth"); }
+    ft.disabled = false; ft.textContent = "Probar FluidSynth (2 acordes)";
+  });
   // Copiar todo el texto (con el detalle abierto) para pegarlo en un mensaje: sirve también sin HTTPS
   const copy = document.getElementById("diag-copy");
   if (copy) copy.addEventListener("click", () => {
