@@ -35,7 +35,7 @@ def register(app, studio, ok, body, num):
             "recorder": {"count_in": (0, 2, int), "click": bool, "quant": ("instant", "beat", "bar"),
                          "preroll_s": (0.0, 4.0, float), "audio_in": bool, "auto_render": bool,
                          "grid": tuple(GRIDS), "style_track": bool},
-            "looper": {"bars": (0, 16, int), "count_in": (0, 2, int), "kind": ("audio", "midi"),
+            "looper": {"stop_on_leave": bool, "bars": (0, 16, int), "count_in": (0, 2, int), "kind": ("audio", "midi"),
                        "quant": ("beat", "bar"), "latency_ms": (0, 200, int), "mem_mb": (10, 250, int)},
             "sampler": {"quant": ("instant", "beat", "bar"), "threshold": (0.005, 0.9, float),
                         "auto_trim": bool, "auto_norm": bool},

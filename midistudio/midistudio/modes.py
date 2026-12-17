@@ -509,6 +509,21 @@ class ModesMixin:
         return True
 
     # looper
+    def _stop_loops(self):
+        """Pausa todas las pistas (las que grababan se cancelan) y deja callado lo que sonaba."""
+        lp = self.looper
+        for t in lp.tracks:
+            if t.state in ("play", "over", "rec", "armed"):
+                if t.state in ("rec", "armed"):
+                    t.gen += 1
+                    t.state = "play" if t.audio is not None or t.events else "empty"
+                    if t.state == "play":
+                        lp.pause(t.i)
+                else:
+                    lp.pause(t.i)
+        self.synth.send([f"cc {c} 123 0" for c in range(16)])
+        lp.on_state()
+
     def _act_loop(self, name, arg):
         lp = self.looper
         ui = self.ui
@@ -543,14 +558,7 @@ class ModesMixin:
         elif name == "pause":
             lp.pause(sel)
         elif name == "stop_all":
-            for t in lp.tracks:
-                if t.state in ("play", "over", "rec", "armed"):
-                    if t.state in ("rec", "armed"):
-                        t.gen += 1
-                        t.state = "play" if t.audio is not None or t.events else "empty"
-                    else:
-                        lp.pause(t.i)
-            self.synth.send([f"cc {c} 123 0" for c in range(16)])
+            self._stop_loops()
         elif name == "count_in":
             lp.count_in = (lp.count_in + 1) % 3
             self.cfg.data["looper"]["count_in"] = lp.count_in
@@ -900,6 +908,8 @@ class ModesMixin:
             self.leds.ring_cells = None
         elif old == "looper":
             self.leds.ring_dot = None
+            if self.cfg["looper"].get("stop_on_leave", False):
+                self._stop_loops()                 # opcional: al salir del Looper se paran
         if self.recorder.active and old == "recorder":
             pass
         self.apply_router()

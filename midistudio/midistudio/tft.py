@@ -174,6 +174,8 @@ class Display:
                         else:
                             ui.drag(x, y)
                 else:
+                    if self.touching and ui.screen != "calib":
+                        ui.release()             # soltar: el looper distingue toque corto de dejar presionado
                     self.touching = False
             except Exception:
                 log.exception("Error leyendo el táctil")
