@@ -908,8 +908,8 @@ class ModesMixin:
             self.leds.ring_cells = None
         elif old == "looper":
             self.leds.ring_dot = None
-            if self.cfg["looper"].get("stop_on_leave", False):
-                self._stop_loops()                 # opcional: al salir del Looper se paran
+            if self.cfg["looper"].get("parar_al_salir", True):
+                self._stop_loops()                 # al salir del Looper se paran (decidido por Ilmer)
         if self.recorder.active and old == "recorder":
             pass
         self.apply_router()

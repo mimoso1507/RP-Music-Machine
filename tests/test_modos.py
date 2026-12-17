@@ -1084,14 +1084,15 @@ def test_looper_en_la_pantallita(st, monkeypatch):
     ui.render()
 
 
-def test_salir_del_looper_deja_sonar_los_loops(st):
+def test_salir_del_looper_para_los_loops(st):
     import numpy as np
     st.set_panel_mode("looper", quiet=True)
     t = st.looper.tracks[0]
     t.kind, t.state, t.audio, t.beats = "audio", "play", np.zeros(100, dtype=np.float32), 4.0
     st.set_panel_mode("synth", quiet=True)
-    assert t.state == "play"                        # decidido por Ilmer: siguen sonando
-    st.cfg.data["looper"]["stop_on_leave"] = True   # opción para pararlos al salir
+    assert t.state == "paused"                      # decidido por Ilmer: se paran al salir
+    st.cfg.data["looper"]["parar_al_salir"] = False
+    t.state = "play"
     st.set_panel_mode("looper", quiet=True)
     st.set_panel_mode("synth", quiet=True)
-    assert t.state == "paused"
+    assert t.state == "play"

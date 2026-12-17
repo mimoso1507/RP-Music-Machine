@@ -288,7 +288,7 @@ DEFAULTS = {
     "recorder": {"count_in": 0, "click": True, "quant": "instant", "preroll_s": 0.0, "audio_in": False,
                  "auto_render": True, "grid": "1/16", "style_track": True},
     "looper": {"bars": 0, "count_in": 0, "kind": "audio", "quant": "bar", "latency_ms": 12, "mem_mb": 100,
-               "stop_on_leave": False},
+               "parar_al_salir": True},
     "sampler": {"quant": "instant", "threshold": 0.08, "auto_trim": True, "auto_norm": True, "kit": ""},
     "audio_in": {"device": "", "channels": 1, "latency_ms": 12},
     "arp": {"on": False, "pattern": "up", "rate": "1/8", "octaves": 1, "gate": 0.6, "hold": False, "ch": 0},

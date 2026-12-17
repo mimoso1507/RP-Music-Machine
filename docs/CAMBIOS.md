@@ -1,11 +1,13 @@
 # Cambios
 
+## 0.27.1
+- **Al salir del Looper a otro modo, los loops se paran** (y con ellos las luces del metrónomo). Al volver, «▶ Seguir» los retoma. Opción `parar_al_salir` en la configuración del looper.
+
 ## 0.27.0
 - **Looper manejable desde la pantallita, sin la web:**
   - Tocar una pista = grabar / reproducir / sobregrabar (como siempre). **Dejarla presionada medio segundo** abre la pantalla de esa pista: Grabar o Terminar, Pausa / Seguir, Mute, Solo, Deshacer, Rehacer, Doble, Borrar, Volumen − / +, Transponer − / +, pista anterior / siguiente, Cuantizar (MIDI) y tipo Audio / MIDI (con la pista vacía).
   - Debajo de las pistas: **■ Parar** (todas), **▶ Seguir** (las pausadas), **Pista ▸** y **Ajustes ▸**.
   - Ajustes del looper: tipo de las pistas nuevas, **entrada de audio** (automática o cada tarjeta con entrada), largo en compases, cuenta previa, arranque al compás o al pulso, mezclar pistas de audio, parar todo y borrar todo (pide un segundo toque).
-- Al cambiar a otro modo los loops siguen sonando (decidido así); hay una opción `stop_on_leave` para que se paren.
 
 ## 0.26.15
 - **Arreglado: la RP quedaba muda con FluidSynth 2.4** (el de Raspberry Pi OS Trixie). El ajuste de brillo y envolvente de cada canal se mandaba con dos bytes (CC 38 y CC 6); esta versión de FluidSynth aplica el ajuste ya al primero, con el otro todavía en cero, y eso cerraba el filtro del todo. Ahora se manda solo el byte alto. Lo encontró el botón «Buscar el ajuste que calla el sonido».
