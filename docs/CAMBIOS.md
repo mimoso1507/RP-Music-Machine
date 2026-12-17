@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.26.11
+- **Botón «Probar tarjeta (3 pitidos)»** (Inicio → Sistema): para FluidSynth un momento y toca tres pitidos directo a la tarjeta de sonido (grave a 48 kHz, medio a 44,1 kHz y agudo abriendo la tarjeta sin conversión). Así se sabe si la falla está en la tarjeta o en FluidSynth, y cuál modo sí suena. Al terminar FluidSynth vuelve solo.
+- **«Probar sonido» revisa también los volúmenes de la RP:** ganancia de FluidSynth, volumen del canal 1 y si está en silencio o hay otro canal en solo.
+
 ## 0.26.10
 - **Botón «Probar sonido»** (Inicio → Sistema): toca un acorde de Do en el canal 1 y al mismo tiempo revisa si el sonido de verdad sale hacia la tarjeta de audio.
 - **El Diagnóstico revisa la salida de audio por dentro:** si la RP le está mandando sonido a la tarjeta (o si la salida está trabada o cortada), el formato y el buffer con que se abrió, si el volumen de la tarjeta está en silencio o muy bajo, y los últimos avisos de FluidSynth.

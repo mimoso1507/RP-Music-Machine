@@ -514,6 +514,9 @@ class Studio(V21Mixin, ModesMixin):
 
     def _synth_loop(self):
         while True:
+            if getattr(self, "audio_hold", False):      # «Probar tarjeta» usa la tarjeta sin FluidSynth
+                time.sleep(0.3)
+                continue
             try:
                 a = self.cfg["audio"]
                 card = hardware.pick_card(a["device"], a.get("order") or ("organeta", "usb", "dac"))

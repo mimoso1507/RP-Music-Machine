@@ -763,6 +763,19 @@ function netStatus(s) {
     } catch (e) { toast("No se pudo probar el sonido"); }
     t.disabled = false; t.textContent = "Probar sonido";
   });
+  // Probar tarjeta: 3 pitidos directo a la tarjeta, sin FluidSynth
+  const ct = document.getElementById("card-test-btn");
+  if (ct) ct.addEventListener("click", async () => {
+    ct.disabled = true; ct.textContent = "Pitando… (unos 10 s)";
+    try {
+      const d = await (await fetch("/api/probar_tarjeta", { method: "POST" })).json();
+      box.innerHTML = "";
+      d.lineas.forEach((x) => box.append(el("p", {}, x)));
+      box.classList.remove("hidden");
+      copy.classList.remove("hidden");
+    } catch (e) { toast("No se pudo probar la tarjeta"); }
+    ct.disabled = false; ct.textContent = "Probar tarjeta (3 pitidos)";
+  });
   // Copiar todo el texto (con el detalle abierto) para pegarlo en un mensaje: sirve también sin HTTPS
   const copy = document.getElementById("diag-copy");
   if (copy) copy.addEventListener("click", () => {
