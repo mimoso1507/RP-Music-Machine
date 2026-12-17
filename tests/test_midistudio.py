@@ -652,3 +652,15 @@ def test_diagnostico_urb_status_y_salida(studio, tmp_path, monkeypatch):
     monkeypatch.setattr(hardware, "mixer_levels", lambda n: [("PCM", "90%", "off")])
     lines = web.output_lines({"num": 0, "name": "AB13X"}, studio.synth, wait=0)
     assert "TRABADA" in lines[0] and any("mute" in x for x in lines) and "S16_LE" in lines[1]
+
+
+def test_probar_tarjeta_tres_pitidos(studio, monkeypatch):
+    from midistudio import hardware, web
+    llamadas = []
+    monkeypatch.setattr(hardware, "run", lambda *a, **k: (llamadas.append(a) or (1 if a[3].startswith("hw:") else 0, "fallo")))
+    monkeypatch.setattr(web.time, "sleep", lambda s: None)
+    lines = web.tone_test({"id": "Audio", "name": "AB13X"}, seconds=0.05)
+    assert len(llamadas) == 3
+    assert [a[3] for a in llamadas] == ["plughw:CARD=Audio,DEV=0", "plughw:CARD=Audio,DEV=0", "hw:CARD=Audio,DEV=0"]
+    assert "✔ Pitido 1" in lines[1] and "✔ Pitido 2" in lines[2] and "✘ Pitido 3" in lines[3]
+    assert "fallo" in lines[3]

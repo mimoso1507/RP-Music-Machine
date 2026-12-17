@@ -194,6 +194,68 @@ def output_lines(card, syn, wait=0.4):
     return out
 
 
+def level_lines(studio):
+    """Volúmenes de la RP que podrían dejar el sonido en cero (ganancia, canal 1, mute/solo de la Mezcla)."""
+    c = studio.cfg
+    out = []
+    g = c.get("gain", 0.6)
+    out.append(("✘" if g < 0.05 else "✔") + f" Volumen general (ganancia) de FluidSynth: {g}.")
+    ch = c["channels"][0] if c.get("channels") else {}
+    vol = ch.get("volume", ch.get("vol"))
+    if vol is not None:
+        out.append(("✘" if not vol else "✔") + f" Volumen del canal 1: {vol}.")
+    if 0 in getattr(studio, "muted", set()):
+        out.append("✘ El canal 1 está en silencio (M) en la Mezcla.")
+    if getattr(studio, "solo", None) and 0 not in studio.solo:
+        out.append("✘ Hay otro canal en solo (S) en la Mezcla: el canal 1 queda callado.")
+    return out
+
+
+def _tone_wav(path, freq, seconds, rate):
+    """Escribe un WAV estéreo de 16 bits con un tono."""
+    import math
+    import struct
+    import wave
+    frames = int(seconds * rate)
+    with wave.open(path, "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        data = bytearray()
+        for i in range(frames):
+            v = int(16000 * math.sin(2 * math.pi * freq * i / rate))
+            data += struct.pack("<hh", v, v)
+        w.writeframes(bytes(data))
+
+
+# Tres pitidos distintos (grave, medio, agudo), cada uno abriendo la tarjeta de otra manera: el que se oiga dice cuál
+# camino sirve.
+TONE_STEPS = (
+    ("1 (grave)", 220, 48000, "plughw", "200000"),
+    ("2 (medio)", 440, 44100, "plughw", "200000"),
+    ("3 (agudo)", 880, 48000, "hw", "500000"),
+)
+
+
+def tone_test(card, seconds=2.0):
+    """Toca 3 pitidos directo a la tarjeta con aplay (sin FluidSynth) y dice cuáles se pudieron mandar."""
+    out = [f"♪ Sonaron 3 pitidos de {int(seconds)} s directo a «{card['name']}», SIN FluidSynth: "
+           "grave, medio y agudo. ¿Cuáles oíste?"]
+    for name, freq, rate, kind, buf in TONE_STEPS:
+        path = os.path.join(tempfile.gettempdir(), f"rp-pitido-{freq}.wav")
+        _tone_wav(path, freq, seconds, rate)
+        dev = f"{kind}:CARD={card['id']},DEV=0"
+        code, txt = hardware.run("aplay", "-q", "-D", dev, f"--buffer-time={buf}", path, timeout=seconds + 8)
+        if code == 0:
+            out.append(f"✔ Pitido {name}: {freq} Hz, {rate} Hz, {kind}, buffer {int(buf) // 1000} ms: mandado.")
+        else:
+            out.append(f"✘ Pitido {name}: no se pudo mandar ({(txt or '').strip()[-200:] or 'error ' + str(code)}).")
+        time.sleep(0.4)
+    out.append("   Si oíste alguno: la tarjeta sirve y se ajusta FluidSynth a ese modo.")
+    out.append("   Si no oíste ninguno: la tarjeta recibe el sonido pero no lo saca en la RP.")
+    return out
+
+
 def metro4_lines(enabled, v):
     """Líneas del Diagnóstico para los 4 LEDs y el botón de brillo."""
     if not enabled:
@@ -278,6 +340,23 @@ def create_app(studio):
             for n in notes:
                 syn.noteoff(0, n)
         lineas.insert(0, f"♪ Sonó un acorde de Do en el canal 1 por «{card['name']}». ¿Lo oíste?")
+        lineas += level_lines(studio)
+        return jsonify(ok=True, lineas=lineas)
+
+    @app.post("/api/probar_tarjeta")
+    def probar_tarjeta():
+        """Pita 2 s directo a la tarjeta, sin FluidSynth: separa si falla la tarjeta o el sintetizador."""
+        card = getattr(studio, "card", None) or hardware.pick_card("auto")
+        if not card:
+            return jsonify(ok=False, lineas=["✘ No hay ninguna tarjeta de audio."])
+        studio.audio_hold = True
+        try:
+            studio.synth.stop()
+            time.sleep(0.5)
+            lineas = tone_test(card)
+        finally:
+            studio.audio_hold = False
+            studio.restart_wanted = True
         return jsonify(ok=True, lineas=lineas)
 
     @app.get("/api/ping")
