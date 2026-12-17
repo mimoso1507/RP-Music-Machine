@@ -96,8 +96,10 @@ GEN_FILTER_FC, GEN_FILTER_Q, GEN_ATTACK, GEN_DECAY, GEN_RELEASE = 8, 9, 34, 36, 
 def _nrpn_gen(i, gen, units, scale):
     """Desplaza el generador «gen» del canal i en «units» (centésimas, centibelios o timecents).
     FluidSynth multiplica el dato (centrado en 8192) por «scale» según el generador."""
-    v = max(0, min(16383, 8192 + int(round(units / scale))))
-    return [f"cc {i} 99 120", f"cc {i} 98 {gen}", f"cc {i} 38 {v & 127}", f"cc {i} 6 {v >> 7}"]
+    # Solo el byte alto (CC 6), sin CC 38: FluidSynth 2.4 aplica el NRPN también al llegar el CC 38, con el byte
+    # alto todavía en 0, y eso cerraba el filtro del todo (canal mudo). 7 bits alcanzan (pasos de 128 × scale).
+    msb = max(0, min(127, int(round((8192 + units / scale) / 128))))
+    return [f"cc {i} 99 120", f"cc {i} 98 {gen}", f"cc {i} 6 {msb}"]
 
 
 def _rpn(i, num, msb, lsb=0):
