@@ -701,3 +701,19 @@ def test_endpoint_probar_sonido_no_falla(studio, monkeypatch):
     studio.card = {"num": 0, "id": "Audio", "name": "AB13X"}
     r = web.create_app(studio).test_client().post("/api/probar_sonido")
     assert r.status_code == 200 and any("ganancia" in x for x in r.get_json()["lineas"])
+
+
+def test_probar_arranque(studio, monkeypatch):
+    from midistudio import hardware, web
+    lines = web.rp_commands(studio)
+    assert lines[0].startswith("load ") and any(x.startswith("gain ") for x in lines)
+    assert studio.synth.running()                       # el sintetizador real no se tocó
+    opts = web.rp_options(studio, "plughw:CARD=Audio,DEV=0")
+    assert "-is" not in opts and not any(x.startswith("shell.") for x in opts)
+    llamadas = []
+    monkeypatch.setattr(hardware, "run", lambda *a, **k: (llamadas.append(a) or (0, "")))
+    monkeypatch.setattr(web.time, "sleep", lambda s: None)
+    out = web.rp_start_test(studio, {"id": "Audio", "name": "AB13X"}, "/x/sf2")
+    assert len(llamadas) == 3 and "-f" in llamadas[0] and "-f" not in llamadas[1] and "-f" in llamadas[2]
+    assert out[1].startswith("✘ Acorde 1")          # terminó al instante: no tocó
+    assert "Ajustes del canal 1" in out[-1]

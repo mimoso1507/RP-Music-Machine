@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.26.13
+- **Botón «Probar arranque de la RP (3 acordes)»** (Inicio → Sistema): toca tres acordes de Do (grave, medio y agudo) con un FluidSynth aparte: con las opciones y los ajustes con que lo arranca la RP, solo con las opciones, y solo con los ajustes. El que no suene dice qué parte deja mudo al sintetizador.
+- **«Probar sonido» muestra lo que FluidSynth tiene por dentro** en el canal 1 (instrumento cargado) y su ganancia real.
+
 ## 0.26.12
 - **Arreglado:** «Probar sonido» fallaba con «No se pudo probar el sonido» (error al leer los volúmenes de la RP).
 - **Botón «Probar FluidSynth (2 acordes)»** (Inicio → Sistema): para el sintetizador de la RP y toca dos acordes de piano con un FluidSynth aparte. El 1 lo graba a un archivo (y dice qué tan fuerte salió) y lo toca con aplay; el 2 lo toca FluidSynth directo a la tarjeta, sin las opciones de la RP. Así se sabe si falla la síntesis, la salida de FluidSynth o la forma en que la RP lo arranca.
