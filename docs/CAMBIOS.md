@@ -1,5 +1,8 @@
 # Cambios
 
+## 0.26.14
+- **Botón «Buscar el ajuste que calla el sonido»** (Inicio → Sistema): sin tener que oír nada, graba un acorde a un archivo con los ajustes que la RP le pone a FluidSynth (canales, efectos, enrutado), mide qué tan fuerte salió y va quitando ajustes hasta encontrar la línea exacta que lo deja mudo.
+
 ## 0.26.13
 - **Botón «Probar arranque de la RP (3 acordes)»** (Inicio → Sistema): toca tres acordes de Do (grave, medio y agudo) con un FluidSynth aparte: con las opciones y los ajustes con que lo arranca la RP, solo con las opciones, y solo con los ajustes. El que no suene dice qué parte deja mudo al sintetizador.
 - **«Probar sonido» muestra lo que FluidSynth tiene por dentro** en el canal 1 (instrumento cargado) y su ganancia real.

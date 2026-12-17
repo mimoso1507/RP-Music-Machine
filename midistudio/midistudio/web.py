@@ -429,6 +429,49 @@ def rp_start_test(studio, card, sf):
     return out
 
 
+def find_mute(studio, rate=48000):
+    """Busca solo (sin oír) cuál ajuste de la RP deja mudo a FluidSynth: graba el acorde a un archivo con los primeros
+    N ajustes y mide el volumen; con búsqueda binaria encuentra la primera línea que lo calla."""
+    tmp = tempfile.gettempdir()
+    lines = rp_commands(studio)
+    mid, wav, cfgfile = (os.path.join(tmp, n) for n in ("rp-busca.mid", "rp-busca.wav", "rp-busca.txt"))
+    chord_midi(mid, setup=False)
+    nload = sum(1 for x in lines if x.startswith("load "))
+
+    def peak(k):
+        with open(cfgfile, "w") as f:
+            f.write("\n".join(lines[:k]) + "\n")
+        try:
+            os.remove(wav)
+        except OSError:
+            pass
+        hardware.run("fluidsynth", "-ni", "-q", "-F", wav, "-T", "wav", "-O", "s16", "-r", str(rate),
+                     "-f", cfgfile, mid, timeout=90)
+        return wav_peak(wav) if os.path.isfile(wav) else None
+    full, base = peak(len(lines)), peak(nload)
+    out = [f"🔎 Busqué el ajuste que calla a FluidSynth grabando el acorde a un archivo ({len(lines)} ajustes)."]
+    out.append(f"   Sin ajustes: volumen {base} %. Con todos los ajustes: volumen {full} %.")
+    if base is None or full is None:
+        return out + ["✘ FluidSynth no pudo grabar el archivo de prueba."]
+    if base <= 1:
+        return out + ["✘ Ni sin ajustes suena: el problema es el soundfont."]
+    if full > 1:
+        return out + ["✔ Con todos los ajustes también suena grabado a archivo: el silencio pasa solo en vivo."]
+    lo, hi = nload, len(lines)          # con lo suena, con hi no
+    while hi - lo > 1:
+        m = (lo + hi) // 2
+        p = peak(m)
+        if p is not None and p > 1:
+            lo = m
+        else:
+            hi = m
+    culpa = lines[hi - 1]
+    out.append(f"✘ El ajuste que lo calla es la línea {hi}: «{culpa}».")
+    ctx = lines[max(0, hi - 4):hi + 2]
+    out.append("   Alrededor: " + " | ".join(ctx))
+    return out
+
+
 def metro4_lines(enabled, v):
     """Líneas del Diagnóstico para los 4 LEDs y el botón de brillo."""
     if not enabled:
@@ -567,6 +610,19 @@ def create_app(studio):
             studio.synth.stop()
             time.sleep(0.5)
             lineas = rp_start_test(studio, card, sf)
+        finally:
+            studio.audio_hold = False
+            studio.restart_wanted = True
+        return jsonify(ok=True, lineas=lineas)
+
+    @app.post("/api/buscar_silencio")
+    def buscar_silencio():
+        """Encuentra solo cuál ajuste de la RP deja mudo a FluidSynth (no hace falta oír nada)."""
+        studio.audio_hold = True
+        try:
+            studio.synth.stop()
+            time.sleep(0.5)
+            lineas = find_mute(studio, int(cfg["audio"].get("rate", 48000)))
         finally:
             studio.audio_hold = False
             studio.restart_wanted = True
