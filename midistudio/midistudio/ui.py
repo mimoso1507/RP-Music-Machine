@@ -9,7 +9,7 @@ import threading
 
 from PIL import Image, ImageDraw, ImageFont
 
-from . import ui_modes, ui_v21
+from . import ui_looper, ui_modes, ui_v21
 from .styles import LABELS, QUANTIZE_LABELS
 
 log = logging.getLogger("ui")
@@ -83,6 +83,8 @@ class Ui:
         self.music_folder = None      # pantalla de música: None = lista de carpetas
         self.music_offset = 0
         self.stage_off_until = 0.0    # tocar la vista de escenario la quita un rato
+        self.hold = None              # casilla del looper presionada (para «dejar presionado»)
+        self.confirm_clear = False    # «Borrar todo» del looper pide un segundo toque
 
     @property
     def U(self):
@@ -135,7 +137,7 @@ class Ui:
                 self.offset = max(0, self.cursor - 2)
 
     # Pantallas que se cierran tocando el título de arriba
-    BACK_SCREENS = ("save", "load", "mode", "styles", "mixer", "effects", "info")
+    BACK_SCREENS = ("save", "load", "mode", "styles", "mixer", "effects", "info", "looptrack", "loopset")
 
     def back(self):
         with self.lock:
@@ -220,6 +222,10 @@ class Ui:
         elif sc == "mixer":
             for k, ch in enumerate(range(8, 16)):
                 ws.append(dict(r=(k * 40 + 2, 40, k * 40 + 38, 190), kind="strip", id=f"mix:{ch}", nav=True))
+        elif sc == "looptrack":
+            ws = ui_looper.track_widgets(self.s)
+        elif sc == "loopset":
+            ws = ui_looper.settings_widgets(self.s)
         elif sc == "effects":
             fx = self.s.get_fx()
             for i, (k, t) in enumerate(FX):
@@ -303,6 +309,9 @@ class Ui:
 
     def _activate(self, w):
         i = w["id"]
+        if i.startswith(("lt:", "ls:")):
+            ui_looper.activate(self, i)
+            return
         if i.startswith("menu:"):
             self.open(i[5:])
         elif i.startswith("slot:"):
@@ -426,7 +435,25 @@ class Ui:
             s.sampler.trigger(i)
             threading.Timer(0.15, lambda: s.sampler.trigger(i, release=True)).start()
         elif kind == "loop":
-            s.do("loop_" + str(int(arg) + 1))
+            # Tocar = grabar / reproducir (al soltar); dejar presionado = abrir la pantalla de la pista
+            i = int(arg)
+            s.loop_sel = i
+            self._cancel_hold()
+            self.hold = {"i": i, "fired": False}
+            self.hold["timer"] = threading.Timer(ui_looper.HOLD_S, self._hold_fire, args=(self.hold,))
+            self.hold["timer"].daemon = True
+            self.hold["timer"].start()
+        elif kind == "lbtn":
+            if arg == "stop":
+                s.do("loop_stop_all")
+            elif arg == "resume":
+                n = ui_looper.resume_all(s)
+                self.toast(f"Siguen {n} pista(s)" if n else "No hay pistas en pausa")
+            elif arg == "track":
+                self.open("looptrack")
+            elif arg == "set":
+                self.confirm_clear = False
+                self.open("loopset")
         elif kind == "part":
             s.do("style_" + arg)
         elif kind == "screen":
@@ -434,6 +461,32 @@ class Ui:
         elif kind == "page":
             self.page ^= 1
         self.dirty = True
+
+    def _hold_fire(self, hold):
+        with self.lock:
+            if self.hold is hold and not hold["fired"]:
+                hold["fired"] = True
+                self.hold = None
+                self.s.loop_sel = hold["i"]
+                self.open("looptrack")
+                self.s.buzzer.play("ok")
+
+    def _cancel_hold(self):
+        h = getattr(self, "hold", None)
+        if h and h.get("timer"):
+            h["timer"].cancel()
+        self.hold = None
+
+    def release(self):
+        """Se soltó el táctil: una casilla del looper tocada corto = grabar / reproducir."""
+        with self.lock:
+            h = getattr(self, "hold", None)
+            if not h:
+                return
+            self._cancel_hold()
+            if not h["fired"]:
+                self.s.do("loop_" + str(h["i"] + 1))
+                self.dirty = True
 
     def drag(self, x, y):
         with self.lock:
@@ -649,6 +702,12 @@ class Ui:
 
     def _draw_music(self, d, info):
         ui_v21.draw_music(self, d, info)
+
+    def _draw_looptrack(self, d, info):
+        ui_looper.draw_track(self, d, info)
+
+    def _draw_loopset(self, d, info):
+        ui_looper.draw_settings(self, d, info)
 
     def _draw_effects(self, d, info):
         self._header(d, "Efectos", info)

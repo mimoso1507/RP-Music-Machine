@@ -1032,3 +1032,66 @@ def test_track_leds_one_per_track_state_color_and_pulse(st):
     st.leds.track_state = [dict(color=(0, 255, 0), frac=0.0, pulse=1.0, accent=True, start=True)] + [None] * 7
     assert st.leds.compose(0)[st.leds.cfg["tracks"][0]][0] > 0           # inicio del bucle: blanco
     assert st.leds.cfg["tracks"] == list(range(16, 24)) and st.leds.count == 54
+
+
+def test_looper_en_la_pantallita(st, monkeypatch):
+    import time as _t
+    import numpy as np
+    from midistudio import hardware, ui_looper
+    st.set_panel_mode("looper", quiet=True)
+    ui = st.ui
+    presses = []
+    real_do = st.do
+    monkeypatch.setattr(st, "do", lambda a, arg=0: presses.append(a) if a.startswith("loop_") and a[5:].isdigit()
+                        else real_do(a, arg))
+    monkeypatch.setattr(ui_looper, "HOLD_S", 0.05)
+    # toque corto = grabar / reproducir al soltar
+    ui.tap(100, 40)
+    assert st.loop_sel == 1 and presses == []
+    ui.release()
+    assert presses == ["loop_2"]
+    # dejar presionado = pantalla de la pista, sin grabar
+    ui.tap(20, 90)
+    _t.sleep(0.2)
+    ui.release()
+    assert ui.screen == "looptrack" and st.loop_sel == 4 and presses == ["loop_2"]
+    ui.render()
+    # mute y volumen desde la pantalla de la pista
+    t = st.looper.tracks[4]
+    t.kind, t.state, t.audio, t.beats = "audio", "play", np.zeros(100, dtype=np.float32), 4.0
+    ws = {w["id"]: w for w in ui.widgets()}
+    ui.tap(ws["lt:mute"]["r"][0] + 5, ws["lt:mute"]["r"][1] + 5)
+    assert t.muted
+    v = t.vol
+    ui.tap(ws["lt:vol+"]["r"][0] + 5, ws["lt:vol+"]["r"][1] + 5)
+    assert t.vol > v
+    ui.tap(ws["lt:pause"]["r"][0] + 5, ws["lt:pause"]["r"][1] + 5)
+    assert t.state == "paused"
+    ui.tap(40, 10)                                  # título = volver
+    assert ui.screen == "home"
+    # ajustes: entrada cicla entre automática y las tarjetas con entrada
+    monkeypatch.setattr(hardware, "capture_cards", lambda: [{"num": 0, "id": "Audio", "usb": True, "name": "AB13X"}])
+    r = [c for c in ui_looper.home_cells() if c[1] == "lbtn:set"][0][0]
+    ui.tap(r[0] + 5, r[1] + 5)
+    assert ui.screen == "loopset"
+    ui.render()
+    ws = {w["id"]: w for w in ui.widgets()}
+    ui.tap(ws["ls:input"]["r"][0] + 5, ws["ls:input"]["r"][1] + 5)
+    assert st.cfg["audio_in"]["device"] == "plughw:CARD=Audio,DEV=0"
+    ui.tap(ws["ls:clear_all"]["r"][0] + 5, ws["ls:clear_all"]["r"][1] + 5)
+    assert ui.confirm_clear and t.state == "paused"        # el primer toque solo pregunta
+    ui.back()
+    ui.render()
+
+
+def test_salir_del_looper_deja_sonar_los_loops(st):
+    import numpy as np
+    st.set_panel_mode("looper", quiet=True)
+    t = st.looper.tracks[0]
+    t.kind, t.state, t.audio, t.beats = "audio", "play", np.zeros(100, dtype=np.float32), 4.0
+    st.set_panel_mode("synth", quiet=True)
+    assert t.state == "play"                        # decidido por Ilmer: siguen sonando
+    st.cfg.data["looper"]["stop_on_leave"] = True   # opción para pararlos al salir
+    st.set_panel_mode("looper", quiet=True)
+    st.set_panel_mode("synth", quiet=True)
+    assert t.state == "paused"

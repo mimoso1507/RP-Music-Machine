@@ -30,6 +30,8 @@ def cells(mode, ui):
         for i in range(8):
             c, r = i % 4, i // 4
             out.append(((c * 80 + 2, CONTENT_TOP + 2 + r * 44, c * 80 + 78, CONTENT_TOP + 44 + r * 44), f"loop:{i}"))
+        from . import ui_looper
+        out += ui_looper.home_cells()
     elif mode == "styles":
         names = ["main_a", "main_b", "main_c", "main_d", "intro_a", "intro_b", "end_a", "end_b"]
         for k, n in enumerate(names):
@@ -144,7 +146,15 @@ def draw_styles(ui, d, info):
 def draw_looper(ui, d, info):
     U = _u()
     lp = info["looper"]
+    from . import ui_looper
+    for rect, cid in ui_looper.home_cells():
+        label = dict(ui_looper.HOME_BUTTONS)[cid]
+        d.rounded_rectangle(rect, 5, fill=U.PANEL, outline=U.BLUE, width=1)
+        d.text(((rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2), label, font=U.font(11, True), fill=U.TEXT,
+               anchor="mm")
     for rect, cid in cells("looper", ui):
+        if not cid.startswith("loop:"):
+            continue
         i = int(cid[5:])
         t = lp["tracks"][i]
         sel = i == info["loop_sel"]
@@ -156,23 +166,23 @@ def draw_looper(ui, d, info):
         v = t["vol"]
         d.rectangle((rect[0] + 6, rect[1] + 34, rect[0] + 6 + int(64 * min(1, v)), rect[1] + 37), fill=col)
     # onda de la pista elegida
-    d.rectangle((2, 124, 318, 168), fill=(20, 24, 34))
+    d.rectangle((2, 124, 318, 149), fill=(20, 24, 34))
     wave = ui.s.looper.waveform(info["loop_sel"], 316)
     if wave:
         for x, (lo, hi) in enumerate(wave):
-            d.line((3 + x, 146 - int(hi * 20), 3 + x, 146 - int(lo * 20) + 1), fill=(90, 180, 255))
+            d.line((3 + x, 136 - int(hi * 11), 3 + x, 136 - int(lo * 11) + 1), fill=(90, 180, 255))
         pos = ui.s.looper.pos_of(ui.s.looper.tracks[info["loop_sel"]])
-        d.line((3 + int(pos * 316), 124, 3 + int(pos * 316), 168), fill=U.AMBER)
+        d.line((3 + int(pos * 316), 124, 3 + int(pos * 316), 149), fill=U.AMBER)
     else:
-        d.text((160, 146), "pista vacía o MIDI", font=U.font(11), fill=U.DIM, anchor="mm")
-    d.text((6, 172), f"Memoria {lp['mem_mb']}/{lp['mem_max_mb']} MB", font=U.font(11), fill=U.DIM)
-    d.text((140, 172), "largo " + (f"{lp['loop_beats']:.0f} pulsos" if lp["loop_beats"] else "libre"),
-           font=U.font(11), fill=U.DIM)
-    d.text((250, 172), f"cuenta {lp['count_in']}", font=U.font(11), fill=U.DIM)
+        d.text((160, 136), "mantén presionada una pista = sus opciones", font=U.font(10),
+               fill=U.DIM, anchor="mm")
     if lp["warning"]:
-        d.text((6, 188), lp["warning"], font=U.font(12, True), fill=U.AMBER)
+        d.text((6, 184), lp["warning"], font=U.font(12, True), fill=U.AMBER)
     else:
-        d.text((6, 188), "entrada " + ("●" * min(8, int(lp["level"] * 8))), font=U.font(11), fill=U.GREEN)
+        d.text((6, 184), f"{lp['mem_mb']}/{lp['mem_max_mb']} MB · " +
+               ("largo " + (f"{lp['loop_beats']:.0f} p" if lp["loop_beats"] else "libre")) +
+               f" · cuenta {lp['count_in']} · entrada " + ("●" * min(6, int(lp["level"] * 6))),
+               font=U.font(10), fill=U.DIM)
 
 
 def draw_sampler(ui, d, info):
