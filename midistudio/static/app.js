@@ -789,6 +789,19 @@ function netStatus(s) {
     } catch (e) { toast("No se pudo probar FluidSynth"); }
     ft.disabled = false; ft.textContent = "Probar FluidSynth (2 acordes)";
   });
+  // Probar arranque de la RP: 3 acordes con y sin las opciones y los ajustes con que la RP arranca FluidSynth
+  const rt = document.getElementById("rp-test-btn");
+  if (rt) rt.addEventListener("click", async () => {
+    rt.disabled = true; rt.textContent = "Probando… (hasta 1 min)";
+    try {
+      const d = await (await fetch("/api/probar_arranque", { method: "POST" })).json();
+      box.innerHTML = "";
+      d.lineas.forEach((x) => box.append(el("p", {}, x)));
+      box.classList.remove("hidden");
+      copy.classList.remove("hidden");
+    } catch (e) { toast("No se pudo probar el arranque"); }
+    rt.disabled = false; rt.textContent = "Probar arranque de la RP (3 acordes)";
+  });
   // Copiar todo el texto (con el detalle abierto) para pegarlo en un mensaje: sirve también sin HTTPS
   const copy = document.getElementById("diag-copy");
   if (copy) copy.addEventListener("click", () => {

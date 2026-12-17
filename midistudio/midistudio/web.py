@@ -256,7 +256,7 @@ def tone_test(card, seconds=2.0):
     return out
 
 
-def chord_midi(path, notes=(60, 64, 67, 72), seconds=1.5):
+def chord_midi(path, notes=(60, 64, 67, 72), seconds=1.5, setup=True):
     """Archivo MIDI mínimo (tipo 0) con un acorde de piano en el canal 1."""
     import struct
 
@@ -268,7 +268,7 @@ def chord_midi(path, notes=(60, 64, 67, 72), seconds=1.5):
             n >>= 7
         return bytes(out)
     ticks = int(seconds * 960)                      # 480 por negra a 120 BPM = 960 por segundo
-    ev = bytearray(b"\x00\xc0\x00" + b"\x00\xb0\x07\x7f")    # piano y volumen al máximo
+    ev = bytearray(b"\x00\xc0\x00" + b"\x00\xb0\x07\x7f" if setup else b"")   # piano y volumen al máximo
     for n in notes:
         ev += b"\x00" + bytes([0x90, n, 110])
     for i, n in enumerate(notes):
@@ -329,6 +329,103 @@ def fluidsynth_test(card, sf, rate=48000):
     out.append("   Si oíste el 1 y no el 2: la síntesis sirve y falla la salida de FluidSynth a la tarjeta.")
     out.append("   Si oíste los dos: FluidSynth sirve; falla algo de cómo lo arranca la RP.")
     out.append("   Si no oíste ninguno: revisa el volumen máximo del acorde 1.")
+    return out
+
+
+def rp_commands(studio):
+    """Los comandos de consola con que la RP ajusta FluidSynth al arrancar (apply_all), sin mandarlos."""
+    from .synth import Synth
+
+    class Rec(Synth):
+        def __init__(self):
+            self.lines, self.fonts, self.lock = [], {}, threading.RLock()
+
+        def cmd(self, line, timeout=3.0):
+            if line:
+                self.lines.append(line)
+            return ""
+
+        def cmds(self, lines):
+            self.lines += [x for x in lines if x]
+
+        def load_sf(self, path):
+            if path not in self.fonts:
+                self.fonts[path] = len(self.fonts) + 1
+                self.lines.append(f"load {path} 0")
+            return self.fonts[path]
+    real, rec = studio.synth, Rec()
+    studio.synth = rec
+    try:
+        studio.apply_all()
+    finally:
+        studio.synth = real
+    return rec.lines
+
+
+def rp_options(studio, device):
+    """Las opciones de arranque de FluidSynth de la RP, sin consola TCP (para correrlo aparte)."""
+    cmd = studio.synth.command_line(device)[1:]
+    out, i = [], 0
+    while i < len(cmd):
+        if cmd[i] in ("-is", "-s", "-i"):
+            i += 1
+            continue
+        if cmd[i] == "-o" and cmd[i + 1].startswith("shell."):
+            i += 2
+            continue
+        out.append(cmd[i])
+        i += 1
+    return out
+
+
+# Tres acordes de Do (grave, medio, agudo): cada uno con una parte distinta de cómo arranca la RP a FluidSynth.
+RP_STEPS = (
+    ("1 (grave)", (48, 52, 55, 60), True, True, "opciones de la RP + ajustes de la RP"),
+    ("2 (medio)", (60, 64, 67, 72), True, False, "opciones de la RP, sin sus ajustes"),
+    ("3 (agudo)", (72, 76, 79, 84), False, True, "FluidSynth sencillo + ajustes de la RP"),
+)
+
+
+def rp_start_test(studio, card, sf):
+    """Encuentra qué parte del arranque de la RP deja mudo a FluidSynth."""
+    tmp = tempfile.gettempdir()
+    dev = f"plughw:CARD={card['id']},DEV=0"
+    lines = rp_commands(studio)
+    cfgfile = os.path.join(tmp, "rp-ajustes.txt")
+    with open(cfgfile, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    a = studio.cfg["audio"]
+    out = [f"♪ Prueba del arranque de la RP en «{card['name']}»: suenan 3 acordes de Do, grave, medio y agudo. "
+           "¿Cuáles oíste?"]
+    for name, notes, rp_opts, rp_cmds, what in RP_STEPS:
+        mid = os.path.join(tmp, f"rp-acorde-{notes[0]}.mid")
+        chord_midi(mid, notes, setup=not rp_cmds)
+        if rp_opts:
+            opts = rp_options(studio, dev)
+            if "-z" in opts:                   # buffer grande: aquí no importa la latencia
+                opts[opts.index("-z") + 1] = "512"
+            if "-c" in opts:
+                opts[opts.index("-c") + 1] = "4"
+        else:
+            opts = ["-a", "alsa", "-o", f"audio.alsa.device={dev}", "-r", str(a.get("rate", 48000)),
+                    "-z", "512", "-c", "4"]
+        cmd = ["fluidsynth", "-ni"] + opts
+        cmd += ["-f", cfgfile] if rp_cmds else [sf]
+        cmd.append(mid)
+        t0 = time.time()
+        code, txt = hardware.run(*cmd, timeout=90)
+        dur = time.time() - t0
+        errs = " ".join(x for x in (txt or "").splitlines() if "rror" in x)[-250:]
+        if code == 0 and dur >= 1.5:
+            out.append(f"✔ Acorde {name}: {what}: tocado.")
+        else:
+            out.append(f"✘ Acorde {name}: {what}: no se pudo ({errs or (txt or '').strip()[-200:] or 'error ' + str(code)}).")
+        time.sleep(0.5)
+    out.append("   Si oíste los 3: el arranque está bien y falla algo que la RP manda después.")
+    out.append("   Si faltan el 1 y el 3: los ajustes de la RP lo dejan mudo.")
+    out.append("   Si faltan el 1 y el 2: las opciones de arranque de la RP lo dejan mudo.")
+    vals = [x for x in lines if x.startswith(("gain", "select 0 ", "cc 0 7 ", "cc 0 11 "))]
+    out.append("Ajustes del canal 1: " + " | ".join(vals[:6]))
     return out
 
 
@@ -417,6 +514,12 @@ def create_app(studio):
                 syn.noteoff(0, n)
         lineas.insert(0, f"♪ Sonó un acorde de Do en el canal 1 por «{card['name']}». ¿Lo oíste?")
         lineas += level_lines(studio)
+        try:                                   # lo que FluidSynth tiene de verdad en el canal 1 y su ganancia
+            ch1 = [x.strip() for x in syn.cmd("channels").splitlines() if x.strip().startswith(("chan 0,", "chan 0 "))]
+            g = [x.strip() for x in syn.cmd("get synth.gain").splitlines() if x.strip()]
+            lineas.append("FluidSynth por dentro: " + " | ".join(ch1[:1] + g[:1]))
+        except Exception:                      # noqa: BLE001 — es solo información extra
+            pass
         return jsonify(ok=True, lineas=lineas)
 
     @app.post("/api/probar_tarjeta")
@@ -447,6 +550,23 @@ def create_app(studio):
             studio.synth.stop()
             time.sleep(0.5)
             lineas = fluidsynth_test(card, sf, int(cfg["audio"].get("rate", 48000)))
+        finally:
+            studio.audio_hold = False
+            studio.restart_wanted = True
+        return jsonify(ok=True, lineas=lineas)
+
+    @app.post("/api/probar_arranque")
+    def probar_arranque():
+        """Tres acordes con FluidSynth aparte, con y sin las opciones y los ajustes de la RP."""
+        card = getattr(studio, "card", None) or hardware.pick_card("auto")
+        if not card:
+            return jsonify(ok=False, lineas=["✘ No hay ninguna tarjeta de audio."])
+        sf = studio.sf_path(cfg["channels"][0]["sf"])
+        studio.audio_hold = True
+        try:
+            studio.synth.stop()
+            time.sleep(0.5)
+            lineas = rp_start_test(studio, card, sf)
         finally:
             studio.audio_hold = False
             studio.restart_wanted = True
