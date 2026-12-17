@@ -1,2 +1,2 @@
 """MIDI Studio para Raspberry Pi Zero 2 W."""
-__version__ = "0.26.13"
+__version__ = "0.26.14"

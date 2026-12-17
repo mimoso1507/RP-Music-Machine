@@ -802,6 +802,19 @@ function netStatus(s) {
     } catch (e) { toast("No se pudo probar el arranque"); }
     rt.disabled = false; rt.textContent = "Probar arranque de la RP (3 acordes)";
   });
+  // Buscar el ajuste que calla: lo encuentra solo grabando a archivo (no hace falta oír)
+  const mf = document.getElementById("mute-find-btn");
+  if (mf) mf.addEventListener("click", async () => {
+    mf.disabled = true; mf.textContent = "Buscando… (hasta 2 min)";
+    try {
+      const d = await (await fetch("/api/buscar_silencio", { method: "POST" })).json();
+      box.innerHTML = "";
+      d.lineas.forEach((x) => box.append(el("p", {}, x)));
+      box.classList.remove("hidden");
+      copy.classList.remove("hidden");
+    } catch (e) { toast("No se pudo buscar"); }
+    mf.disabled = false; mf.textContent = "Buscar el ajuste que calla el sonido";
+  });
   // Copiar todo el texto (con el detalle abierto) para pegarlo en un mensaje: sirve también sin HTTPS
   const copy = document.getElementById("diag-copy");
   if (copy) copy.addEventListener("click", () => {

@@ -717,3 +717,18 @@ def test_probar_arranque(studio, monkeypatch):
     assert len(llamadas) == 3 and "-f" in llamadas[0] and "-f" not in llamadas[1] and "-f" in llamadas[2]
     assert out[1].startswith("✘ Acorde 1")          # terminó al instante: no tocó
     assert "Ajustes del canal 1" in out[-1]
+
+
+def test_buscar_silencio(studio, monkeypatch):
+    from midistudio import hardware, web
+    lineas = ["load /x.sf2 0", "select 0 1 0 0", "cc 0 7 100", "cc 0 7 0", "gain 0.6", "reverb 1"]
+    monkeypatch.setattr(web, "rp_commands", lambda st: list(lineas))
+
+    def run(*a, **k):                       # «graba» con volumen o en silencio según los ajustes del archivo
+        cfg = open(a[a.index("-f") + 1]).read()
+        web._tone_wav(a[a.index("-F") + 1], 440, 0.02, 48000) if "cc 0 7 0" not in cfg else \
+            web._tone_wav(a[a.index("-F") + 1], 0, 0.02, 48000)
+        return 0, ""
+    monkeypatch.setattr(hardware, "run", run)
+    out = web.find_mute(studio)
+    assert "línea 4" in out[-2] and "cc 0 7 0" in out[-2]
