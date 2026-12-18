@@ -1,0 +1,60 @@
+/*
+ * RP MIDI Studio -> Batocera: pantalla 2,8" ILI9341 + táctil XPT2046 del cartucho.
+ * Pines (BCM): MOSI 10, MISO 9, SCK 11, CS 8 (CE0), DC 25, RST 26, luz 12;
+ * táctil T_CS 7 (CE1), T_IRQ 5.  Driver del kernel: tinydrm ili9341 (DRM).
+ * La luz (GPIO12) la prende config.txt con gpio=12=op,dh desde el arranque.
+ * Compilar: dtc -@ -I dts -O dtb -o rp-ili9341.dtbo rp-ili9341-overlay.dts
+ */
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "brcm,bcm2835";
+
+	fragment@0 {
+		target = <&spi0>;
+		__overlay__ { status = "okay"; };
+	};
+	fragment@1 {
+		target = <&spidev0>;
+		__overlay__ { status = "disabled"; };
+	};
+	fragment@2 {
+		target = <&spidev1>;
+		__overlay__ { status = "disabled"; };
+	};
+	fragment@3 {
+		target = <&spi0>;
+		__overlay__ {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			rp_tft: display@0 {
+				compatible = "adafruit,yx240qv29", "ilitek,ili9341";
+				reg = <0>;
+				spi-max-frequency = <32000000>;
+				dc-gpios = <&gpio 25 0>;
+				reset-gpios = <&gpio 26 0>;  /* mipi_dbi: 1 = funcionando, 0 = reset; va ACTIVE_HIGH */
+				rotation = <90>;
+			};
+
+			rp_tactil: touch@1 {
+				compatible = "ti,ads7846";
+				reg = <1>;
+				spi-max-frequency = <2000000>;
+				interrupt-parent = <&gpio>;
+				interrupts = <5 2>;
+				pendown-gpio = <&gpio 5 1>;
+				ti,x-plate-ohms = /bits/ 16 <60>;
+				ti,pressure-max = /bits/ 16 <255>;
+				ti,swap-xy;
+			};
+		};
+	};
+
+	__overrides__ {
+		speed  = <&rp_tft>, "spi-max-frequency:0";
+		rotate = <&rp_tft>, "rotation:0";
+		tactil = <&rp_tactil>, "status";
+	};
+};
