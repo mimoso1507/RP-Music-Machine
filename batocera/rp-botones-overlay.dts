@@ -1,0 +1,43 @@
+/*
+ * RP MIDI Studio -> Batocera: 8 botones como mando (cruceta, A, B, Start, Select).
+ * Cada botón va del GPIO a GND (sin resistencias: usa las internas).
+ *   Arriba GPIO17 (pin 11)   Abajo GPIO22 (pin 15)
+ *   Izquierda GPIO23 (pin 16) Derecha GPIO24 (pin 18)
+ *   A GPIO4 (pin 7)   B GPIO6 (pin 31)   Start GPIO20 (pin 38)   Select GPIO2 (pin 3)
+ * Se activa en config.txt quitando el # de  dtoverlay=rp-botones
+ */
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "brcm,bcm2835";
+
+	fragment@0 {
+		target = <&gpio>;
+		__overlay__ {
+			rp_bot_pins: rp_bot_pins {
+				brcm,pins = <17 22 23 24 4 6 20 2>;
+				brcm,function = <0>;
+				brcm,pull = <2>;
+			};
+		};
+	};
+	fragment@1 {
+		target-path = "/";
+		__overlay__ {
+			rp_botones {
+				compatible = "gpio-keys";
+				pinctrl-names = "default";
+				pinctrl-0 = <&rp_bot_pins>;
+				arriba    { label = "Arriba";    gpios = <&gpio 17 1>; linux,input-type = <3>; linux,code = <1>; linux,input-value = <0xffffffff>; debounce-interval = <10>; };
+				abajo     { label = "Abajo";     gpios = <&gpio 22 1>; linux,input-type = <3>; linux,code = <1>; linux,input-value = <1>; debounce-interval = <10>; };
+				izquierda { label = "Izquierda"; gpios = <&gpio 23 1>; linux,input-type = <3>; linux,code = <0>; linux,input-value = <0xffffffff>; debounce-interval = <10>; };
+				derecha   { label = "Derecha";   gpios = <&gpio 24 1>; linux,input-type = <3>; linux,code = <0>; linux,input-value = <1>; debounce-interval = <10>; };
+				boton_a   { label = "A";      gpios = <&gpio 4 1>;  linux,code = <0x130>; debounce-interval = <10>; };
+				boton_b   { label = "B";      gpios = <&gpio 6 1>;  linux,code = <0x131>; debounce-interval = <10>; };
+				start     { label = "Start";  gpios = <&gpio 20 1>; linux,code = <0x13b>; debounce-interval = <10>; };
+				select    { label = "Select"; gpios = <&gpio 2 1>;  linux,code = <0x13a>; debounce-interval = <10>; };
+			};
+		};
+	};
+};

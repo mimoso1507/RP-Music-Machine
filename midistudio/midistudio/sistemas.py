@@ -152,6 +152,15 @@ def disk_size(disk=None):
 SMALL_CARD = 200 * 1000 ** 3
 SMALL_GB = {"midistudio": 16, "escritorio": 16, "kodi": 8, "batocera": 60}
 LARGE_GB = {"midistudio": 32}
+# 0.28.0: por defecto el reparto es proporcional a la microSD: RP MIDI Studio se queda con esta parte
+# (la calcula rp-resize con la misma cuenta) y Batocera con lo que sobra (lo recorta lo que de verdad queda libre).
+# Escritorio y Kodi siguen con su tamaño fijo. tamanos.txt manda sobre todo esto.
+PARTE_RP = 0.25
+
+
+def rp_gb(disk_bytes):
+    """GB (GiB) de la raíz de RP MIDI Studio en la imagen «todo junto»: PARTE_RP de la microSD, mínimo 8."""
+    return max(8, int(disk_bytes * PARTE_RP) // GB)
 
 
 # tamanos.txt en la unidad «bootfs»: se edita en la PC justo después de quemar, antes del primer arranque.
@@ -195,6 +204,16 @@ def leer_tamanos(path=None):
     return out
 
 
+def otros_previstos():
+    """Escritorio y Kodi que ya están instalados o que se van a instalar solos (y no dicen «=no»)."""
+    try:
+        reg = load_reg()["sistemas"]
+    except Exception:
+        reg = {}
+    pend = {n for n, _ in auto_pending()} - leer_no_instalar()
+    return [k for k in ("escritorio", "kodi") if k in reg or k in pend]
+
+
 def datos_gb(name, disk_bytes=None, tamanos=None):
     """Tamaño (GB) de la partición de datos de un sistema según el tamaño de la microSD. None = el resto."""
     base = SYSTEMS[name].get("datos")
@@ -204,6 +223,12 @@ def datos_gb(name, disk_bytes=None, tamanos=None):
     if pedido:
         return pedido
     size = disk_size() if disk_bytes is None else disk_bytes
+    if name == "batocera" and size:
+        # Proporcional: todo lo que no es de RP MIDI Studio ni de los otros sistemas de tamaño fijo
+        t = leer_tamanos() if tamanos is None else tamanos
+        otros = sum(t.get(k) or datos_gb(k, size, t) for k in otros_previstos())
+        rp = t.get("midistudio") or rp_gb(size)
+        return max(8, size // GB - rp - otros - 2)
     if size and size < SMALL_CARD:
         return SMALL_GB.get(name, base)
     return base
@@ -414,8 +439,16 @@ dtoverlay=ads7846,cs=1,penirq=5,penirq_pull=2,speed=1000000,xohms=150,swapxy=1
 """
 
 
+def trae_pantallita(boot_mnt):
+    """Imagen ya preparada para la pantallita (Batocera arreglada «batocera-rp»): trae su propio overlay
+    rp-ili9341 y decide sola entre HDMI y pantallita al arrancar. No hay que tocarle nada."""
+    return os.path.exists(os.path.join(boot_mnt, "overlays", "rp-ili9341.dtbo"))
+
+
 def write_display(boot_mnt, use_tft):
     """Escribe rp-pantalla.txt (incluido desde config.txt) y ajusta cmdline.txt de un sistema."""
+    if trae_pantallita(boot_mnt):
+        use_tft = False          # nada de video=HDMI-A-1:d ni mipi-dbi-spi: la imagen ya lo resuelve
     with open(os.path.join(boot_mnt, "rp-pantalla.txt"), "w") as f:
         f.write(TFT_CONFIG if use_tft else "# RP: hay pantalla HDMI\n")
     cl = os.path.join(boot_mnt, "cmdline.txt")
@@ -432,7 +465,9 @@ def base_config(boot_mnt):
     """Bluetooth interno apagado, botón de GPIO3 para apagar y el include de la pantalla."""
     cfg = os.path.join(boot_mnt, "config.txt")
     txt = open(cfg).read() if os.path.exists(cfg) else ""
-    if "# --- RP MIDI Studio (multiarranque) ---" not in txt:
+    if "dtoverlay=rp-ili9341" in txt:
+        pass                     # Batocera arreglada: ya trae disable-bt, botón de GPIO3 y su pantallita
+    elif "# --- RP MIDI Studio (multiarranque) ---" not in txt:
         txt += ("\n[all]\n# --- RP MIDI Studio (multiarranque) ---\ndtoverlay=disable-bt\n"
                 "dtoverlay=gpio-shutdown,gpio_pin=3,active_low=1,gpio_pull=up\ninclude rp-pantalla.txt\n")
         with open(cfg, "w") as f:
@@ -576,6 +611,7 @@ class Installer:
             img.close()
 
     def _install_from(self, name, sysdef, disk, img):
+        reg = load_reg()
         parts = sorted(img.parts, key=lambda p: p["start"])
         if len(parts) < 2:
             raise RuntimeError("La imagen no tiene las dos particiones esperadas (arranque y datos)")

@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.28.0
+- **Imagen «RP MIDI Studio + Batocera» en una sola microSD** (Release `rp-batocera-v0.28.0`): trae la Batocera arreglada para la pantallita del cartucho (la misma que funcionó en la microSD aparte: overlay rp-ili9341, luz en GPIO12, botón de apagado GPIO3 y menú en la pantallita cuando no hay HDMI). Al primer arranque la RP la instala sola; después se cambia de sistema manteniendo el botón al encender o desde Ajustes → Sistemas.
+- **Reparto proporcional a la microSD:** por defecto RP MIDI Studio usa la cuarta parte de la tarjeta y Batocera lo que sobra (en 128 GB: unos 29 GB y 88 GB). `tamanos.txt` sigue mandando si se edita antes del primer arranque.
+- Al saltar a una Batocera que ya trae su pantallita, la RP ya no le agrega la configuración de pantalla vieja (mipi-dbi-spi ni `video=HDMI-A-1:d`).
+- **Arreglado:** instalar un sistema fallaba con un error interno desde la 0.26.1 (el instalador usaba el registro de sistemas sin leerlo).
+
 ## 0.27.2
 - **Metrónomo y tap tempo en Looper → Ajustes ▸** (pantallita): «Metrónomo: SÍ/NO» y «Tempo · toca = tap». El metrónomo usa el mismo reloj que la grabación de los loops y las luces de pulso, así que van juntos.
 - **Si la salida de audio se traba** (por ejemplo al activar «Todo junto» con muchos canales), la RP lo detecta en unos segundos y reinicia el sintetizador sola; ya no hace falta desconectar la tarjeta.

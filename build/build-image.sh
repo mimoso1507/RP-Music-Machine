@@ -135,13 +135,14 @@ cat > "$BOOT/tamanos.txt" <<'EOF'
 # Quita el # de la linea que quieras cambiar y escribe el numero de GB, o "no" para no instalar ese sistema
 # (por ejemplo escritorio=no). Lo que no se instala se guarda y se puede instalar despues en Ajustes > Sistemas.
 # Con la pantallita conectada, al primer arranque tambien salen casillas para elegir (1 minuto).
-# Si no cambias nada: microSD de menos de 200 GB = 16 / 16 / 8 / 60; de 200 GB o mas = 32 / 32 / 16 / 120.
+# Si no cambias nada: RP MIDI Studio usa la cuarta parte de la microSD y Batocera lo que sobra
+# (Escritorio y Kodi, si vienen: menos de 200 GB = 16 / 8; de 200 GB o mas = 32 / 16).
 # Despues del primer arranque ya no sirve cambiar los tamanos (las particiones ya estan hechas).
 # Imagen normal (solo RP MIDI Studio, sin otros sistemas): RP MIDI Studio usa toda la microSD.
-#midistudio=16
+#midistudio=32
 #escritorio=16
 #kodi=8
-#batocera=60
+#batocera=80
 EOF
 sed -i 's/$/\r/' "$BOOT/tamanos.txt"
 

@@ -125,8 +125,12 @@ def test_tamanos_segun_tarjeta():
     g128, g256 = 128 * 1000 ** 3, 256 * 1000 ** 3
     assert s.datos_gb("escritorio", g128, {}) == 16
     assert s.datos_gb("kodi", g128, {}) == 8
-    assert s.datos_gb("batocera", g128, {}) == 60       # 0.26.0: tamaño fijo, ya no «el resto»
-    assert s.datos_gb("batocera", g256, {}) == 120
+    # 0.28.0: proporcional (RP 25 %, Batocera lo que sobra; sin Escritorio ni Kodi previstos)
+    assert s.rp_gb(g128) == 29 and s.rp_gb(g256) == 59
+    assert s.datos_gb("batocera", g128, {}) == 119 - 29 - 2
+    assert s.datos_gb("batocera", g256, {}) == 238 - 59 - 2
+    assert s.datos_gb("batocera", g128, {"midistudio": 16}) == 119 - 16 - 2
+    assert s.datos_gb("batocera", g128, {"batocera": 50}) == 50
     assert s.datos_gb("escritorio", g256, {}) == 32
     assert s.datos_gb("kodi", g256, {}) == 16
     assert s.datos_gb("kodi", g128, {"kodi": 12}) == 12
@@ -348,3 +352,16 @@ def test_imagen_se_lee_sin_descomprimir_al_disco(tmp_path):
         assert b.read_bytes() == bytes(data[2048 * 512:(2048 + 4096) * 512])
         assert d.read_bytes() == bytes(data[8192 * 512:(8192 + 6144) * 512])
         assert not list(work.iterdir())                         # no quedó nada en el disco
+
+
+def test_batocera_arreglada_no_se_toca(tmp_path):
+    # La Batocera «batocera-rp» trae su overlay de la pantallita: ni mipi-dbi-spi ni video=HDMI-A-1:d
+    (tmp_path / "overlays").mkdir()
+    (tmp_path / "overlays" / "rp-ili9341.dtbo").write_bytes(b"x")
+    (tmp_path / "config.txt").write_text("[all]\ndtoverlay=rp-ili9341,speed=32000000,rotate=90\n")
+    (tmp_path / "cmdline.txt").write_text("dev=/dev/mmcblk0p1 quiet\n")
+    sistemas.base_config(str(tmp_path))
+    assert "include rp-pantalla.txt" not in (tmp_path / "config.txt").read_text()
+    sistemas.write_display(str(tmp_path), True)
+    assert "mipi-dbi-spi" not in (tmp_path / "rp-pantalla.txt").read_text()
+    assert "video=HDMI-A-1:d" not in (tmp_path / "cmdline.txt").read_text()

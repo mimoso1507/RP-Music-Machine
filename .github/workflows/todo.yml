@@ -4,6 +4,14 @@ name: Imagen todo junto
 # RP MIDI Studio + Escritorio + Kodi + Batocera en una sola imagen, en pedazos .7z de 1,9 GB.
 on:
   workflow_dispatch:
+    inputs:
+      sistemas:
+        description: "Qué sistemas mete junto a RP MIDI Studio (vacío = Escritorio, Kodi y Batocera)"
+        default: "batocera"
+      batocera_rp:
+        description: "Batocera arreglada para la pantallita (como batocera-rp)"
+        type: boolean
+        default: true
 
 jobs:
   todo:
@@ -22,25 +30,32 @@ jobs:
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft* || true   # ese repo a veces da 403 y no se usa
           sudo apt-get update
-          sudo apt-get install -y xz-utils parted e2fsprogs p7zip-full python3
+          sudo apt-get install -y xz-utils parted e2fsprogs p7zip-full python3 device-tree-compiler mtools
       - name: Armar la imagen
         env:
           GH_TOKEN: ${{ github.token }}
+          SISTEMAS: ${{ inputs.sistemas }}
+          BATOCERA_RP: ${{ inputs.batocera_rp && '1' || '' }}
         run: sudo -E WORK=/mnt/todo build/todo-image.sh || sudo -E build/todo-image.sh
       - name: Publicar en Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VER="$(cat VERSION)"
+          if [ "${{ inputs.sistemas }}" = "batocera" ]; then
+            QUE="RP MIDI Studio + Batocera (arreglada para la pantallita)"; TAG="rp-batocera-v$VER"
+          else
+            QUE="RP MIDI Studio + Escritorio + Kodi (LibreELEC) + Batocera"; TAG="todo-v$VER"
+          fi
           cat > notas.md <<EOT
-          Imagen **todo junto** de RP MIDI Studio $VER: RP MIDI Studio + Escritorio + Kodi (LibreELEC) + Batocera.
+          Imagen **todo junto** de RP MIDI Studio $VER: $QUE.
 
           1. Baja **todos** los pedazos (.7z.001, .7z.002, …) a la misma carpeta.
           2. Abre el **.7z.001** con 7-Zip y extrae: sale \`rp-todo-$VER.img\`.
-          3. Quémala en la microSD de 256 GB con Raspberry Pi Imager («Usar personalizada») o balenaEtcher.
-          4. Al primer arranque la RP instala sola los otros sistemas (tarda cerca de una hora; la pantallita dice cuál va). No la apagues.
-          5. Después: mantén el botón al encender para elegir el sistema.
+          3. Quémala en la microSD con Raspberry Pi Imager («Usar personalizada») o balenaEtcher.
+          4. Si quieres otro reparto, edita \`tamanos.txt\` en la unidad de arranque antes de ponerla en la RP (por defecto RP MIDI Studio usa la cuarta parte de la microSD y Batocera el resto).
+          5. Al primer arranque la RP instala sola los otros sistemas (tarda cerca de una hora; la pantallita dice cuál va). No la apagues.
+          6. Después: mantén el botón al encender para elegir el sistema.
           EOT
-          TAG="todo-v$VER"
-          gh release view "$TAG" >/dev/null 2>&1 && TAG="todo-v$VER-$GITHUB_RUN_NUMBER"
-          gh release create "$TAG" out-todo/* --target "$GITHUB_SHA" --title "RP MIDI Studio $VER: todo junto" --notes-file notas.md
+          gh release view "$TAG" >/dev/null 2>&1 && TAG="$TAG-$GITHUB_RUN_NUMBER"
+          gh release create "$TAG" out-todo/* --target "$GITHUB_SHA" --title "RP MIDI Studio $VER: $QUE" --notes-file notas.md
