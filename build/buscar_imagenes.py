@@ -43,13 +43,21 @@ def libreelec_fallback():
 
 
 def main():
-    for name in ("escritorio", "kodi", "batocera"):
+    names = sys.argv[1:] or ["escritorio", "kodi", "batocera"]
+    for name in names:
         url = None
+        if name == "batocera" and os.environ.get("BATOCERA_RP"):
+            # La Batocera arreglada para la pantallita se arma desde la bcm2837 de los espejos (como batocera-rp)
+            url = batocera_fallback()
         try:
+            if url:
+                raise StopIteration
             found = sistemas.imager_find(name)
             if found:
                 print(f"# {name}: {found[0]}", file=sys.stderr)
                 url = found[1]
+        except StopIteration:
+            pass
         except Exception as e:
             print(f"# Imager {name}: {e}", file=sys.stderr)
         if not url and name == "batocera":

@@ -1,8 +1,7 @@
 #!/bin/bash
 # Primer arranque: agranda la raíz de RP MIDI Studio. La imagen normal (solo RP MIDI Studio) usa TODA la microSD.
-# La imagen «todo junto» (trae otros sistemas para instalar) la deja en 32 GB (16 GB en microSD de menos de 200 GB)
-# para dejar espacio a los demás sistemas del multiarranque. En tarjetas chicas usa
-# toda la tarjeta. «midistudio=N» en bootfs/tamanos.txt (editado en la PC antes del primer arranque) manda.
+# La imagen «todo junto» (trae otros sistemas para instalar) la deja en la cuarta parte de la microSD (mínimo 8 GB;
+# misma cuenta que sistemas.rp_gb) y el resto queda para los demás sistemas del multiarranque. «midistudio=N» en bootfs/tamanos.txt (editado en la PC antes del primer arranque) manda.
 set -eu
 SRC="$(findmnt -no SOURCE /)"
 DISK="/dev/$(lsblk -no PKNAME "$SRC")"
@@ -10,8 +9,8 @@ NUM="${SRC##*[!0-9]}"
 SECT=$(cat "/sys/block/${DISK#/dev/}/size")
 START=$(cat "/sys/class/block/${SRC#/dev/}/start")
 SIZE=$(cat "/sys/class/block/${SRC#/dev/}/size")
-GB=32
-[ $((SECT * 512)) -lt 200000000000 ] && GB=16
+GB=$((SECT * 512 / 4 / 1073741824))
+[ "$GB" -lt 8 ] && GB=8
 # Sin imágenes de otros sistemas que instalar = solo RP MIDI Studio: toda la tarjeta
 ls /var/lib/midistudio/sistemas/auto/*.img* /var/lib/midistudio/sistemas/auto/*.zip >/dev/null 2>&1 || GB=100000
 PEDIDO=$(sed -n 's/#.*//; s/[[:space:]]//g; s/[gG][bB]$//; s/^midistudio=\([0-9][0-9]*\)$/\1/p' \

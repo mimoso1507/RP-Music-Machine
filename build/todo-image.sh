@@ -25,7 +25,8 @@ xz -d -T0 -c "$WORK/rp-midi-studio-$VERSION.img.xz" > "$WORK/$NAME.img"
 rm -f "$WORK/rp-midi-studio-$VERSION.img.xz"
 
 echo "==> Buscando las imágenes de los otros sistemas"
-python3 "$ROOT/build/buscar_imagenes.py" > "$WORK/urls.txt"
+# SISTEMAS="batocera" = solo RP MIDI Studio + Batocera. BATOCERA_RP=1 = la Batocera arreglada para la pantallita.
+python3 "$ROOT/build/buscar_imagenes.py" ${SISTEMAS:-} > "$WORK/urls.txt"
 cat "$WORK/urls.txt"
 [ "$(wc -l < "$WORK/urls.txt")" -ge 1 ] || { echo "No encontré ninguna imagen"; exit 1; }
 while read -r SIS URL; do
@@ -33,6 +34,11 @@ while read -r SIS URL; do
     echo "==> Bajando $SIS: $URL"
     curl -fL --retry 5 -o "$F" "$URL"
     ls -la "$F"
+    if [ "$SIS" = batocera ] && [ -n "${BATOCERA_RP:-}" ]; then
+        echo "==> Arreglando Batocera para la pantallita (overlay, config y boot-custom.sh)"
+        "$ROOT/build/batocera-rp.sh" "$F" "$WORK/sis/batocera-rp-$(basename "${F%.gz}").xz"
+        rm -f "$F"
+    fi
 done < "$WORK/urls.txt"
 
 TOTAL=$(du -sm "$WORK/sis" | cut -f1)
