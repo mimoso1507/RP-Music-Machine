@@ -332,6 +332,8 @@ DEFAULTS = {
     "player": {"mode": "normal", "folder": "", "volume": 80, "output": "bt"},   # bt = audífonos/bocina Bluetooth si hay
     # Pantallita: tema de color y qué muestra cuando alguien usa la web
     "screen": {"theme": "azul", "split_view": True, "hdmi": "off"},
+    # Atajo único de apagado seguro (Inicio): tecla HID o botón/tecla MIDI que hay que mantener «hold_s» segundos
+    "power_shortcut": {"kind": "", "key": "", "device": "", "type": "note", "ch": 0, "num": 0, "hold_s": 3},
     "cfg_version": 29,
 }
 

@@ -20,7 +20,19 @@ DRUM_CH = 9
 MIDI_CHANNELS = 48     # 0-15 teclado y estilos, 16-31 looper, 32-47 sampler
 
 
-def build_router_rules(zones, channels, transpose=0, notes=True, lock_vol=False):
+def _cut(lo, hi, holes):
+    """Rango lo-hi sin las notas de «holes» (teclas usadas como botón: no suenan)."""
+    out, start = [], lo
+    for n in sorted(h for h in holes if lo <= h <= hi):
+        if n > start:
+            out.append((start, n - 1))
+        start = n + 1
+    if start <= hi:
+        out.append((start, hi))
+    return out
+
+
+def build_router_rules(zones, channels, transpose=0, notes=True, lock_vol=False, skip=()):
     """Convierte las zonas en reglas del router MIDI interno de FluidSynth.
 
     El router corre dentro de FluidSynth (en C), así que el split, layer y la
@@ -47,12 +59,14 @@ def build_router_rules(zones, channels, transpose=0, notes=True, lock_vol=False)
                 tr += int(transpose)
             targets.append((cout, lo, hi, tr, bool(z.get("layer"))))
         seen_out = []
+        holes = {n for c, n in skip if c is None or c == cin}
         for cout, lo, hi, tr, layer in targets:
             for kind in (("note", "kpress") if notes else ()):
-                rules += [f"router_begin {kind}",
-                          f"router_chan {cin} {cin} 0 {cout}",
-                          f"router_par1 {lo} {hi} 1 {tr}",
-                          "router_end"]
+                for a, b in _cut(lo, hi, holes):
+                    rules += [f"router_begin {kind}",
+                              f"router_chan {cin} {cin} 0 {cout}",
+                              f"router_par1 {a} {b} 1 {tr}",
+                              "router_end"]
             if cout in seen_out:
                 continue
             seen_out.append(cout)

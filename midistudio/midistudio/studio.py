@@ -19,6 +19,7 @@ from .v21 import ACTIONS_V21, V21Mixin
 from . import panel30 as panel30mod
 from .tft import Display
 from .ui import MODES, Ui
+from .apagado import PowerShortcut
 from .synth import Synth, build_router_rules
 
 log = logging.getLogger("studio")
@@ -192,6 +193,7 @@ class Studio(V21Mixin, ModesMixin):
         self.bt = Bluetooth(cfg["bluetooth"]["devices"], self.note)
         self.hid = HidKeys(self.on_key, lambda: cfg["hid"]["enabled"])
         self.monitor = alsaseq.Monitor(self.on_midi)
+        self.power_sc = PowerShortcut(self)
         self.lock = threading.RLock()
 
     # --- registro --------------------------------------------------------
@@ -235,11 +237,38 @@ class Studio(V21Mixin, ModesMixin):
         self._safe("Bluetooth interno y DAC", self.setup_boot_hw)
         self._safe("0.21.0", self.start_v21)
         self._safe("conexión USB con la app", self.setup_usb_app)
-        self._safe("Bluetooth", self.bt.start)
+        threading.Thread(target=self._bt_start_late, daemon=True, name="bt-inicio").start()
+        threading.Thread(target=self._boot_tweaks, daemon=True, name="arranque-rapido").start()
         self._safe("teclado HID", self.hid.start)
         self._safe("monitor MIDI", self.monitor.start)
         threading.Thread(target=self._wifi_watch, daemon=True, name="wifi").start()
         threading.Thread(target=self._bt_watch, daemon=True, name="btusb").start()
+
+    def _bt_start_late(self):
+        """El Bluetooth ya no retrasa el sonido (0.29.0): se espera a que bluetoothd esté listo y luego se abre."""
+        for _ in range(40):
+            code, out = hardware.run("systemctl", "is-active", "bluetooth", timeout=3)
+            if out.strip() == "active":
+                break
+            time.sleep(0.5)
+        self._safe("Bluetooth", self.bt.start)
+
+    BOOT_TWEAKS = "/usr/local/sbin/rp-arranque-rapido"
+
+    def _boot_tweaks(self):
+        """Una vez por versión: quita el multiarranque y aligera el arranque (lo nota al encender la próxima vez)."""
+        from . import __version__
+        mark = os.path.join(os.path.dirname(SF_DIR), f".arranque-rapido-{__version__}")
+        if os.path.exists(mark) or not os.path.exists(self.BOOT_TWEAKS):
+            return
+        dlna = "on" if self.module_on("player") else "off"
+        code, out = hardware.run(self.BOOT_TWEAKS, "--dlna", dlna, timeout=60)
+        log.info("Arranque rápido: %s", out.strip())
+        if code == 0:
+            try:
+                open(mark, "w").close()
+            except OSError:
+                pass
 
     def setup_boot_hw(self):
         """config.txt: Bluetooth interno siempre apagado y el DAC I2S solo si está marcado (Panel → hardware)."""
@@ -683,7 +712,16 @@ class Studio(V21Mixin, ModesMixin):
         self.synth.router(build_router_rules(self.router_zones(), self.cfg["channels"],
                                              0 if sampler else self.cfg["transpose"],
                                              notes=not self.arp.on and not self.chord_only_active(),
-                                             lock_vol=self.cfg["layer_lock_vol"]))
+                                             lock_vol=self.cfg["layer_lock_vol"],
+                                             skip=self.button_notes()))
+
+    def button_notes(self):
+        """Teclas de un teclado MIDI usadas como botón (apagado): no suenan. [(canal 0-15 o None, nota)]"""
+        ps = self.cfg["power_shortcut"]
+        if ps.get("kind") == "midi" and ps.get("type") == "note":
+            ch = int(ps.get("ch", 0))
+            return [(ch - 1 if ch else None, int(ps.get("num", 0)))]
+        return []
 
     def instruments(self, sf_name):
         if not self.synth.running():
@@ -783,6 +821,8 @@ class Studio(V21Mixin, ModesMixin):
             return
         if panel30mod.is_panel(dev) and self.panel30.handle(ev):
             return
+        if not self.learn and self.power_sc.midi(dev, ev):
+            return
         self.modes_midi(ev)
         if self.cfg["inputs"]["midi"] and not self.learn:
             self._midi_inputs(ev, dev)
@@ -874,6 +914,8 @@ class Studio(V21Mixin, ModesMixin):
             if pressed:
                 self.learn["result"] = {"key": key, "device": devname}
                 self.learn["done"].set()
+            return
+        if self.power_sc.key(devname, key, pressed):
             return
         if pressed and self.key_chord(key):
             return

@@ -137,7 +137,7 @@ class Ui:
                 self.offset = max(0, self.cursor - 2)
 
     # Pantallas que se cierran tocando el título de arriba
-    BACK_SCREENS = ("save", "load", "mode", "styles", "mixer", "effects", "info", "looptrack", "loopset")
+    BACK_SCREENS = ("save", "load", "mode", "styles", "mixer", "effects", "info", "looptrack", "loopset", "botones")
 
     def back(self):
         with self.lock:
@@ -224,6 +224,8 @@ class Ui:
                 ws.append(dict(r=(k * 40 + 2, 40, k * 40 + 38, 190), kind="strip", id=f"mix:{ch}", nav=True))
         elif sc == "info":
             ws.append(dict(r=(196, 36, 316, 62), kind="button", id="sys:restart_audio", label="Reiniciar sonido",
+                           nav=True))
+            ws.append(dict(r=(196, 68, 316, 94), kind="button", id="menu:botones", label="Probar botones",
                            nav=True))
         elif sc == "looptrack":
             ws = ui_looper.track_widgets(self.s)
@@ -376,22 +378,18 @@ class Ui:
                 self.stage_off_until = time.time() + 120
                 self.dirty = True
                 return
-            if self.screen == "elegir":
-                self._tap_elegir(x, y)
-                return
             if y < 30 and self.screen in self.BACK_SCREENS:
                 self.back()                    # el título «‹ …» de arriba = Volver (ya no hay botones físicos)
                 return
             if self.screen == "sistemas":
-                from . import selector
-                key = selector.hit(self.sys_items, x, y)
+                from . import encendido
+                key = encendido.hit(encendido.ITEMS, x, y)
                 if key == "__cancelar":
                     self.screen = "home"
-                elif key == "midistudio":
-                    self.screen = "home"
                 elif key:
-                    self.alert = ("Cambiando…", [dict(self.sys_items).get(key, key)])
-                    selector.run_choice(key)
+                    self.alert = ("Apagando…" if key == "__apagar" else "Reiniciando…", ["Espera unos segundos"])
+                    self.s.cfg.save_now()
+                    encendido.run_choice(key)
                 self.dirty = True
                 return
             if self.screen == "drums":
@@ -636,74 +634,14 @@ class Ui:
                       fill=self.U.GREEN if w.get("on") else (40, 44, 58))
 
     def open_system_menu(self):
-        """Botón de encendido con la RP ya prendida: menú Apagar / Reiniciar / cambiar de sistema."""
-        from . import selector, sistemas
-        self.sys_items = [it for it in selector.menu_items(sistemas.load_reg())] + [("__cancelar", "Cancelar")]
+        """Botón de encendido con la RP ya prendida: menú Apagar / Reiniciar / Cancelar."""
         self.stage_off_until = __import__("time").time() + 120
         self.screen = "sistemas"
         self.dirty = True
 
-    # --- primer arranque de la imagen «todo junto»: qué sistemas se instalan -------------------------
-    ELEGIR_OK = (200, 2, 316, 36)          # arriba: la parte de abajo de la pantallita casi no se alcanza
-
-    def ask_systems(self, items, seconds):
-        """items = [(nombre, marcado)]. Muestra las casillas; devuelve la lista marcada al tocar «Instalar»
-        o al pasar «seconds» sin tocar nada (entonces van los que estaban marcados)."""
-        import threading
-        import time
-        self.choose = [[n, bool(on)] for n, on in items]
-        self.choose_until = time.time() + seconds
-        self.choose_done = threading.Event()
-        with self.lock:
-            self.screen = "elegir"
-            self.dirty = True
-        while not self.choose_done.wait(1):
-            if time.time() >= self.choose_until:
-                break
-            self.dirty = True                  # cuenta regresiva
-        with self.lock:
-            self.screen = "home"
-            self.dirty = True
-        return [n for n, on in self.choose if on]
-
-    def _elegir_rows(self):
-        return [(i, (8, 44 + 46 * i, W - 8, 84 + 46 * i)) for i in range(len(self.choose))]
-
-    def _tap_elegir(self, x, y):
-        import time
-        if inside(self.ELEGIR_OK, x, y):
-            self.choose_done.set()
-            return
-        for i, r in self._elegir_rows():
-            if inside(r, x, y):
-                self.choose[i][1] = not self.choose[i][1]
-                self.choose_until = max(self.choose_until, time.time() + 30)   # tocaste algo: más tiempo
-        self.dirty = True
-
-    def _draw_elegir(self, d, info):
-        import time
-        from . import sistemas
-        d.rectangle((0, 0, W, 38), fill=PANEL)
-        d.text((8, 4), "¿Qué instalo?", font=font(16, True), fill=TEXT)
-        left = max(0, int(self.choose_until - time.time()))
-        d.text((8, 22), f"solos en {left} s", font=font(11), fill=DIM)
-        d.rounded_rectangle(self.ELEGIR_OK, 6, fill=self.U.GREEN)
-        d.text(((self.ELEGIR_OK[0] + self.ELEGIR_OK[2]) // 2, 19), "Instalar", font=font(14, True), fill=(0, 0, 0), anchor="mm")
-        for i, r in self._elegir_rows():
-            name, on = self.choose[i]
-            d.rounded_rectangle(r, 6, fill=PANEL)
-            box = (r[0] + 8, r[1] + 8, r[0] + 32, r[1] + 32)
-            d.rounded_rectangle(box, 4, outline=TEXT, width=2, fill=self.U.GREEN if on else None)
-            if on:
-                d.text(((box[0] + box[2]) // 2, (box[1] + box[3]) // 2), "✓", font=font(16, True), fill=(0, 0, 0), anchor="mm")
-            label = sistemas.SYSTEMS[name]["name"].split(" (")[0]
-            gb = sistemas.datos_gb(name)
-            d.text((r[0] + 42, r[1] + 11), fit(label + (f" · {gb} GB" if gb else ""), 28), font=font(14), fill=TEXT)
-        d.text((8, 44 + 46 * len(self.choose) + 4), "Lo que no marques se guarda para después.", font=font(11), fill=DIM)
-
     def _draw_sistemas(self, d, info):
-        from . import selector
-        d._image.paste(selector.draw_menu(self.sys_items, "midistudio", title="Apagar o cambiar"), (0, 0))
+        from . import encendido
+        d._image.paste(encendido.draw_menu(), (0, 0))
 
     def _draw_drums(self, d, info):
         ui_v21.draw_drums(self, d, info)
@@ -772,6 +710,25 @@ class Ui:
             d.rounded_rectangle(w["r"], 5, fill=PANEL, outline=BLUE, width=1)
             d.text(((w["r"][0] + w["r"][2]) // 2, (w["r"][1] + w["r"][3]) // 2), w["label"], font=font(12, True),
                    fill=TEXT, anchor="mm")
+
+    def _draw_botones(self, d, info):
+        """Probar botones (0.29.0): estado en vivo de cada botón físico de la RP."""
+        self._header(d, "Probar botones", info)
+        d.text((12, 36), "Aprieta cada botón: debe ponerse verde.", font=font(13), fill=DIM)
+        for k, b in enumerate(self.s.buttons_live()):
+            y = 62 + k * 66
+            on = bool(b.get("pressed"))
+            d.rounded_rectangle((8, y, W - 8, y + 58), 8, fill=self.U.GREEN if on else PANEL, outline=BLUE, width=1)
+            col = (0, 0, 0) if on else TEXT
+            d.text((18, y + 6), b["name"], font=font(15, True), fill=col)
+            if not b["found"]:
+                st = "no disponible"
+            elif b.get("pressed") is None:
+                st = "sin lectura"
+            else:
+                st = "APRETADO" if on else "suelto"
+            d.text((18, y + 30), f"{b['pin']} · {st} · {b['count']} veces", font=font(13), fill=col)
+        self.dirty = True                      # se vuelve a dibujar sola mientras estés en esta pantalla
 
     def _draw_calib(self, d, info):
         self._header(d, "Calibrar táctil", info)

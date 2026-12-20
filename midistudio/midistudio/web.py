@@ -888,6 +888,39 @@ def create_app(studio):
         studio.inject_midi(str(b.get("device", "teléfono")), ev, bool(b.get("play", True)))
         return ok()
 
+    @app.get("/api/botones")
+    def botones():
+        return jsonify(botones=studio.buttons_live())
+
+    @app.get("/api/apagado")
+    def get_apagado():
+        return jsonify(studio.power_sc.view())
+
+    @app.post("/api/apagado")
+    def set_apagado():
+        b = body()
+        c = cfg.data["power_shortcut"]
+        if b.get("borrar"):
+            c.update({"kind": "", "key": "", "device": "", "num": 0})
+        else:
+            kind = b.get("kind", c.get("kind", ""))
+            if kind not in ("", "key", "midi"):
+                return jsonify(ok=False, error="tipo desconocido"), 400
+            c["kind"] = kind
+            for k in ("key", "device"):
+                if k in b:
+                    c[k] = str(b[k])[:80]
+            if "type" in b and b["type"] in ("note", "cc", "pc"):
+                c["type"] = b["type"]
+            for k, lo, hi in (("ch", 0, 16), ("num", 0, 127)):
+                if k in b:
+                    c[k] = int(num(b[k], lo, hi, int))
+            if "hold_s" in b:
+                c["hold_s"] = float(num(b["hold_s"], 0.5, 15, float))
+        studio.apply_router()                  # la tecla MIDI elegida deja de sonar (o vuelve a sonar)
+        cfg.save()
+        return ok(**studio.power_sc.view())
+
     @app.post("/api/learn")
     def learn():
         kind = body().get("kind", "midi")

@@ -9,7 +9,7 @@
 
   async function load() {
     try { V = await api("/api/v21"); } catch (e) { return; }
-    tabs(); ajustes(); estilos(); panel(); drawDrums(V.drums); sistemasCard(); actualizarCard();
+    tabs(); ajustes(); estilos(); panel(); drawDrums(V.drums); actualizarCard();
   }
 
   // ---------- pestañas de los módulos apagados ----------
@@ -110,63 +110,12 @@
     c.append(el("p", { class: "hint" }, "La salida HDMI muestra lo mismo que la pantallita, en grande. Si no hay pantalla conectada por HDMI, todo queda en la pantallita. " + (V.hdmi_connected ? "Ahora hay una pantalla HDMI conectada." : "Ahora no hay pantalla HDMI.")));
   }
 
-  // ---------- Sistemas (multiarranque) ----------
-  const GBf = (b) => (b / 1073741824).toFixed(1).replace(".", ",") + " GB";
-  async function sistemasCard() {
-    const c = card("v21-sis", "Sistemas en la microSD");
-    let S;
-    try { S = await api("/api/sistemas"); } catch (e) { c.append(el("p", { class: "hint" }, "No disponible aquí.")); return; }
-    if (S.error) { c.append(el("p", { class: "hint" }, S.error)); return; }
-    c.append(el("p", { class: "hint" }, "Al encender arranca el último sistema usado. Mantén el botón de encendido apretado al prender para ver el menú en la pantallita. Libre en la microSD: " + GBf(S.libre) + " de " + GBf(S.disco) + "." + (S.huecos ? " Hay espacio de " + S.huecos + " sistema(s) borrado(s) que se reutiliza al instalar." : "")));
-    const reg = S.registro.sistemas;
-    const list = el("div", { class: "list" });
-    for (const [k, def] of Object.entries(S.catalogo)) {
-      const inst = reg[k];
-      const row = el("div", { class: "item" }, el("span", {}, `${inst ? "✔" : "○"} ${def.name}` + (def.datos ? ` · ${def.datos} GB` : "") + (S.registro.ultimo === k ? " · (último)" : "")));
-      if (inst) row.append(el("button", { class: "small", onclick: async () => { if (!confirm("La RP se reinicia en " + def.name + ". ¿Seguro?")) return; await api("/api/sistemas/arrancar", { sistema: k }); toast("Reiniciando…"); } }, k === "midistudio" ? "Reiniciar aquí" : "Arrancar"));
-      if (inst && !def.builtin) row.append(el("button", { class: "small danger", disabled: S.instalacion.running, onclick: async () => {
-        if (!confirm("Se borra " + def.name + " con todo lo que tenga guardado (juegos, archivos, ajustes). Su espacio queda libre para instalar otro. ¿Seguro?")) return;
-        if (!confirm("Última confirmación: ¿borrar " + def.name + "?")) return;
-        try { await api("/api/sistemas/borrar", { sistema: k }); toast(def.name + " borrado"); } catch (e) { toast(String(e.message || e)); }
-        sistemasCard(); } }, "Borrar"));
-      else if (!def.builtin) {
-        row.append(el("button", { class: "small primary", disabled: S.instalacion.running, onclick: async () => {
-          if (!confirm("Se baja " + def.name + " de internet (la RP necesita estar conectada a tu red Wi-Fi) y se instala en el espacio libre. Tarda bastante. ¿Seguir?")) return;
-          await api("/api/sistemas/instalar", { sistema: k }); sistemasCard(); } }, "Instalar de internet"));
-        const imgs = S.imagenes || [];
-        if (imgs.length) {
-          const sel = el("select", {}); imgs.forEach((im) => sel.append(el("option", { value: im.path }, im.name)));
-          row.append(sel, el("button", { class: "small", disabled: S.instalacion.running, onclick: async () => { await api("/api/sistemas/instalar", { sistema: k, archivo: sel.value }); sistemasCard(); } }, "Instalar este archivo"));
-        }
-      }
-      list.append(row);
-    }
-    c.append(list);
-    const I = S.instalacion;
-    if (I.system) {
-      c.append(el("p", {}, `Instalación de ${I.system}: ${I.step}` + (I.running ? ` (${I.pct} %)` : "")));
-      if (I.error) c.append(el("p", { class: "hint", style: "color:#ff7a7a" }, I.error));
-      if (I.running) setTimeout(sistemasCard, 3000);
-    }
-    const up = el("input", { type: "file", accept: ".img,.gz,.xz,.zip" });
-    const st = el("span", { class: "hint" });
-    up.addEventListener("change", () => {
-      const f = up.files[0]; if (!f) return;
-      const fd = new FormData(); fd.append("file", f);
-      const x = new XMLHttpRequest(); x.open("POST", "/api/sistemas/subir");
-      x.upload.onprogress = (ev) => { if (ev.lengthComputable) st.textContent = `Subiendo ${Math.round(ev.loaded * 100 / ev.total)} %`; };
-      x.onload = () => { st.textContent = "Listo"; sistemasCard(); }; x.send(fd);
-    });
-    c.append(el("p", { class: "hint" }, "Sin internet: copia la imagen (.img, .img.gz, .img.xz o .zip) a la carpeta RP-MIDI/sistemas de la microSD desde la PC, o súbela aquí."),
-      el("label", { class: "upload" }, el("span", {}, "Subir imagen de un sistema"), up), st);
-  }
-
   // ---------- Actualizar RP MIDI Studio ----------
   async function actualizarCard(info) {
     const c = card("v21-act", "Actualizar RP MIDI Studio");
     let A;
     try { A = info || await api("/api/actualizar"); } catch (e) { c.append(el("p", { class: "hint" }, "No disponible aquí.")); return; }
-    c.append(el("p", { class: "hint" }, "Cambia solo el programa (unos pocos MB). Los otros sistemas, presets, SoundFonts, grabaciones y ajustes se quedan igual: no hace falta volver a quemar la microSD."));
+    c.append(el("p", { class: "hint" }, "Cambia solo el programa (unos pocos MB). Los presets, SoundFonts, grabaciones y ajustes se quedan igual: no hace falta volver a quemar la microSD."));
     c.append(el("p", {}, "Versión instalada: " + A.instalada + (A.anterior ? " · anterior guardada: " + A.anterior : "")));
     const U = A.ultima;
     if (U) c.append(el("p", {}, U.nueva ? `Hay una versión nueva: ${U.version}` : `Ya tienes la última (${U.version}).`));

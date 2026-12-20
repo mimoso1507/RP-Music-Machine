@@ -2,6 +2,7 @@
 Estilos «solo acordes» (todo el teclado da acordes al estilo y las teclas no suenan)."""
 import logging
 import os
+import threading
 
 from . import hardware, panel30
 from .buzzer import Buzzer
@@ -50,8 +51,6 @@ class V21Mixin:
         self.metro4 = Metro4(cfg["metro4"])
         self.panel30 = panel30.Panel30(self)
         self.hdmi = Hdmi(self)
-        from . import sistemas
-        self.installer = sistemas.Installer()
         from .actualizar import Updater
         self.updater = Updater()
         self.transport.listeners.append(self._metro4_tick)
@@ -64,15 +63,6 @@ class V21Mixin:
         self._safe("salida HDMI", self.hdmi.start)
         import threading
         threading.Thread(target=self._power_button_loop, daemon=True, name="boton-encendido").start()
-        from . import sistemas
-        if sistemas.auto_pending():
-            def notify(msg):
-                self.note(msg)
-                self.ui.msg = msg
-                self.ui.dirty = True
-            ask = self.ui.ask_systems if getattr(self.display, "ok", False) else None
-            threading.Thread(target=sistemas.auto_install, args=(self.installer, notify, ask), daemon=True,
-                             name="instalar-todo").start()
         if self.cfg["metro4"].get("enabled"):
             self._safe("metrónomo de 4 LEDs", self.metro4.start, self.metro4_cycle)
         try:
@@ -81,17 +71,18 @@ class V21Mixin:
             pass
 
     def _power_button_loop(self):
-        """Botón de GPIO3 con la RP encendida: menú en la pantallita (apagar, reiniciar, cambiar de sistema).
+        """Botón de GPIO3 con la RP encendida: menú en la pantallita (apagar, reiniciar).
         Sin pantallita apaga como siempre. El apagado directo de systemd queda desactivado (HandlePowerKey=ignore)."""
         import time
-        from . import selector
+        from . import encendido
         try:
             import evdev
         except ImportError:
             return
         while True:
-            dev = selector.power_button_device()
+            dev = encendido.power_button_device()
             self.power_button_found = dev is not None
+            self.power_dev = dev
             if dev is None:
                 time.sleep(30)
                 continue
@@ -106,6 +97,32 @@ class V21Mixin:
                             hardware.power("poweroff")
             except OSError:
                 time.sleep(5)
+
+    def buttons_live(self):
+        """Estado en vivo de los botones físicos de la RP (pantalla «Probar botones»): si el pin está apretado
+        ahora y cuántas veces se contó desde que arrancó el programa."""
+        out = []
+        dev = getattr(self, "power_dev", None)
+        p3 = None
+        if dev is not None:
+            try:
+                import evdev
+                p3 = evdev.ecodes.KEY_POWER in dev.active_keys()
+            except Exception:
+                p3 = None
+        out.append({"name": "Encendido / apagado", "pin": "GPIO3 (pin 5)", "found": dev is not None,
+                    "pressed": p3, "count": getattr(self, "power_presses", 0)})
+        b = getattr(self.metro4, "button", None)
+        p16 = None
+        if b is not None:
+            try:
+                p16 = bool(b.is_pressed)
+            except Exception:
+                p16 = None
+        out.append({"name": "Brillo de los LEDs", "pin": "GPIO16 (pin 36)", "found": b is not None,
+                    "pressed": p16, "count": getattr(self.metro4, "presses", 0),
+                    "error": getattr(self.metro4, "button_error", "")})
+        return out
 
     # --- módulos -----------------------------------------------------------
     def module_on(self, name):
@@ -131,6 +148,10 @@ class V21Mixin:
             self.set_panel_mode("synth")
         if old_player != self.module_on("player"):
             self.restart_wanted = True        # FluidSynth pasa a compartir (o deja de compartir) la tarjeta
+            # El servidor DLNA (VLC) solo corre con el reproductor de música encendido (0.29.0)
+            on = self.module_on("player")
+            threading.Thread(target=hardware.run, daemon=True,
+                             args=("systemctl", "enable" if on else "disable", "--now", "minidlna.service")).start()
         self.apply_router()
         self.cfg.save()
         self.ui.dirty = True

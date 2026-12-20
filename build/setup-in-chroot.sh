@@ -126,7 +126,6 @@ done
 echo 'pi:midistudio' | chpasswd
 rm -f /etc/ssh/sshd_config.d/rename_user.conf
 systemctl mask userconfig.service 2>/dev/null || true
-systemctl enable ssh 2>/dev/null || true
 # cloud-init podría cambiar el usuario en el primer arranque: no se usa
 if [ -d /etc/cloud ]; then touch /etc/cloud/cloud-init.disabled; fi
 
@@ -142,8 +141,8 @@ rm -f /etc/systemd/user/default.target.wants/fluidsynth.service
 # --- Servicios ---------------------------------------------------------------
 systemctl enable midistudio.service rp-leds-apagar.service midistudio-wifi.service midistudio-usb.service midistudio-diag.service cpu-performance.service bluetooth.service NetworkManager.service
 systemctl enable rtirq.service 2>/dev/null || true
-# Multiarranque: el selector solo actúa si hay otros sistemas instalados (registro en bootfs/RP-SISTEMAS)
-systemctl enable rp-selector.service
+# 0.29.0: arranque rápido (sin SSH ni DLNA al encender, sin esperar a la red, sin cuadro de colores ni initramfs)
+/usr/local/sbin/rp-arranque-rapido --dlna off --boot /boot/firmware || true
 # Lo que no hace falta en un instrumento (menos carga y menos sorpresas en vivo)
 for s in apt-daily.timer apt-daily-upgrade.timer man-db.timer e2scrub_reap.service \
          ModemManager.service triggerhappy.service triggerhappy.socket cups.service \

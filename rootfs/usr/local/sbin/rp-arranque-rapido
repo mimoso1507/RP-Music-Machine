@@ -1,0 +1,55 @@
+#!/bin/bash
+# RP MIDI Studio 0.29.0: arranque más rápido y sin multiarranque. Lo corre el programa al arrancar (y la imagen al
+# armarse). Se puede correr varias veces: solo cambia lo que falta.
+#   rp-arranque-rapido [--dlna on|off] [--boot /boot/firmware]
+DLNA=off
+BOOT=/boot/firmware
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --dlna) DLNA="$2"; shift 2 ;;
+        --boot) BOOT="$2"; shift 2 ;;
+        *) shift ;;
+    esac
+done
+CFG="$BOOT/config.txt"
+CMD="$BOOT/cmdline.txt"
+CAMBIO=0
+
+# 1. Sin multiarranque: solo RP MIDI Studio en la microSD
+if [ -e /etc/systemd/system/rp-selector.service ]; then
+    systemctl disable rp-selector.service 2>/dev/null || true
+    rm -f /etc/systemd/system/rp-selector.service /etc/systemd/system/*/rp-selector.service
+    CAMBIO=1
+fi
+rm -rf "$BOOT/RP-SISTEMAS" "$BOOT/RP-MIDI/sistemas" /var/lib/midistudio/sistemas
+rm -f "$BOOT/tamanos.txt"
+
+# 2. Servicios que no hacen falta al encender: SSH, DLNA (solo con el reproductor de música) y esperar a la red
+for s in ssh.service sshd.service; do
+    systemctl is-enabled "$s" >/dev/null 2>&1 && { systemctl disable "$s" 2>/dev/null; CAMBIO=1; }
+done
+if [ "$DLNA" = on ]; then
+    systemctl enable minidlna.service 2>/dev/null || true
+else
+    systemctl is-enabled minidlna.service >/dev/null 2>&1 && { systemctl disable minidlna.service 2>/dev/null; CAMBIO=1; }
+fi
+for s in NetworkManager-wait-online.service systemd-networkd-wait-online.service; do
+    [ "$(systemctl is-enabled "$s" 2>/dev/null)" = masked ] || { systemctl mask "$s" 2>/dev/null; CAMBIO=1; }
+done
+
+# 3. Arranque de Linux más ligero: sin cuadro de colores, sin espera y sin initramfs
+if [ -f "$CFG" ]; then
+    grep -q '^disable_splash=1' "$CFG" || { printf '\n[all]\n# 0.29.0: arranque rápido\ndisable_splash=1\n' >> "$CFG"; CAMBIO=1; }
+    grep -q '^boot_delay=0' "$CFG" || { echo 'boot_delay=0' >> "$CFG"; CAMBIO=1; }
+    if grep -q '^auto_initramfs=1' "$CFG"; then
+        sed -i 's/^auto_initramfs=1/auto_initramfs=0/' "$CFG"; CAMBIO=1
+    fi
+fi
+if [ -f "$CMD" ]; then
+    L="$(head -n1 "$CMD")"
+    N="$L"
+    case " $N " in *" quiet "*) ;; *) N="$N quiet" ;; esac
+    case " $N " in *" loglevel="*) ;; *) N="$N loglevel=3" ;; esac
+    [ "$N" != "$L" ] && { echo "$N" > "$CMD"; CAMBIO=1; }
+fi
+echo "rp-arranque-rapido: listo (cambios: $CAMBIO)"

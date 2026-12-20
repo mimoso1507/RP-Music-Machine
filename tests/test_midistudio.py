@@ -766,3 +766,45 @@ def test_029_card_rate_and_pinning(tmp_path):
     assert synth.pin_cores(4, ncpu=4, which=lambda n: "/usr/bin/taskset") == ["taskset", "-c", "1,2,3"]
     assert synth.pin_cores(2, ncpu=1, which=lambda n: "x") == []
     assert synth.pin_cores(2, ncpu=4, which=lambda n: None) == []
+
+
+def test_029_atajo_de_apagado(studio, monkeypatch):
+    import time as _t
+    apagado = []
+    monkeypatch.setattr(studio, "power_off", lambda: apagado.append(1))
+    studio.cfg.data["power_shortcut"].update({"kind": "midi", "type": "note", "ch": 0, "num": 96, "hold_s": 0.5})
+    studio.on_midi({"src": (20, 0), "type": "note_on", "ch": 0, "num": 96, "val": 100})
+    _t.sleep(0.1)
+    studio.on_midi({"src": (20, 0), "type": "note_off", "ch": 0, "num": 96, "val": 0})   # suelta antes: no apaga
+    _t.sleep(0.6)
+    assert apagado == []
+    studio.on_midi({"src": (20, 0), "type": "note_on", "ch": 0, "num": 96, "val": 100})
+    _t.sleep(0.9)
+    assert apagado == [1]
+    # la tecla elegida no suena: el router la deja fuera
+    from midistudio import synth
+    rules = synth.build_router_rules([{"in": 0, "out": 0, "lo": 0, "hi": 127}], [{}] * 16, skip=studio.button_notes())
+    assert "router_par1 0 95 1 0" in rules and "router_par1 97 127 1 0" in rules
+
+
+def test_029_arranque_rapido(tmp_path):
+    import subprocess
+    boot = tmp_path / "boot"
+    boot.mkdir()
+    (boot / "config.txt").write_text("auto_initramfs=1\n[all]\n")
+    (boot / "cmdline.txt").write_text("console=tty1 root=PARTUUID=x rootwait\n")
+    (boot / "tamanos.txt").write_text("x")
+    (boot / "RP-SISTEMAS").mkdir()
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "systemctl").write_text("#!/bin/sh\nexit 1\n")
+    (fake / "systemctl").chmod(0o755)
+    env = dict(os.environ, PATH=f"{fake}:{os.environ['PATH']}")
+    script = os.path.join(ROOT, "rootfs/usr/local/sbin/rp-arranque-rapido")
+    for _ in range(2):                                     # dos veces: la segunda no repite nada
+        subprocess.run(["bash", script, "--boot", str(boot)], check=True, env=env, capture_output=True)
+    cfg = (boot / "config.txt").read_text()
+    assert "auto_initramfs=0" in cfg and cfg.count("disable_splash=1") == 1 and "boot_delay=0" in cfg
+    cmd = (boot / "cmdline.txt").read_text()
+    assert cmd.count("quiet") == 1 and "loglevel=3" in cmd
+    assert not (boot / "tamanos.txt").exists() and not (boot / "RP-SISTEMAS").exists()

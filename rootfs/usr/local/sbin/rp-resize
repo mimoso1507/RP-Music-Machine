@@ -1,7 +1,5 @@
 #!/bin/bash
-# Primer arranque: agranda la raíz de RP MIDI Studio. La imagen normal (solo RP MIDI Studio) usa TODA la microSD.
-# La imagen «todo junto» (trae otros sistemas para instalar) la deja en la cuarta parte de la microSD (mínimo 8 GB;
-# misma cuenta que sistemas.rp_gb) y el resto queda para los demás sistemas del multiarranque. «midistudio=N» en bootfs/tamanos.txt (editado en la PC antes del primer arranque) manda.
+# Primer arranque: agranda la raíz de RP MIDI Studio a TODA la microSD (desde la 0.29.0 no hay multiarranque).
 set -eu
 SRC="$(findmnt -no SOURCE /)"
 DISK="/dev/$(lsblk -no PKNAME "$SRC")"
@@ -9,16 +7,7 @@ NUM="${SRC##*[!0-9]}"
 SECT=$(cat "/sys/block/${DISK#/dev/}/size")
 START=$(cat "/sys/class/block/${SRC#/dev/}/start")
 SIZE=$(cat "/sys/class/block/${SRC#/dev/}/size")
-GB=$((SECT * 512 / 4 / 1073741824))
-[ "$GB" -lt 8 ] && GB=8
-# Sin imágenes de otros sistemas que instalar = solo RP MIDI Studio: toda la tarjeta
-ls /var/lib/midistudio/sistemas/auto/*.img* /var/lib/midistudio/sistemas/auto/*.zip >/dev/null 2>&1 || GB=100000
-PEDIDO=$(sed -n 's/#.*//; s/[[:space:]]//g; s/[gG][bB]$//; s/^midistudio=\([0-9][0-9]*\)$/\1/p' \
-    /boot/firmware/tamanos.txt 2>/dev/null | tr -d '\r' | tail -n1)
-[ -n "$PEDIDO" ] && [ "$PEDIDO" -ge 8 ] && [ "$PEDIDO" -le 512 ] && GB=$PEDIDO
-WANT=$((GB * 1024 * 1024 * 2))                       # GiB en sectores de 512
-END=$((START + WANT))
-[ "$END" -gt $((SECT - 1)) ] && END=$((SECT - 1))
+END=$((SECT - 1))
 NEW=$(( (END - START) / 2048 * 2048 ))
 if [ "$NEW" -gt "$SIZE" ]; then
     echo "${START},${NEW}" | sfdisk -N "$NUM" --no-reread --force "$DISK"

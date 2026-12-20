@@ -79,10 +79,26 @@
       <p class="hint">«A la microSD» guarda el preset como archivo en la carpeta presets de la tarjeta. «Bajar» lo descarga al teléfono y «Subir archivo» lo trae de vuelta. Aquí abajo se importan los de la microSD.</p>
       <div id="preset-files" class="list"></div>
     </div>
+    <div class="card" id="apagado-card">
+      <h2>Apagado seguro</h2>
+      <p class="hint">Un solo atajo para apagar la RP: una tecla de un teclado USB o Bluetooth, o un botón o tecla de
+        un aparato MIDI. Hay que mantenerlo apretado los segundos que elijas; en la pantallita sale la cuenta regresiva
+        y, si lo sueltas antes, no se apaga. Si es una tecla MIDI, esa tecla deja de sonar como nota.</p>
+      <div class="kv"><div>Atajo</div><div id="apagado-actual">ninguno</div></div>
+      <div class="row">
+        <button class="small" id="apagado-aprender-tecla">Aprender tecla (teclado)</button>
+        <button class="small" id="apagado-aprender-midi">Aprender botón MIDI</button>
+        <button class="small" id="apagado-borrar">Quitar</button>
+      </div>
+      <div class="slider"><label>Mantener apretado (segundos)</label>
+        <input type="range" id="apagado-hold" min="0.5" max="15" step="0.5"><span id="apagado-hold-v"></span></div>
+    </div>
     <div class="card">
       <h2>Sistema</h2>
       <div id="sys-info" class="kv"></div>
       <button class="small" id="diag-btn">Diagnóstico completo</button>
+      <button class="small" id="botones-btn">Probar botones</button>
+      <div id="botones-live" class="hidden"></div>
       <button class="small" id="sound-test-btn">Probar sonido</button>
       <button class="small" id="card-test-btn">Probar tarjeta (3 pitidos)</button>
       <button class="small" id="fs-test-btn">Probar FluidSynth (2 acordes)</button>
@@ -550,5 +566,6 @@
 <script src="/static/modes.js"></script>
 <script src="/static/extra.js"></script>
 <script src="/static/v21.js"></script>
+<script src="/static/v29.js"></script>
 </body>
 </html>

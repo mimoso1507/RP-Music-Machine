@@ -8,7 +8,7 @@ import threading
 
 from flask import Response, jsonify, request
 
-from . import actualizar, config as cfgmod, hdmi as hdmimod, player as playermod, sistemas
+from . import actualizar, config as cfgmod, hdmi as hdmimod, player as playermod
 from .config import HW_PROFILES, MODULES
 from .drums import STEPS, VOICES
 from .metro4 import LEVEL_NAMES
@@ -249,64 +249,6 @@ def register(app, studio, ok, body, num):
         if not path.startswith(os.path.normpath(studio.music.root) + os.sep) or not os.path.isfile(path):
             return bad("No existe")
         os.remove(path)
-        return ok()
-
-    # --- multiarranque: sistemas en la misma microSD -----------------------------------------
-    installer = studio.installer
-
-    @app.get("/api/sistemas")
-    def sistemas_state():
-        try:
-            st = sistemas.status()
-        except Exception as e:
-            st = {"error": str(e)}
-        return jsonify(**st, instalacion=installer.view())
-
-    @app.post("/api/sistemas/instalar")
-    def sistemas_install():
-        b = body()
-        src = b.get("archivo") or None
-        if src and not any(os.path.realpath(src).startswith(os.path.realpath(d)) for d in sistemas.IMG_DIRS):
-            return bad("Archivo no válido")
-        try:
-            installer.start(b.get("sistema", ""), src)
-        except RuntimeError as e:
-            return bad(str(e))
-        return ok()
-
-    @app.post("/api/sistemas/subir")
-    def sistemas_upload():
-        f = request.files.get("file")
-        if not f or not re.search(r"\.(img|img\.gz|img\.xz|zip)$", f.filename or "", re.I):
-            return bad("Sube un archivo .img, .img.gz, .img.xz o .zip")
-        dest = sistemas.IMG_DIRS[1]
-        os.makedirs(dest, exist_ok=True)
-        path = os.path.join(dest, _safe_part(f.filename))
-        f.save(path)
-        return ok(path=path, sistema=sistemas.guess_system(f.filename))
-
-    @app.post("/api/sistemas/arrancar")
-    def sistemas_boot():
-        name = body().get("sistema")
-        try:
-            sistemas.boot_into(name)
-        except RuntimeError as e:
-            return bad(str(e))
-        return ok()
-
-    @app.post("/api/sistemas/borrar")
-    def sistemas_delete():
-        if installer.state.get("running"):
-            return bad("Espera a que termine la instalación")
-        try:
-            sistemas.borrar(body().get("sistema", ""))
-        except RuntimeError as e:
-            return bad(str(e))
-        return ok()
-
-    @app.post("/api/sistemas/menu")
-    def sistemas_menu():
-        sistemas.request_menu()
         return ok()
 
     # --- actualizar RP MIDI Studio sin quemar la microSD ------------------------------------
