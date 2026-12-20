@@ -38,6 +38,9 @@ def cells(mode, ui):
             out.append(((k * 40 + 1, 150, k * 40 + 39, 180), "part:" + n))
         out.append(((0, 186, 160, 204), "screen:styles"))
         out.append(((160, 186, 320, 204), "screen:mixer"))
+    elif mode == "recorder":
+        from . import ui_multi
+        out += ui_multi.cells()
     elif mode == "synth":
         out.append(((0, 0, W, 28), "page"))
     return out
@@ -217,39 +220,8 @@ def draw_sampler(ui, d, info):
 
 
 def draw_recorder(ui, d, info):
-    U = _u()
-    r = info["recorder"]
-    if r["active"]:
-        if r["state"] == "count":
-            d.text((10, 36), "CUENTA PREVIA…", font=U.font(20, True), fill=U.AMBER)
-        else:
-            d.text((10, 36), "●  GRABANDO", font=U.font(20, True), fill=U.RED)
-            s = int(r["elapsed"])
-            d.text((200, 34), f"{s // 60:02d}:{s % 60:02d}", font=U.font(26, True), fill=U.TEXT)
-    elif r["playing"]:
-        d.text((10, 36), "▶  REPRODUCIENDO", font=U.font(20, True), fill=U.GREEN)
-    else:
-        d.text((10, 36), "Listo para grabar", font=U.font(18, True), fill=U.TEXT)
-    d.text((10, 66), "Toma: " + U.fit(r["project"] or info["last_rec"] or "—", 30), font=U.font(12), fill=U.DIM)
-    y = 84
-    for i, t in enumerate(r["tracks"][:5]):
-        d.text((10, y), f"{i + 1}. {U.fit(t['name'], 14)}", font=U.font(12), fill=U.DIM if t["muted"] else U.TEXT)
-        d.text((150, y), f"{t['notes']} notas" + ("  ✕" if t["muted"] else ""), font=U.font(11), fill=U.DIM)
-        y += 16
-    chips = [("CUENTA %d" % r["count_in"], r["count_in"] > 0), ("CLIC", r["click"]),
-             ("AUDIO", r["audio_in"]), ("INICIO " + r["quant"][:4].upper(), r["quant"] != "instant"),
-             ("PUNCH", bool(r["punch"]))]
-    x = 6
-    for text, on in chips:
-        x = _chip(d, x, 168, text, on, U)
-    if r["audio_in"]:
-        lv = r["level"]
-        d.rectangle((6, 190, 6 + int(200 * min(1, lv)), 196), fill=U.RED if r["clip"] else U.GREEN)
-        d.text((212, 188), "CLIP" if r["clip"] else "nivel", font=U.font(10, True), fill=U.RED if r["clip"] else U.DIM)
-    if r["warning"]:
-        d.text((230, 168), r["warning"], font=U.font(10, True), fill=U.AMBER)
-    elif r["render"]:
-        d.text((230, 188), "WAV: " + r["render"], font=U.font(10), fill=U.DIM)
+    from . import ui_multi
+    ui_multi.draw_home(ui, d, info)
 
 
 DRAW = {"synth": draw_synth, "styles": draw_styles, "looper": draw_looper, "sampler": draw_sampler,

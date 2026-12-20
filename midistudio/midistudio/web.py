@@ -1144,17 +1144,9 @@ def create_app(studio):
 
     @app.get("/api/recordings")
     def recordings():
-        return jsonify(studio.recorder.files())
-
-    @app.get("/api/recordings/<name>")
-    def recording_get(name):
-        name = os.path.basename(name)
-        return send_from_directory(studio.recorder.dir, name, as_attachment=True)
-
-    @app.delete("/api/recordings/<name>")
-    def recording_delete(name):
-        studio.recorder.delete(name)
-        return ok()
+        """Proyectos del Multipistas (reemplaza la lista de tomas del Grabador viejo)."""
+        mp = studio.multi
+        return jsonify([{"name": n, "open": n == mp.project} for n in mp.projects()])
 
     @app.post("/api/note")
     def note():
@@ -1257,20 +1249,17 @@ def create_app(studio):
 
     @app.post("/api/files/midi/<path:name>/play")
     def files_midi_play(name):
-        """Reproduce un .mid de la carpeta midi con el Grabador (se copia a las tomas y se abre)."""
-        import shutil
-        from .recorder import safe_base
+        """Abre un .mid de la carpeta midi como proyecto del Multipistas (una pista por plato) y lo reproduce."""
         p = filesmod.path_of("midi", name)
         if not p:
             return jsonify(ok=False, error="No existe"), 404
-        base = safe_base(os.path.splitext(os.path.basename(p))[0]) or "midi"
-        os.makedirs(studio.recorder.dir, exist_ok=True)
-        shutil.copyfile(p, os.path.join(studio.recorder.dir, base + ".mid"))
         try:
-            studio.recorder.load(base)
-        except (OSError, ValueError, IndexError):
-            return jsonify(ok=False, error="No se pudo abrir ese archivo MIDI"), 400
-        studio.recorder.play()
+            base = studio.multi.import_midi(p)
+        except (OSError, ValueError, IndexError) as e:
+            return jsonify(ok=False, error=f"No se pudo abrir ese archivo MIDI: {e}"), 400
+        if studio.pmode != "recorder" and studio.mode_allowed("recorder"):
+            studio.set_panel_mode("recorder")
+        studio.multi.play()
         return ok(name=base)
 
     @app.get("/api/files/<kind>/<path:name>")

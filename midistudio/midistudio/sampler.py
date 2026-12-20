@@ -15,7 +15,7 @@ import time
 import numpy as np
 
 from . import audioio, sf2
-from .recorder import safe_base
+from .midifile import safe_base
 
 log = logging.getLogger("sampler")
 

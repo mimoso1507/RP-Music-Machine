@@ -87,7 +87,7 @@ def cycle_input(s):
     if s.capture:
         s.capture.stop()
         s.capture = None
-        for obj in (s.recorder, s.looper, s.sampler):
+        for obj in (s.multi, s.looper, s.sampler):
             obj.capture = None
     s.cfg.save()
     return input_name(s)

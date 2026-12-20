@@ -9,14 +9,14 @@ import threading
 
 from PIL import Image, ImageDraw, ImageFont
 
-from . import ui_looper, ui_modes, ui_v21
+from . import ui_looper, ui_modes, ui_multi, ui_v21
 from .styles import LABELS, QUANTIZE_LABELS
 
 log = logging.getLogger("ui")
 
 W, H = 320, 240
 MODES = [("synth", "Sintetizador"), ("styles", "Estilos"), ("looper", "Looper"),
-         ("sampler", "Sampler"), ("recorder", "Grabador")]
+         ("sampler", "Sampler"), ("recorder", "Multipistas")]
 MODE_LABEL = dict(MODES)
 FX = [("reverb", "Reverb"), ("chorus", "Chorus"), ("release", "Release"), ("volume", "Volumen")]
 KEYS = ["ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ0123", "456789_-<>"]   # "_" espacio, "<" borrar, ">" aceptar
@@ -137,13 +137,16 @@ class Ui:
                 self.offset = max(0, self.cursor - 2)
 
     # Pantallas que se cierran tocando el título de arriba
-    BACK_SCREENS = ("save", "load", "mode", "styles", "mixer", "effects", "info", "looptrack", "loopset", "botones")
+    BACK_SCREENS = ("save", "load", "mode", "styles", "mixer", "effects", "info", "looptrack", "loopset", "botones",
+                    "mpplato", "mpmas", "mpinst")
 
     def back(self):
         with self.lock:
             if self.screen == "save" and self.phase == "name":
                 self.phase = "slot"
                 self.cursor = self.slot
+            elif self.screen == "mpinst":
+                self._set_screen("mpplato")
             elif self.screen == "music" and self.music_folder is not None:
                 self.music_folder, self.music_offset = None, 0
             elif self.screen != "home":
@@ -151,6 +154,10 @@ class Ui:
             else:
                 self.nav = False
             self.dirty = True
+
+    def back_to(self, name):
+        with self.lock:
+            self._set_screen(name)
 
     def toast(self, text):
         self.msg = text
@@ -231,6 +238,12 @@ class Ui:
             ws = ui_looper.track_widgets(self.s)
         elif sc == "loopset":
             ws = ui_looper.settings_widgets(self.s)
+        elif sc == "mpplato":
+            ws = ui_multi.plato_widgets(self.s, self)
+        elif sc == "mpmas":
+            ws = ui_multi.more_widgets(self.s, self)
+        elif sc == "mpinst":
+            ws = ui_multi.inst_widgets(self.s, self)
         elif sc == "effects":
             fx = self.s.get_fx()
             for i, (k, t) in enumerate(FX):
@@ -316,6 +329,9 @@ class Ui:
         i = w["id"]
         if i.startswith(("lt:", "ls:")):
             ui_looper.activate(self, i)
+            return
+        if i.startswith(("mpp:", "mpm:", "mpi:")):
+            ui_multi.activate(self, i)
             return
         if i == "sys:restart_audio":
             self.s.restart_wanted = True
@@ -449,6 +465,16 @@ class Ui:
             self.hold["timer"] = threading.Timer(ui_looper.HOLD_S, self._hold_fire, args=(self.hold,))
             self.hold["timer"].daemon = True
             self.hold["timer"].start()
+        elif kind == "mp":
+            # Tocar = grabar / esperar / parar (al soltar); dejar presionado 2 s = opciones del plato
+            i = int(arg)
+            self._cancel_hold()
+            self.hold = {"i": i, "fired": False, "kind": "mp"}
+            self.hold["timer"] = threading.Timer(ui_multi.HOLD_S, self._hold_fire, args=(self.hold,))
+            self.hold["timer"].daemon = True
+            self.hold["timer"].start()
+        elif kind == "mpc":
+            ui_multi.tap_control(self, arg)
         elif kind == "lbtn":
             if arg == "stop":
                 s.do("loop_stop_all")
@@ -473,8 +499,16 @@ class Ui:
             if self.hold is hold and not hold["fired"]:
                 hold["fired"] = True
                 self.hold = None
-                self.s.loop_sel = hold["i"]
-                self.open("looptrack")
+                if hold.get("kind") == "mp":
+                    mp = self.s.multi
+                    if not mp.active:
+                        mp.sel = hold["i"]
+                        mp.on_state()
+                    self.confirm_clear = False
+                    self.open("mpplato")
+                else:
+                    self.s.loop_sel = hold["i"]
+                    self.open("looptrack")
                 self.s.buzzer.play("ok")
 
     def _cancel_hold(self):
@@ -491,7 +525,7 @@ class Ui:
                 return
             self._cancel_hold()
             if not h["fired"]:
-                self.s.do("loop_" + str(h["i"] + 1))
+                self.s.do(("mp_" if h.get("kind") == "mp" else "loop_") + str(h["i"] + 1))
                 self.dirty = True
 
     def drag(self, x, y):
@@ -654,6 +688,15 @@ class Ui:
 
     def _draw_loopset(self, d, info):
         ui_looper.draw_settings(self, d, info)
+
+    def _draw_mpplato(self, d, info):
+        ui_multi.draw_plato(self, d, info)
+
+    def _draw_mpmas(self, d, info):
+        ui_multi.draw_more(self, d, info)
+
+    def _draw_mpinst(self, d, info):
+        ui_multi.draw_inst(self, d, info)
 
     def _draw_effects(self, d, info):
         self._header(d, "Efectos", info)

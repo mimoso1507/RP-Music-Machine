@@ -59,8 +59,8 @@ ACTIONS.update({
     "screen_calib": "Pantalla: calibrar táctil",
     "nav_toggle": "Pantalla: navegar con el joystick",
     "metro_visual_toggle": "Metrónomo visual (LEDs) encender/apagar",
-    "panel_mode": "Elegir modo (1 Sintetizador ... 5 Grabador)",
-    "rec_toggle": "Grabar / parar (MIDI a archivo)",
+    "panel_mode": "Elegir modo (1 Sintetizador ... 5 Multipistas)",
+    "rec_toggle": "Multipistas: grabar / parar el plato elegido",
     "style_play": "Estilo: Play / Stop",
     "style_sync": "Estilo: Sync Start",
     "style_main_a": "Estilo: Main A",
@@ -236,6 +236,7 @@ class Studio(V21Mixin, ModesMixin):
             self._safe("zumbador", self.buzzer.play, "boot")
         self._safe("Bluetooth interno y DAC", self.setup_boot_hw)
         self._safe("0.21.0", self.start_v21)
+        threading.Thread(target=lambda: self._safe("Multipistas", self.start_multi), daemon=True, name="mp-inicio").start()
         self._safe("conexión USB con la app", self.setup_usb_app)
         threading.Thread(target=self._bt_start_late, daemon=True, name="bt-inicio").start()
         threading.Thread(target=self._boot_tweaks, daemon=True, name="arranque-rapido").start()
@@ -687,6 +688,10 @@ class Studio(V21Mixin, ModesMixin):
             self.synth.reverb(c["reverb"])
             self.synth.chorus(c["chorus"])
             self.apply_router()
+        try:
+            self.multi.apply_instruments()           # los platos del Multipistas (canales 48-56)
+        except Exception:
+            log.exception("No se pudieron poner los instrumentos del Multipistas")
 
     def silent(self, i):
         """Un canal no suena si está silenciado (M) o si hay algún solo (S) y no es de los elegidos."""
@@ -1231,20 +1236,25 @@ class Studio(V21Mixin, ModesMixin):
         elif action == "panel_mode":
             self.set_panel_mode([k for k, _ in MODES][clamp(arg or 1, 1, 5) - 1])
         elif action == "rec_toggle":
-            if self.recorder.active:
-                path = self.recorder.stop()
+            mp = self.multi
+            if self.pmode != "recorder" and self.mode_allowed("recorder"):
+                self.set_panel_mode("recorder")
+            if mp.state == "rec":
+                saved = mp.stop_rec()
                 self.buzzer.play("rec_stop")
-                self.note("Grabación guardada: " + os.path.basename(path) if path else "Grabación vacía: no se guardó")
-                ui.toast("Guardado" if path else "Nada que guardar")
+                ui.toast("Toma guardada" if saved else "Nada que guardar")
+            elif mp.state == "armed":
+                mp.record_now()
+                self.buzzer.play("rec")
             else:
-                if self.recorder.audio_in:
+                if mp.want_kind(mp.sel) == "voz":
                     self._ensure_capture()
-                if self.recorder.start():
+                if mp.tap_plato(mp.sel) == "armed":
                     self.buzzer.play("rec")
-                    self.note("Grabando…")
+                    ui.toast(f"Plato {mp.sel + 1}: graba al tocar la primera nota")
                 else:
                     self.buzzer.play("error")
-                    ui.toast(self.recorder.warning or "No se pudo grabar")
+                    ui.toast(mp.warning or "No se pudo grabar")
             ui.dirty = True
         elif not self.do_mode_action(action, arg):
             log.warning("Acción desconocida: %s", action)
@@ -1306,12 +1316,12 @@ class Studio(V21Mixin, ModesMixin):
             if x["bank"] == ch["bank"] and x["prog"] == ch["prog"]:
                 inst = x["name"]
         return {"mode": self.pmode, "wifi": self.mode, "audio_ok": self.audio_ok,
-                "rec": self.recorder.active, "rec_s": self.recorder.elapsed(),
-                "last_rec": self.recorder.last_file,
+                "rec": self.multi.state == "rec", "rec_s": self.multi.elapsed(),
+                "last_rec": self.multi.project,
                 "preset_name": p["name"] if p else "Sin preset", "instrument": inst,
                 "transpose": c["transpose"], "fx": self.get_fx(), "style": self.style.view(),
                 "devices": len([d for d in self.midi_devices if d["to_synth"]]),
-                "recorder": self.recorder.view(), "looper": self.looper.view(), "sampler": self.sampler.view(),
+                "multi": self.multi.view(), "looper": self.looper.view(), "sampler": self.sampler.view(),
                 "arp": self.arp.view(), "metro": c["metronome"]["on"], "bpm": self.transport.bpm,
                 "pad_sel": self.pad_sel, "loop_sel": self.loop_sel, "audio_in": bool(self.capture and self.capture.running),
                 "favs": len(c["favorites"]), "split": c["styles"]["split"], "layer": len(c["zones"]) > 1,
@@ -1357,8 +1367,8 @@ class Studio(V21Mixin, ModesMixin):
             "panel": {"mode": self.pmode, "screen": self.ui.screen, "nav": self.ui.nav,
                       "display": self.display.ok, "leds": bool(self.leds.strip),
                       "buttons": sorted(self.pbuttons.buttons) if self.pbuttons else [],
-                      "rec": self.recorder.active, "rec_s": round(self.recorder.elapsed()),
+                      "rec": self.multi.state == "rec", "rec_s": round(self.multi.elapsed()),
                       "style": self.style.view(), "looper": self.looper.view(), "sampler": self.sampler.view(),
-                      "recorder": self.recorder.view(), "arp": self.arp.view(),
+                      "multi": self.multi.view(), "arp": self.arp.view(),
                       "metro": self.cfg["metronome"]["on"], "bpm": round(self.transport.bpm, 1)},
         }
