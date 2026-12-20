@@ -1,14 +1,14 @@
-"""Rutas de la web para estilos, looper, sampler, grabador y extras del sintetizador."""
+"""Rutas de la web para estilos, looper, sampler, multipistas y extras del sintetizador."""
 import os
 import re
 import tempfile
 
 from flask import jsonify, request, send_file, send_from_directory
 
-from . import arp as arpmod, sampler as sampmod
+from . import arp as arpmod, multipistas as mpmod, sampler as sampmod
 from .config import STYLE_DIR
 from .modes import STYLE_EXT
-from .recorder import GRIDS, safe_base
+from .midifile import GRIDS, safe_base
 from .styleplayer import CH_NAMES
 
 
@@ -22,7 +22,8 @@ def register(app, studio, ok, body, num):
     @app.get("/api/modes")
     def modes_state():
         return jsonify(style=studio.style.view(), looper=studio.looper.view(), sampler=studio.sampler.view(),
-                       recorder=studio.recorder.view(), arp=studio.arp.view(), metro=cfg["metronome"],
+                       multi=studio.multi.view(), arp=studio.arp.view(), metro=cfg["metronome"],
+                       reloj=studio.midi_clock.view(),
                        bpm=round(studio.transport.bpm, 1), panel_mode=studio.pmode, favorites=cfg["favorites"],
                        settings={k: cfg[k] for k in ("recorder", "looper", "sampler", "audio_in", "arp", "metronome")},
                        style_cfg=cfg["styles"], pad_sel=studio.pad_sel, loop_sel=studio.loop_sel,
@@ -32,9 +33,7 @@ def register(app, studio, ok, body, num):
     def modes_settings():
         b = body()
         spec = {
-            "recorder": {"count_in": (0, 2, int), "click": bool, "quant": ("instant", "beat", "bar"),
-                         "preroll_s": (0.0, 4.0, float), "audio_in": bool, "auto_render": bool,
-                         "grid": tuple(GRIDS), "style_track": bool},
+            "recorder": {"grid": tuple(GRIDS)},              # cuantización de notas del Looper
             "looper": {"parar_al_salir": bool, "bars": (0, 16, int), "count_in": (0, 2, int), "kind": ("audio", "midi"),
                        "quant": ("beat", "bar"), "latency_ms": (0, 200, int), "mem_mb": (10, 250, int)},
             "sampler": {"quant": ("instant", "beat", "bar"), "threshold": (0.005, 0.9, float),
@@ -42,7 +41,7 @@ def register(app, studio, ok, body, num):
             "audio_in": {"device": str, "channels": (1, 2, int), "latency_ms": (0, 200, int)},
             "arp": {"pattern": tuple(arpmod.PATTERNS), "rate": tuple(arpmod.RATES), "octaves": (1, 4, int),
                     "gate": (0.1, 1.0, float), "hold": bool, "ch": (0, 15, int)},
-            "metronome": {"volume": (1, 127, int), "accent": bool},
+            "metronome": {"volume": (1, 127, int), "accent": bool, "seguir_reloj": bool},
             "styles": {"chord_mode": ("fingered", "single"), "split": (0, 127, int), "volume": (0.0, 1.5, float),
                        "quantize": ("instant", "beat", "bar")},
         }
@@ -66,7 +65,7 @@ def register(app, studio, ok, body, num):
         if "audio_in" in b and studio.capture:
             studio.capture.stop()
             studio.capture = None
-            for obj in (studio.recorder, studio.looper, studio.sampler):
+            for obj in (studio.multi, studio.looper, studio.sampler):
                 obj.capture = None
         studio.apply_router()
         cfg.save()
@@ -247,10 +246,12 @@ def register(app, studio, ok, body, num):
         b = body()
         if b.get("source") == "looper":
             return ok(done=studio.sampler.from_looper(i, studio.looper, int(num(b.get("track", 0), 0, 7, int))))
-        if b.get("source") == "recording":
-            path = os.path.join(studio.recorder.dir, safe_base(b.get("name", "")) + (".in.wav" if b.get("input") else ".wav"))
-            if not os.path.isfile(path):
-                return bad("No existe esa grabación en WAV", 404)
+        if b.get("source") == "multipistas":            # la voz de un plato del Multipistas
+            mp = studio.multi
+            p = mp.platos[_plato(b.get("plato", 0))]
+            path = mp._voice_wav(p) if p.kind == "voz" else ""
+            if not path or not os.path.isfile(path):
+                return bad("Ese plato no tiene voz grabada", 404)
             studio.sampler.import_wav(i, path)
             return ok()
         if b.get("source") == "file":
@@ -299,64 +300,102 @@ def register(app, studio, ok, body, num):
         p = studio.sampler.export_sf2()
         return send_file(p, as_attachment=True)
 
-    # --- grabador ---------------------------------------------------------------------------------
-    @app.get("/api/recorder")
-    def recorder_state():
-        return jsonify(dict(studio.recorder.view(), files=studio.recorder.files()))
+    # --- multipistas ------------------------------------------------------------------------------
+    def _plato(i):
+        return min(max(int(i), 0), mpmod.N_PLATOS - 1)
 
-    @app.post("/api/recorder/track/<int:i>")
-    def recorder_track(i):
-        r = studio.recorder
-        if not 0 <= i < len(r.tracks):
-            return bad("No existe esa pista", 404)
+    @app.get("/api/multipistas")
+    def mp_state():
+        return jsonify(studio.multi.view())
+
+    @app.post("/api/multipistas/plato/<int:i>/<op>")
+    def mp_plato(i, op):
+        """op: tocar (como en la pantallita), elegir, mute, solo, deshacer, vaciar, ajustes."""
+        mp = studio.multi
+        i = _plato(i)
         b = body()
-        voice = None
-        if b.get("voice"):
-            v = b["voice"]
-            voice = (studio.sf_path(str(v.get("sf", ""))), int(num(v.get("bank", 0), 0, 128, int)),
-                     int(num(v.get("prog", 0), 0, 127, int)))
-        r.set_track(i, muted=b.get("muted"), out=int(num(b["out"], -1, 15, int)) if "out" in b else None,
-                    voice=voice, name=b.get("name"))
-        return ok()
-
-    @app.delete("/api/recorder/track/<int:i>")
-    def recorder_track_delete(i):
-        studio.recorder.delete_track(i)
-        return ok()
-
-    @app.post("/api/recorder/<op>")
-    def recorder_op(op):
-        r = studio.recorder
-        b = body()
-        if op == "load":
-            try:
-                r.load(str(b.get("name", "")))
-            except (OSError, ValueError, IndexError):
-                return bad("No se pudo abrir esa toma", 404)
-        elif op == "play":
-            r.play()
-        elif op == "stop":
-            r.stop_play()
-        elif op == "quantize":
-            r.quantize(b.get("grid", "1/16") if b.get("grid") in GRIDS else "1/16", b.get("track"))
-        elif op == "render":
-            import threading
-            name = safe_base(b.get("name") or r.project or "")
-            if not name:
-                return bad("No hay toma")
-            threading.Thread(target=r.render, args=(name,), daemon=True).start()
-        elif op == "rename":
-            if not r.rename(str(b.get("old", "")), str(b.get("new", ""))):
-                return bad("No se pudo renombrar")
-        elif op == "marker":
-            r.add_marker(b.get("name"))
-        elif op == "jump":
-            r.jump_marker(int(num(b.get("i", 0), 0, 999, int)))
-        elif op == "save":
-            r.save(b.get("name"))
+        if studio.pmode != "recorder":
+            studio.set_panel_mode("recorder")
+        if op == "tocar":
+            studio.do(f"mp_{i + 1}")
+        elif op == "elegir":
+            if not mp.active:
+                mp.sel = i
+                mp.on_state()
+        elif op in ("mute", "solo"):
+            mp.toggle(i, op)
+        elif op == "deshacer":
+            if not mp.undo(i):
+                return bad("No hay toma anterior")
+        elif op == "vaciar":
+            mp.clear_plato(i)
+        elif op == "ajustes":
+            kw = {}
+            if "name" in b:
+                kw["name"] = str(b["name"])[:20]
+            if "sf" in b:
+                kw["sf"] = os.path.basename(str(b["sf"]))
+            for k, lo, hi in (("bank", 0, 128), ("prog", 0, 127), ("vol", 0, 127), ("pan", 0, 127)):
+                if k in b:
+                    kw[k] = int(num(b[k], lo, hi, int))
+            if b.get("fx") in mpmod.FX:
+                kw["fx"] = b["fx"]
+            if b.get("kind") in ("midi", "voz"):
+                if not mp.platos[i].empty and b["kind"] != mp.platos[i].kind:
+                    return bad("El tipo solo se cambia con el plato vacío")
+                kw["kind"] = b["kind"]
+            mp.set_plato(i, **kw)
         else:
             return bad("Operación desconocida", 404)
-        return ok()
+        return ok(state=mp.view())
+
+    @app.post("/api/multipistas/<op>")
+    def mp_op(op):
+        mp = studio.multi
+        b = body()
+        try:
+            if op == "play":
+                mp.play_pause()
+            elif op == "stop":
+                mp.stop()
+            elif op == "grabar":
+                studio.do("rec_toggle")
+            elif op == "bpm":
+                mp.set_bpm(num(b.get("bpm", mp.bpm), 30, 300, float))
+            elif op == "opciones":
+                if "count_in" in b:
+                    mp.count_in = int(num(b["count_in"], 0, 2, int))
+                if "click" in b:
+                    mp.click = bool(b["click"])
+                if "monitor" in b:
+                    mp.monitor = bool(b["monitor"])
+                mp.save_meta()
+                mp.on_state()
+            elif op == "abrir":
+                mp.open(str(b.get("name", "")) or None)
+            elif op == "nuevo":
+                mp.new_project(str(b.get("name", "")))
+            elif op == "renombrar":
+                mp.rename_project(str(b.get("name", "")))
+            elif op == "borrar":
+                name = str(b.get("name", ""))
+                if not name or b.get("confirmar") != name:
+                    return bad("Falta confirmar el nombre del proyecto")
+                mp.delete_project(name)
+            elif op == "exportar":
+                if not mp.export(b.get("que", "todo")):
+                    return bad("Ya está exportando")
+            else:
+                return bad("Operación desconocida", 404)
+        except (ValueError, OSError) as e:
+            return bad(str(e))
+        return ok(state=mp.view())
+
+    @app.get("/api/multipistas/archivo/<path:name>")
+    def mp_file(name):
+        """Descarga un archivo exportado del proyecto abierto (MIDI, WAV, MP3 o ZIP)."""
+        d = os.path.join(studio.multi.project_dir(), "exportado")
+        return send_from_directory(d, os.path.basename(name), as_attachment=True)
 
     # --- sintetizador: favoritos ---------------------------------------------------------------------
     @app.get("/api/favorites")

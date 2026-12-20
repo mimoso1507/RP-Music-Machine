@@ -1,4 +1,4 @@
-// Pestañas de los modos: Estilos, Looper, Sampler, Grabador y Extras.
+// Pestañas de los modos: Estilos, Looper, Sampler y Extras (el Multipistas va en multipistas.js).
 "use strict";
 
 let MS = null;            // estado de /api/modes
@@ -32,13 +32,12 @@ async function refreshModes() {
   if (tab === "estilos") renderStyles();
   if (tab === "looper") renderLooper();
   if (tab === "sampler") renderSampler();
-  if (tab === "grabador") renderRecorder();
   if (tab === "extras") renderExtras();
 }
 document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => {
-  if (["estilos", "looper", "sampler", "grabador", "extras"].includes(b.dataset.tab)) setTimeout(refreshModes, 30);
+  if (["estilos", "looper", "sampler", "extras"].includes(b.dataset.tab)) setTimeout(refreshModes, 30);
 }));
-setInterval(() => { const ae = document.activeElement; if (ae && ["INPUT", "SELECT", "TEXTAREA"].includes(ae.tagName)) return; if (!document.hidden && ["looper", "sampler", "grabador", "estilos"].includes(document.querySelector(".tab.on")?.id)) refreshModes().catch(() => {}); }, 1200);
+setInterval(() => { const ae = document.activeElement; if (ae && ["INPUT", "SELECT", "TEXTAREA"].includes(ae.tagName)) return; if (!document.hidden && ["looper", "sampler", "estilos"].includes(document.querySelector(".tab.on")?.id)) refreshModes().catch(() => {}); }, 1200);
 
 // ---------------- Estilos ----------------
 const PARTS = [["style_main_a", "Main A"], ["style_main_b", "Main B"], ["style_main_c", "Main C"], ["style_main_d", "Main D"],
@@ -236,60 +235,6 @@ async function renderSamplerEdit() {
     chk("Normalizar al grabar", S.auto_norm, (v) => saveSet("sampler", "auto_norm", v)));
 }
 
-// ---------------- Grabador ----------------
-async function renderRecorder() {
-  const r = await api("/api/recorder");
-  $("#rc-info").textContent = r.active ? (r.state === "count" ? "cuenta previa…" : "grabando " + fmtS(r.elapsed)) : r.playing ? "reproduciendo" : (r.project || "listo");
-  const b = $("#rc-btns");
-  b.innerHTML = "";
-  b.append(btn(r.active ? "Parar grabación" : "Grabar", () => act("rec_toggle").then(renderRecorder), "primary"),
-    btn(r.playing ? "Parar" : "Reproducir", () => api("/api/recorder/" + (r.playing ? "stop" : "play"), {}).then(renderRecorder)),
-    btn("Sobregrabar", () => act("rec_overdub").then(renderRecorder)), btn("Marcador", () => api("/api/recorder/marker", {}).then(renderRecorder)),
-    btn("Cuantizar 1/16", () => api("/api/recorder/quantize", { grid: "1/16" }).then(renderRecorder)),
-    btn("Cuantizar 1/8", () => api("/api/recorder/quantize", { grid: "1/8" }).then(renderRecorder)));
-  const lv = $("#rc-level");
-  lv.classList.toggle("hidden", !r.audio_in);
-  lv.firstElementChild.style.width = Math.min(100, r.level * 100) + "%";
-  lv.firstElementChild.style.background = r.clip ? "#e5484d" : "#2fbf71";
-  const tb = $("#rc-tracks");
-  tb.innerHTML = "";
-  if (r.warning) tb.append(el("p", { class: "hint" }, "⚠ " + r.warning));
-  r.tracks.forEach((t, i) => {
-    tb.append(el("div", { class: "item" }, el("div", { class: "grow" }, el("b", {}, t.name), el("small", {}, ` ${t.notes} notas${t.muted ? " · silenciada" : ""}`)),
-      sel([[-1, "Canal original"], ...Array.from({ length: 16 }, (_, c) => [c, "Canal " + (c + 1)])], t.out == null ? -1 : t.out, (v) => api(`/api/recorder/track/${i}`, { out: +v })),
-      btn(t.muted ? "Activar" : "Silenciar", () => api(`/api/recorder/track/${i}`, { muted: !t.muted }).then(renderRecorder), "small"),
-      btn("Renombrar", () => { const n = prompt("Nombre de la pista", t.name); n && api(`/api/recorder/track/${i}`, { name: n }).then(renderRecorder); }, "small"),
-      btn("Borrar", () => api(`/api/recorder/track/${i}`, undefined, "DELETE").then(renderRecorder), "small danger")));
-  });
-  if (r.markers.length) tb.append(el("div", { class: "chips" }, ...r.markers.map(([b2, n], i) => el("button", { class: "chip", onclick: () => api("/api/recorder/jump", { i }) }, `${n} · ${b2.toFixed(1)}`))));
-  const fb = $("#rc-files");
-  fb.innerHTML = "";
-  if (!r.files.length) fb.append(el("p", { class: "hint" }, "Todavía no hay tomas."));
-  for (const f of r.files) {
-    const base = f.name.replace(/\.mid$/, "");
-    fb.append(el("div", { class: "item" }, el("div", { class: "grow" }, el("b", {}, base), el("small", {}, ` ${f.kb} KB${f.wav ? " · WAV" : ""}${f.in ? " · audio entrada" : ""}`)),
-      btn("Abrir", () => api("/api/recorder/load", { name: base }).then(renderRecorder), "small primary"),
-      el("a", { href: `/api/recordings/${f.name}`, class: "small", download: f.name }, "MIDI"),
-      f.wav ? el("a", { href: `/api/recordings/${base}.wav`, class: "small", download: base + ".wav" }, "WAV") : btn("Crear WAV", () => api("/api/recorder/render", { name: base }).then(() => toast("Convirtiendo… puede tardar")), "small"),
-      f.in ? el("a", { href: `/api/recordings/${base}.in.wav`, class: "small", download: base + ".in.wav" }, "Audio") : null,
-      btn("Renombrar", () => { const n = prompt("Nombre nuevo", base); n && api("/api/recorder/rename", { old: base, new: n }).then(renderRecorder); }, "small"),
-      btn("Borrar", () => confirm("¿Borrar " + base + "?") && api(`/api/recordings/${f.name}`, undefined, "DELETE").then(renderRecorder), "small danger")));
-  }
-  const S = MS ? MS.settings.recorder : null;
-  const set = $("#rc-set");
-  if (S && !set.dataset.ready) {
-    set.dataset.ready = 1;
-    set.append(
-      field("Cuenta previa (compases)", num(S.count_in, 0, 2, 1, (v) => saveSet("recorder", "count_in", v))),
-      chk("Clic durante la cuenta", S.click, (v) => saveSet("recorder", "click", v)),
-      field("Empezar a grabar", sel([["instant", "Al instante"], ["beat", "En el siguiente pulso"], ["bar", "En el siguiente compás"]], S.quant, (v) => saveSet("recorder", "quant", v))),
-      field("Pre-grabación (s, solo al instante)", num(S.preroll_s, 0, 4, 0.5, (v) => saveSet("recorder", "preroll_s", v))),
-      chk("Grabar también el audio de la tarjeta USB", S.audio_in, (v) => saveSet("recorder", "audio_in", v)),
-      chk("Convertir a WAV al terminar (tarda en la Pi)", S.auto_render, (v) => saveSet("recorder", "auto_render", v)),
-      chk("Grabar la salida del estilo en su pista", S.style_track, (v) => saveSet("recorder", "style_track", v)));
-  }
-}
-
 // ---------------- Extras ----------------
 function renderExtras() {
   const A = MS.settings.arp;
@@ -307,6 +252,9 @@ function renderExtras() {
   m.append(chk("Metrónomo", MS.metro.on, () => act("metro_toggle").then(refreshModes)),
     field("Volumen del clic", num(MS.metro.volume, 1, 127, 1, (v) => saveSet("metronome", "volume", v))),
     chk("Acento en el primer pulso", MS.metro.accent, (v) => saveSet("metronome", "accent", v)),
+    chk("Seguir el reloj MIDI de la Yamaha (tempo y tiempo del metrónomo y los LEDs)", MS.metro.seguir_reloj !== false, (v) => saveSet("metronome", "seguir_reloj", v)),
+    el("p", { class: "hint" }, MS.reloj && MS.reloj.active ? `Reloj de la Yamaha: ${MS.reloj.bpm} BPM${MS.reloj.playing ? " · sonando" : ""}` :
+      "Sin reloj MIDI ahora: la RP usa su propio BPM exacto. (La Yamaha manda reloj cuando suena su estilo, si tiene activada la salida de reloj.)"),
     field("Tempo (BPM)", num(Math.round(MS.bpm), 30, 300, 1, async (v) => { await act("tap_tempo"); })),
     btn("Tap tempo (toca 3 veces)", () => act("tap_tempo").then(refreshModes), "small"));
   const f = $("#ex-favs");

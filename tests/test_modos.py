@@ -14,7 +14,7 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "midistudio"))
 
-from midistudio import arp, audioio, chord, looper, recorder, sampler, sf2, stylefile, styleplayer, synth  # noqa: E402
+from midistudio import arp, audioio, chord, looper, midifile as recorder, sampler, sf2, stylefile, styleplayer, synth  # noqa: E402
 from midistudio import modes as modes_mod  # noqa: E402
 from midistudio.config import Config  # noqa: E402
 from midistudio.styles import StyleState  # noqa: E402
@@ -281,63 +281,6 @@ def test_wav_roundtrip(tmp_path):
     assert r == 48000 and b.shape == (1000, 2) and np.allclose(a, b, atol=1e-3)
 
 
-# ---------------------------------------------------------------- grabador
-def test_recorder_count_in_overdub_quantize_and_smf(tmp_path):
-    tr = Transport(bpm=240)
-    fs = FakeSynth()
-    r = recorder.Recorder(str(tmp_path), tr, fs)
-    r.count_in = 1
-    clicks = []
-    r.on_click = clicks.append
-    assert r.start()
-    assert r.state == "count"
-    time.sleep(1.15)                              # 4 pulsos a 240 = 1 s
-    assert r.state == "rec" and clicks == [True, False, False, False]
-    r.add({"type": "note_on", "ch": 0, "num": 60, "val": 100})
-    time.sleep(0.2)
-    r.add({"type": "note_off", "ch": 0, "num": 60, "val": 0})
-    path = r.stop()
-    assert path and path.endswith(".mid")
-    smf = recorder.read_smf(path)
-    assert abs(smf["bpm"] - 240) < 0.1 and smf["tracks"][0][1][0][1][:2] == bytes([0x90, 60])
-    first = r.tracks[0].events[0][0]
-    # segunda pista encima de la primera
-    r.count_in = 0
-    r.start_quant = "instant"
-    assert r.start(overdub=True)
-    time.sleep(0.05)
-    r.add({"type": "note_on", "ch": 1, "num": 64, "val": 90})
-    r.add({"type": "note_off", "ch": 1, "num": 64, "val": 0})
-    r.stop()
-    assert len(r.tracks) == 2 and len(recorder.read_smf(path)["tracks"]) == 2
-    r.quantize("1/4")
-    assert all(abs(b - round(b)) < 1e-6 for b, d in r.tracks[1].events if d[0] & 0xF0 == 0x90)
-    # reproducir con otro canal
-    r.set_track(0, out=5)
-    fs.out.clear()
-    assert r.play()
-    time.sleep(0.9)
-    assert any(l.startswith("noteon 5 60") for l in fs.out)
-    name = os.path.basename(path)[:-4]
-    assert r.rename(name, "mi toma") and r.files()[0]["name"] == "mi toma.mid"
-    assert r.delete("mi toma") and r.files() == []
-
-
-def test_recorder_punch_and_empty(tmp_path):
-    r = recorder.Recorder(str(tmp_path), Transport(bpm=600), FakeSynth())
-    r.punch = (100.0, 200.0)                       # fuera de la zona: no se graba nada
-    r.start()
-    r.add({"type": "note_on", "ch": 0, "num": 60, "val": 100})
-    assert r.stop() is None and r.files() == []
-
-
-def test_recorder_free_space_guard(tmp_path, monkeypatch):
-    r = recorder.Recorder(str(tmp_path), Transport(), FakeSynth())
-    r.audio_in = True
-    monkeypatch.setattr(shutil, "disk_usage", lambda p: type("U", (), {"free": 1024})())
-    assert not r.start() and "espacio" in r.warning.lower()
-
-
 # ---------------------------------------------------------------- arpegiador
 def test_arp_sequences():
     assert arp.sequence([64, 60, 67], "up", 1) == [60, 64, 67]
@@ -551,15 +494,16 @@ def st(tmp_path, monkeypatch):
     import midistudio.web_modes as wm
     monkeypatch.setattr(wm, "STYLE_DIR", str(tmp_path / "styles"))
     cfg = Config(str(tmp_path / "config.json"))
+    cfg.data["transpose"] = 0            # las pruebas parten sin transposición
     s = Studio(cfg, sf_dir=str(tmp_path / "sf"))
-    s.recorder.dir = str(tmp_path / "rec")
+    s.multi.root = str(tmp_path / "mp")
     s.looper.dir = str(tmp_path / "loops")
     s.sampler.dir = str(tmp_path / "kits")
     s.cfg.save = lambda *a, **k: None
     s.set_mode = lambda m: setattr(s, "mode", m)
     s.leds.strip = FakeStrip(s.leds.count)
     s.synth = FakeSynth()
-    s.player.synth = s.recorder.synth = s.looper.synth = s.sampler.synth = s.arp.synth = s.synth
+    s.player.synth = s.multi.synth = s.looper.synth = s.sampler.synth = s.arp.synth = s.synth
     os.makedirs(tmp_path / "styles")
     shutil.copy(os.path.join(os.path.dirname(__file__), "..", "docs", "ejemplo.sty"), tmp_path / "styles" / "Ejemplo.sty") \
         if os.path.exists(os.path.join(os.path.dirname(__file__), "..", "docs", "ejemplo.sty")) else None
@@ -696,17 +640,17 @@ def test_web_style_endpoints(st, client):
 
 
 def test_web_settings_apply_to_engines(st, client):
-    client.post("/api/modes/settings", json={"recorder": {"count_in": 2, "quant": "bar", "grid": "1/8"},
+    client.post("/api/modes/settings", json={"recorder": {"grid": "1/8"},
                                              "looper": {"bars": 4, "kind": "midi"}, "sampler": {"threshold": 0.2},
                                              "arp": {"pattern": "down", "rate": "1/16", "octaves": 3},
                                              "styles": {"chord_mode": "single"}})
-    assert st.recorder.count_in == 2 and st.recorder.start_quant == "bar"
+    assert st.cfg["recorder"]["grid"] == "1/8"
     assert st.looper.bars == 4 and st.looper.default_kind == "midi"
     assert st.sampler.threshold == 0.2
     assert st.arp.pattern == "down" and st.arp.rate == "1/16" and st.arp.octaves == 3
     assert st.cfg["styles"]["chord_mode"] == "single"
-    client.post("/api/modes/settings", json={"recorder": {"count_in": 99, "quant": "mal"}})
-    assert st.recorder.count_in == 2 and st.recorder.start_quant == "bar"
+    client.post("/api/modes/settings", json={"recorder": {"grid": "mal"}})
+    assert st.cfg["recorder"]["grid"] == "1/8"
 
 
 def test_web_looper_sampler_recorder_endpoints(st, client):
@@ -737,20 +681,19 @@ def test_web_looper_sampler_recorder_endpoints(st, client):
     assert client.post("/api/looper/3", json={"volume": 0.4, "muted": True}).get_json()["ok"]
     assert st.looper.tracks[3].vol == 0.4 and st.looper.tracks[3].muted
     assert client.get("/api/looper/export/0").status_code == 404
-    # grabador
-    st.do("rec_toggle")
+    # multipistas
+    st.set_panel_mode("recorder", quiet=True)
+    st.do("rec_toggle")                                     # plato 1 esperando la primera nota
+    assert st.multi.state == "armed"
     st.on_midi({"src": (0, 0), "type": "note_on", "num": 60, "val": 100, "ch": 0})
+    assert st.multi.state == "rec"
+    st.on_midi({"src": (0, 0), "type": "note_off", "num": 60, "val": 0, "ch": 0})
     st.do("rec_toggle")
-    files = client.get("/api/recorder").get_json()["files"]
-    assert len(files) == 1
-    base = files[0]["name"][:-4]
-    assert client.post("/api/recorder/load", json={"name": base}).get_json()["ok"]
-    assert client.post("/api/recorder/track/0", json={"muted": True, "out": 4, "name": "Piano"}).get_json()["ok"]
-    assert st.recorder.tracks[0].out == 4 and st.recorder.tracks[0].name == "Piano"
-    assert client.post("/api/recorder/rename", json={"old": base, "new": "otra"}).get_json()["ok"]
-    assert client.get("/api/recordings/otra.mid").status_code == 200
-    assert client.delete("/api/recordings/otra.mid").get_json()["ok"]
-    assert client.get("/api/recorder").get_json()["files"] == []
+    j = client.get("/api/multipistas").get_json()
+    assert j["platos"][0]["kind"] == "midi" and j["state"] == "idle"
+    assert client.post("/api/multipistas/plato/0/ajustes", json={"name": "Piano", "prog": 4}).get_json()["ok"]
+    assert st.multi.platos[0].name == "Piano" and st.multi.platos[0].prog == 4
+    assert client.post("/api/multipistas/plato/0/ajustes", json={"kind": "voz"}).status_code == 400
 
 
 def test_presets_keep_style_arp_and_kit(st):

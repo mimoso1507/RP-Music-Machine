@@ -9,7 +9,8 @@ SF_DIR = os.path.join(DATA_DIR, "soundfonts")
 CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
 DEFAULT_SF = "GeneralUser-GS.sf2"
 PRESET_SLOTS = 16
-REC_DIR = os.path.join(DATA_DIR, "recordings")
+REC_DIR = os.path.join(DATA_DIR, "recordings")        # tomas del Grabador viejo (se importan, no se borran)
+MP_DIR = os.path.join(DATA_DIR, "multipistas")
 STYLE_DIR = os.path.join(DATA_DIR, "styles")
 LOOP_DIR = os.path.join(DATA_DIR, "loops")
 KIT_DIR = os.path.join(DATA_DIR, "kits")
@@ -125,7 +126,7 @@ def write_profile(name, override=None):
 
 
 # Módulos de producción que se encienden o apagan por perfil (el sintetizador va siempre)
-MODULES = {"styles": "Estilos", "looper": "Looper", "sampler": "Sampler", "recorder": "Grabador",
+MODULES = {"styles": "Estilos", "looper": "Looper", "sampler": "Sampler", "recorder": "Multipistas",
            "drums": "Caja de ritmos", "player": "Reproductor de música"}
 MODULE_DEFAULTS = {"styles": True, "looper": True, "sampler": True, "recorder": True, "drums": True, "player": False}
 MODULE_PROFILES = [
@@ -158,7 +159,7 @@ DEFAULTS = {
         "card_volume": 90,
     },
     "gain": 0.6,
-    "transpose": 0,
+    "transpose": -12,         # de fábrica una octava más abajo (0.29.0)
     "reverb": {"on": True, "room": 0.4, "damp": 0.3, "width": 0.8, "level": 0.6},
     "chorus": {"on": False, "nr": 3, "level": 1.2, "speed": 0.3, "depth": 4.0},
     "channels": _default_channels(),
@@ -229,9 +230,8 @@ DEFAULTS = {
                        "f6": "loop_6", "f7": "loop_7", "f8": "loop_8", "f9": "loop_undo",
                        "f10": "loop_stop_all", "f11": "panic"},
             "sampler": {f"f{i}": f"pad_{i}" for i in range(1, 12)},
-            "recorder": {"f1": "rec_toggle", "f2": "rec_play", "f3": "rec_overdub", "f4": "rec_marker",
-                         "f5": "rec_count_in", "f6": "rec_click", "f7": "rec_audio", "f8": "rec_quantize",
-                         "f9": "rec_punch", "f10": "rec_stop_play", "f11": "panic"},
+            "recorder": {"f1": "mp_1", "f2": "mp_2", "f3": "mp_3", "f4": "mp_4", "f5": "mp_5", "f6": "mp_6",
+                         "f7": "mp_7", "f8": "mp_8", "f9": "mp_9", "f10": "mp_play", "f11": "mp_stop"},
             "*": {},
         },
         # CTRL + botón: segunda capa de cada modo
@@ -248,8 +248,9 @@ DEFAULTS = {
             "sampler": {"f1": "pad_rec", "f2": "pad_rec_level", "f3": "pad_mode", "f4": "pad_reverse",
                         "f5": "pad_normalize", "f6": "pad_loop_xfade", "f7": "pad_chromatic",
                         "f8": "pad_undo", "f9": "kit_prev", "f10": "kit_next", "f11": "pad_stop_all"},
-            "recorder": {"f1": "rec_stop_play", "f2": "rec_prev", "f3": "rec_next", "f4": "rec_track_mute",
-                         "f5": "rec_quantize_now", "f6": "rec_render", "f7": "rec_delete", "f8": "rec_new"},
+            "recorder": {"f1": "mp_prev", "f2": "mp_next", "f3": "mp_mute", "f4": "mp_solo", "f5": "mp_undo",
+                         "f6": "mp_click", "f7": "mp_count_in", "f8": "mp_bpm_down", "f9": "mp_bpm_up",
+                         "f10": "mp_export", "f11": "panic"},
             "*": {},
         },
         "leds": {                     # posición de cada LED dentro de la cadena WS2812B
@@ -287,12 +288,14 @@ DEFAULTS = {
                "key_chords": {}},                                  # tecla HID -> [raíz, tipo]
     "recorder": {"count_in": 0, "click": True, "quant": "instant", "preroll_s": 0.0, "audio_in": False,
                  "auto_render": True, "grid": "1/16", "style_track": True},
+    # Multipistas (0.29.0): proyecto abierto. Lo demás (BPM, platos, cuenta, clic) va en cada proyecto.
+    "multipistas": {"proyecto": ""},
     "looper": {"bars": 0, "count_in": 0, "kind": "audio", "quant": "bar", "latency_ms": 12, "mem_mb": 100,
                "parar_al_salir": True},
     "sampler": {"quant": "instant", "threshold": 0.08, "auto_trim": True, "auto_norm": True, "kit": ""},
     "audio_in": {"device": "", "channels": 1, "latency_ms": 12},
     "arp": {"on": False, "pattern": "up", "rate": "1/8", "octaves": 1, "gate": 0.6, "hold": False, "ch": 0},
-    "metronome": {"on": False, "volume": 100, "accent": True},
+    "metronome": {"on": False, "volume": 100, "accent": True, "seguir_reloj": True},
     "favorites": [],
     # Asignaciones directas por modo: una tecla HID o un evento MIDI a una acción, solo en un modo
     # {"id", "kind": "key|midi", "key", "device", "type", "ch", "num", "mode": "*|synth|styles|...", "action", "arg"}
@@ -332,7 +335,9 @@ DEFAULTS = {
     "player": {"mode": "normal", "folder": "", "volume": 80, "output": "bt"},   # bt = audífonos/bocina Bluetooth si hay
     # Pantallita: tema de color y qué muestra cuando alguien usa la web
     "screen": {"theme": "azul", "split_view": True, "hdmi": "off"},
-    "cfg_version": 26,
+    # Atajo único de apagado seguro (Inicio): tecla HID o botón/tecla MIDI que hay que mantener «hold_s» segundos
+    "power_shortcut": {"kind": "", "key": "", "device": "", "type": "note", "ch": 0, "num": 0, "hold_s": 3},
+    "cfg_version": 29,
 }
 
 # Teclas HID que la 0.25 y anteriores mandaban a los botones viejos (SHIFT, CTRL, f1-f11, joystick)
@@ -365,6 +370,60 @@ def migrate_026(data, profile=""):
     return data
 
 
+# Acciones del Grabador viejo → las del Multipistas (0.29.0). Las que ya no existen quedan sin asignar.
+OLD_REC_ACTIONS = {"rec_play": "mp_play", "rec_stop_play": "mp_stop", "rec_overdub": "rec_toggle",
+                   "rec_count_in": "mp_count_in", "rec_click": "mp_click", "rec_track_mute": "mp_mute",
+                   "rec_prev": "mp_prev", "rec_next": "mp_next", "rec_new": "mp_new", "rec_delete": "none",
+                   "rec_marker": "none", "rec_audio": "none", "rec_quantize": "none", "rec_quantize_now": "none", "rec_punch": "none",
+                   "rec_render": "mp_export"}
+
+
+def _swap_action(a):
+    if not isinstance(a, str):
+        return a
+    name, sep, arg = a.partition(":")
+    if name in OLD_REC_ACTIONS:
+        new = OLD_REC_ACTIONS[name]
+        return new
+    return a
+
+
+def _old_rec_actions(data):
+    """Cambia las acciones rec_* del Grabador viejo en botones, atajos y teclas por las del Multipistas."""
+    panel = data.get("panel") or {}
+    for key in ("buttons", "ctrl_buttons"):
+        if isinstance(panel.get(key), dict):            # el modo Multipistas trae su mapa nuevo
+            panel[key]["recorder"] = copy.deepcopy(DEFAULTS["panel"][key]["recorder"])
+        for mode, m in (panel.get(key) or {}).items():
+            if isinstance(m, dict):
+                for k in list(m):
+                    m[k] = _swap_action(m[k])
+    for key in ("shift_map", "alt_keys"):
+        m = panel.get(key)
+        if isinstance(m, dict):
+            for k in list(m):
+                m[k] = _swap_action(m[k])
+    for sec in ("direct", "mappings"):
+        for d in data.get(sec) or []:
+            if isinstance(d, dict) and "action" in d:
+                d["action"] = _swap_action(d["action"])
+    for v in ((data.get("hid") or {}).get("keys") or {}).values():
+        if isinstance(v, dict) and "action" in v:
+            v["action"] = _swap_action(v["action"])
+    data["direct"] = [d for d in data.get("direct") or [] if not isinstance(d, dict) or d.get("action") != "none"]
+
+
+def migrate_029(data):
+    """0.29.0: de fábrica lo que tocas suena una octava más abajo (transposición -12) y se olvida el multiarranque."""
+    if data.get("cfg_version", 0) >= 29:
+        return data
+    if int(data.get("transpose", 0)) == 0:
+        data["transpose"] = -12
+    _old_rec_actions(data)
+    data["cfg_version"] = 29
+    return data
+
+
 def _merge(base, extra):
     """Mezcla lo guardado sobre los valores por defecto (para versiones nuevas)."""
     out = copy.deepcopy(base)
@@ -392,7 +451,7 @@ class Config:
                 for k in LED_LAYOUT_KEYS:                   # cadena de LEDs de una caja anterior: se usa la nueva
                     old_leds.pop(k, None)
             saved.setdefault("cfg_version", 0)
-            self.data = migrate_026(_merge(self.base, saved), self.profile)
+            self.data = migrate_029(migrate_026(_merge(self.base, saved), self.profile))
             for k, v in (PROFILES.get(self.profile) or {}).items():
                 if k in ("boot_mode", "limits"):
                     self.data[k] = copy.deepcopy(v)        # el perfil manda sobre lo guardado

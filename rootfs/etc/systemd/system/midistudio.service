@@ -1,6 +1,7 @@
 [Unit]
 Description=RP MIDI Studio (FluidSynth, MIDI automático, web y modos CONFIG/LIVE)
-After=sound.target bluetooth.service NetworkManager.service
+# 0.29.0: no espera al Bluetooth ni a la red: el sonido arranca primero
+After=sound.target
 Wants=bluetooth.service NetworkManager.service
 
 [Service]

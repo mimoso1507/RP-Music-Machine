@@ -15,7 +15,7 @@ import time
 
 import numpy as np
 
-from . import audioio, recorder as recmod, sf2
+from . import audioio, midifile as recmod, sf2
 
 log = logging.getLogger("looper")
 

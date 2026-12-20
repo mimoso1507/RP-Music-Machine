@@ -1,4 +1,5 @@
 import os
+import os
 import shutil
 import socket
 import subprocess
@@ -131,6 +132,7 @@ def studio(monkeypatch, tmp_path):
     sfdir.mkdir()
     (sfdir / DEFAULT_SF).write_bytes(b"RIFF")
     cfg = Config(str(tmp_path / "config.json"))
+    cfg.data["transpose"] = 0            # las pruebas parten sin transposición
     st = Studio(cfg, str(sfdir))
     assert st.synth.start("plughw:CARD=Prueba,DEV=0")
     st.apply_all()
@@ -202,6 +204,10 @@ def test_web_api(studio, monkeypatch):
                content_type="multipart/form-data").get_json()
     assert r["name"] == "Mi_Piano_v2.sf2"
     assert c.delete("/api/soundfonts/Mi_Piano_v2.sf2").get_json()["ok"]
+    body = b"RIFF" + b"x" * (3 * 1024 * 1024)                 # subida en flujo (0.29.0)
+    r = c.put("/api/soundfonts/subir?name=Grande.sf2", data=body, content_type="application/octet-stream")
+    assert r.get_json()["ok"] and os.path.getsize(os.path.join(studio.sf_dir, "Grande.sf2")) == len(body)
+    assert c.put("/api/soundfonts/subir?name=x.txt", data=b"1").status_code == 400
     assert c.delete("/api/soundfonts/GeneralUser-GS.sf2").status_code == 400
     assert c.post("/api/settings", json={"wifi": {"password": "corta"}}).status_code == 400
     assert safe_name("../../etc/passwd.sf2") == "passwd.sf2"
@@ -516,17 +522,18 @@ def test_bluetooth_pin_dongle_and_detach_internal(monkeypatch, tmp_path):
 
 def test_midi_file_plays_through_recorder_and_mp3_converts(studio, monkeypatch, tmp_path):
     import io
-    from midistudio import files, hardware, recorder as recmod, web
+    from midistudio import files, hardware, midifile as recmod, web
     monkeypatch.setattr(hardware, "wifi_ap", lambda *a, **k: True)
     for k, (d, ext) in list(files.KINDS.items()):
         monkeypatch.setitem(files.KINDS, k, (str(tmp_path / "rp" / k), ext))
-    studio.recorder.dir = str(tmp_path / "rec")
+    studio.multi.root = str(tmp_path / "mp")
     mid = tmp_path / "x.mid"
     recmod.write_smf(str(mid), [("Pista", [(0.0, bytes([0x90, 60, 90])), (1.0, bytes([0x80, 60, 0]))])], bpm=120)
     c = web.create_app(studio).test_client()
     assert c.post("/api/files/midi", data={"file": (io.BytesIO(mid.read_bytes()), "mi cancion.mid")}).get_json()["ok"]
     r = c.post("/api/files/midi/mi cancion.mid/play", json={}).get_json()
-    assert r["ok"] and os.path.isfile(os.path.join(studio.recorder.dir, r["name"] + ".mid"))
+    assert r["ok"] and studio.multi.project == r["name"] and studio.multi.platos[0].kind == "midi"
+    studio.multi.stop()
     assert c.post("/api/files/midi/no_existe.mid/play", json={}).status_code == 404
     monkeypatch.setattr(files.shutil, "which", lambda n: None)                       # sin ffmpeg no se rompe
     up = c.post("/api/files/audio", data={"file": (io.BytesIO(b"ID3"), "tema.mp3")}).get_json()
@@ -732,3 +739,73 @@ def test_buscar_silencio(studio, monkeypatch):
     monkeypatch.setattr(hardware, "run", run)
     out = web.find_mute(studio)
     assert "línea 4" in out[-2] and "cc 0 7 0" in out[-2]
+
+
+def test_029_default_octave_down_and_migration(tmp_path):
+    import json
+    from midistudio.config import Config
+    assert Config(str(tmp_path / "nuevo.json"))["transpose"] == -12
+    p = tmp_path / "viejo.json"
+    p.write_text(json.dumps({"cfg_version": 26, "transpose": 0}))
+    assert Config(str(p))["transpose"] == -12
+    p.write_text(json.dumps({"cfg_version": 26, "transpose": 5}))
+    assert Config(str(p))["transpose"] == 5              # si ya la habías cambiado, se respeta
+
+
+def test_029_card_rate_and_pinning(tmp_path):
+    from midistudio import hardware, synth
+    d = tmp_path / "card1"
+    d.mkdir()
+    (d / "stream0").write_text("Yamaha PSR\n\nPlayback:\n  Status: Stop\n  Interface 1\n    Altset 1\n"
+                               "    Format: S16_LE\n    Channels: 2\n    Rates: 44100\n\nCapture:\n    Rates: 44100\n")
+    rates = hardware.card_rates(1, base=str(tmp_path))
+    assert rates == [44100]
+    assert hardware.best_rate(48000, rates) == 44100
+    assert hardware.best_rate(48000, [44100, 48000]) == 48000
+    assert hardware.best_rate(48000, []) == 48000
+    assert synth.pin_cores(2, ncpu=4, which=lambda n: "/usr/bin/taskset") == ["taskset", "-c", "2,3"]
+    assert synth.pin_cores(4, ncpu=4, which=lambda n: "/usr/bin/taskset") == ["taskset", "-c", "1,2,3"]
+    assert synth.pin_cores(2, ncpu=1, which=lambda n: "x") == []
+    assert synth.pin_cores(2, ncpu=4, which=lambda n: None) == []
+
+
+def test_029_atajo_de_apagado(studio, monkeypatch):
+    import time as _t
+    apagado = []
+    monkeypatch.setattr(studio, "power_off", lambda: apagado.append(1))
+    studio.cfg.data["power_shortcut"].update({"kind": "midi", "type": "note", "ch": 0, "num": 96, "hold_s": 0.5})
+    studio.on_midi({"src": (20, 0), "type": "note_on", "ch": 0, "num": 96, "val": 100})
+    _t.sleep(0.1)
+    studio.on_midi({"src": (20, 0), "type": "note_off", "ch": 0, "num": 96, "val": 0})   # suelta antes: no apaga
+    _t.sleep(0.6)
+    assert apagado == []
+    studio.on_midi({"src": (20, 0), "type": "note_on", "ch": 0, "num": 96, "val": 100})
+    _t.sleep(0.9)
+    assert apagado == [1]
+    # la tecla elegida no suena: el router la deja fuera
+    from midistudio import synth
+    rules = synth.build_router_rules([{"in": 0, "out": 0, "lo": 0, "hi": 127}], [{}] * 16, skip=studio.button_notes())
+    assert "router_par1 0 95 1 0" in rules and "router_par1 97 127 1 0" in rules
+
+
+def test_029_arranque_rapido(tmp_path):
+    import subprocess
+    boot = tmp_path / "boot"
+    boot.mkdir()
+    (boot / "config.txt").write_text("auto_initramfs=1\n[all]\n")
+    (boot / "cmdline.txt").write_text("console=tty1 root=PARTUUID=x rootwait\n")
+    (boot / "tamanos.txt").write_text("x")
+    (boot / "RP-SISTEMAS").mkdir()
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "systemctl").write_text("#!/bin/sh\nexit 1\n")
+    (fake / "systemctl").chmod(0o755)
+    env = dict(os.environ, PATH=f"{fake}:{os.environ['PATH']}")
+    script = os.path.join(ROOT, "rootfs/usr/local/sbin/rp-arranque-rapido")
+    for _ in range(2):                                     # dos veces: la segunda no repite nada
+        subprocess.run(["bash", script, "--boot", str(boot)], check=True, env=env, capture_output=True)
+    cfg = (boot / "config.txt").read_text()
+    assert "auto_initramfs=0" in cfg and cfg.count("disable_splash=1") == 1 and "boot_delay=0" in cfg
+    cmd = (boot / "cmdline.txt").read_text()
+    assert cmd.count("quiet") == 1 and "loglevel=3" in cmd and cmd.count("video=HDMI-A-1:640x480@60") == 1
+    assert not (boot / "tamanos.txt").exists() and not (boot / "RP-SISTEMAS").exists()

@@ -9,7 +9,7 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "midistudio"))
 
-from midistudio import recorder  # noqa: E402
+from midistudio import midifile as recorder  # noqa: E402
 from midistudio.chord import detect_chord  # noqa: E402
 from midistudio.transport import Transport  # noqa: E402
 from midistudio.config import Config  # noqa: E402
@@ -24,12 +24,13 @@ from midistudio.ui import solve_calibration  # noqa: E402
 def st():
     d = tempfile.mkdtemp()
     cfg = Config(os.path.join(d, "config.json"))
+    cfg.data["transpose"] = 0            # las pruebas parten sin transposición
     cfg.data["panel"]["buzzer"]["enabled"] = True
     cfg.data["panel"]["nav_hold_ms"] = 80
     cfg.data["panel"]["wifi_hold_ms"] = 80
     cfg.data["joystick"].update(repeat_first_ms=60, repeat_ms=40)
     s = Studio(cfg, sf_dir=os.path.join(d, "sf"))
-    s.recorder.dir = os.path.join(d, "rec")
+    s.multi.root = os.path.join(d, "mp")
     s.looper.dir = os.path.join(d, "loops")
     s.sampler.dir = os.path.join(d, "kits")
     s.cfg.save = lambda *a, **k: None
@@ -48,7 +49,7 @@ def test_shift_and_ctrl_do_nothing_alone(st):
     press(st, "shift")
     press(st, "ctrl")
     assert st.ui.screen == "home"
-    assert not st.recorder.active
+    assert not st.multi.active
 
 
 def test_function_buttons_follow_the_mode(st):
@@ -82,7 +83,7 @@ def test_buttons_are_ignored_while_a_screen_is_open(st):
     st.ui.open("effects")
     press(st, "f1")
     assert st.ui.screen == "effects"
-    assert not st.recorder.active
+    assert not st.multi.active
 
 
 def test_shift_hold_toggles_joystick_navigation(st):
@@ -356,27 +357,31 @@ def test_ring_fraction(st):
     assert sum(1 for i in ring if f[i][0] > 20) == len(ring) // 2
 
 
-# --- grabador -----------------------------------------------------------------------
-def test_recorder_writes_valid_midi_in_any_mode(st):
+# --- multipistas -----------------------------------------------------------------------
+def test_multipistas_records_from_any_mode_and_exports_midi(st):
     st.set_panel_mode("looper", quiet=True)
-    st.do("rec_toggle")
-    assert st.recorder.active
+    st.do("rec_toggle")                                   # pasa al Multipistas y el plato 1 espera la primera nota
+    assert st.pmode == "recorder" and st.multi.state == "armed"
     st.on_midi({"src": (0, 0), "type": "note_on", "num": 60, "val": 100, "ch": 0})
     time.sleep(0.05)
     st.on_midi({"src": (0, 0), "type": "note_off", "num": 60, "val": 0, "ch": 0})
     st.do("rec_toggle")
-    files = st.recorder.files()
-    assert len(files) == 1
-    data = open(os.path.join(st.recorder.dir, files[0]["name"]), "rb").read()
+    p = st.multi.platos[0]
+    assert p.kind == "midi" and len(p.events) == 2
+    assert os.path.isfile(st.multi._file(0, "json"))      # guardado en la microSD al terminar
+    st.multi._export("midi", None)
+    mid = [f for f in st.multi.exported() if f.endswith(".mid")]
+    data = open(os.path.join(st.multi.project_dir(), "exportado", mid[0]), "rb").read()
     assert data[:4] == b"MThd" and b"MTrk" in data
     assert struct.unpack(">H", data[12:14])[0] == recorder.PPQ
-    assert b"\x90\x3c\x64" in data and b"\x80\x3c\x00" in data
+    assert b"\x3c\x64" in data
 
 
-def test_recorder_ignores_empty_take(st):
+def test_multipistas_ignores_empty_take(st):
     st.do("rec_toggle")
-    st.do("rec_toggle")
-    assert st.recorder.files() == []
+    st.do("rec_toggle")                                   # segundo toque: graba ya
+    st.do("rec_toggle")                                   # tercero: para (sin notas no se guarda)
+    assert st.multi.platos[0].empty and st.multi.state == "idle"
 
 
 def test_vlq():
@@ -452,16 +457,23 @@ def test_web_virtual_button_and_screen(client, st):
     assert st.pmode == "styles"
 
 
-def test_web_recordings(client, st):
+def test_web_multipistas_projects_and_export(client, st, monkeypatch):
     st.do("rec_toggle")
     st.on_midi({"src": (0, 0), "type": "note_on", "num": 60, "val": 100, "ch": 0})
     st.do("rec_toggle")
-    files = client.get("/api/recordings").get_json()
-    assert len(files) == 1
-    r = client.get("/api/recordings/" + files[0]["name"])
-    assert r.data[:4] == b"MThd"
-    assert client.delete("/api/recordings/" + files[0]["name"]).get_json()["ok"]
-    assert client.get("/api/recordings").get_json() == []
+    projects = client.get("/api/recordings").get_json()
+    assert [p["name"] for p in projects] == ["Cancion 1"] and projects[0]["open"]
+    assert client.post("/api/multipistas/nuevo", json={"name": "Tema 2"}).get_json()["ok"]
+    assert st.multi.project == "Tema 2" and st.multi.platos[0].empty
+    assert client.post("/api/multipistas/abrir", json={"name": "Cancion 1"}).get_json()["ok"]
+    assert st.multi.platos[0].kind == "midi"
+    assert client.post("/api/multipistas/bpm", json={"bpm": 90}).get_json()["state"]["bpm"] == 90
+    st.multi._export("midi", None)
+    name = [f for f in st.multi.exported() if f.endswith(".mid")][0]
+    assert client.get("/api/multipistas/archivo/" + name).data[:4] == b"MThd"
+    assert client.post("/api/multipistas/borrar", json={"name": "Tema 2"}).status_code == 400   # pide confirmar
+    assert client.post("/api/multipistas/borrar", json={"name": "Tema 2", "confirmar": "Tema 2"}).get_json()["ok"]
+    assert [p["name"] for p in client.get("/api/recordings").get_json()] == ["Cancion 1"]
 
 
 def test_any_button_cancels_calibration(st):

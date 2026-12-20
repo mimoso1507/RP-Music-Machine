@@ -105,6 +105,8 @@ async function poll() {
     const ab = $("#audio-badge");
     ab.textContent = s.audio_ok ? (s.card || "Audio OK") : "Sin tarjeta de audio";
     ab.className = "badge " + (s.audio_ok ? "ok" : "bad");
+    if (s.audio_ok && poll.audioWas === false && typeof renderChannels === "function") renderChannels();  // vuelven los nombres
+    poll.audioWas = !!s.audio_ok;
     $("#transpose-val").textContent = (s.transpose > 0 ? "+" : "") + s.transpose;
     renderMidi(s.midi);
     mixerStatus(s);
@@ -168,29 +170,53 @@ function renderSoundfonts() {
 }
 
 $("#sf-file").addEventListener("change", (e) => {
+  // 0.29.0: el archivo se manda tal cual (sin formulario) y la RP lo escribe directo en la microSD
   const file = e.target.files[0];
   if (!file) return;
-  const fd = new FormData();
-  fd.append("file", file);
   const xhr = new XMLHttpRequest();
   const bar = $("#upload-progress");
+  const txt = $("#upload-text");
+  const mb = (n) => (n / 1048576).toFixed(1);
+  let last = Date.now();
   bar.classList.remove("hidden");
-  xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) bar.firstElementChild.style.width = (100 * ev.loaded / ev.total) + "%"; };
-  xhr.onload = async () => {
+  bar.firstElementChild.style.width = "0%";
+  if (txt) txt.textContent = `Subiendo ${file.name}: 0 de ${mb(file.size)} MB`;
+  const stall = setInterval(() => {            // 90 s sin avanzar = conexión perdida: se avisa en lugar de quedarse
+    if (Date.now() - last > 90000) { clearInterval(stall); xhr.abort(); }
+  }, 5000);
+  const done = (msg) => {
+    clearInterval(stall);
     bar.classList.add("hidden");
+    if (txt) txt.textContent = "";
     e.target.value = "";
-    if (xhr.status === 200) { toast("SoundFont subido"); await loadConfig(); }
-    else toast("No se pudo subir el archivo");
+    toast(msg);
   };
-  xhr.onerror = () => { bar.classList.add("hidden"); toast("Error de conexión al subir"); };
-  xhr.open("POST", "/api/soundfonts");
-  xhr.send(fd);
+  xhr.upload.onprogress = (ev) => {
+    last = Date.now();
+    const total = ev.lengthComputable ? ev.total : file.size;
+    bar.firstElementChild.style.width = (100 * ev.loaded / total) + "%";
+    if (txt) txt.textContent = `Subiendo ${file.name}: ${mb(ev.loaded)} de ${mb(total)} MB (${Math.floor(100 * ev.loaded / total)} %)`
+      + (ev.loaded >= total ? " · guardando en la microSD…" : "");
+  };
+  xhr.onload = async () => {
+    let r = {};
+    try { r = JSON.parse(xhr.responseText); } catch (_) {}
+    if (xhr.status === 200) { done("SoundFont subido"); await loadConfig(); }
+    else done(r.error || `No se pudo subir el archivo (error ${xhr.status})`);
+  };
+  xhr.onerror = () => done("Se perdió la conexión con la RP al subir");
+  xhr.onabort = () => done("La subida no avanzaba desde hace 90 s: se canceló. Revisa el Wi-Fi y prueba otra vez.");
+  xhr.open("PUT", "/api/soundfonts/subir?name=" + encodeURIComponent(file.name));
+  xhr.setRequestHeader("Content-Type", "application/octet-stream");
+  xhr.send(file);
 });
 
 // ---------- canales ----------
 async function instruments(sf) {
-  if (!instCache[sf]) instCache[sf] = await api(`/api/soundfonts/${encodeURIComponent(sf)}/instruments`);
-  return instCache[sf];
+  if (instCache[sf] && instCache[sf].length) return instCache[sf];
+  const list = await api(`/api/soundfonts/${encodeURIComponent(sf)}/instruments`);
+  if (list && list.length) instCache[sf] = list;       // una lista vacía (sintetizador apagado) no se guarda
+  return list || [];
 }
 
 function renderChannels() {
@@ -582,10 +608,12 @@ async function loadRecs() {
   const box = $("#rec-list");
   const list = await api("/api/recordings");
   box.innerHTML = "";
-  if (!list.length) box.append(el("p", { class: "hint" }, "Todavía no hay grabaciones. Graba desde la pestaña Grabador o con el botón Grabar de la pantallita."));
-  for (const f of list) box.append(el("div", { class: "item" }, el("div", { class: "grow" }, el("b", {}, f.name), el("small", {}, ` ${f.kb} KB`)),
-    el("a", { href: `/api/recordings/${f.name}`, class: "small", download: f.name }, "Bajar"),
-    el("button", { class: "small danger", onclick: () => api(`/api/recordings/${f.name}`, undefined, "DELETE").then(loadRecs) }, "Borrar")));
+  if (!list.length) box.append(el("p", { class: "hint" }, "Todavía no hay proyectos. Graba en la pestaña Multipistas o en la pantallita."));
+  for (const f of list) box.append(el("div", { class: "item" }, el("div", { class: "grow" }, el("b", {}, f.name), el("small", {}, f.open ? " · abierto" : "")),
+    el("button", { class: "small primary", onclick: async () => {
+      await api("/api/multipistas/abrir", { name: f.name });
+      $('#tabs button[data-tab="multipistas"]').click();
+    } }, "Abrir en Multipistas")));
 }
 setInterval(() => {
   if (document.hidden || !$("#panel").classList.contains("on")) return;
@@ -602,7 +630,7 @@ poll();
 setInterval(() => { if (!document.hidden) poll(); }, 1500);
 
 // ---------- asignaciones directas por modo ----------
-const MODE_NAMES = { "*": "Todos los modos", synth: "Sintetizador", styles: "Estilos", looper: "Looper", sampler: "Sampler", recorder: "Grabador" };
+const MODE_NAMES = { "*": "Todos los modos", synth: "Sintetizador", styles: "Estilos", looper: "Looper", sampler: "Sampler", recorder: "Multipistas" };
 function renderDirect() {
   const box = $("#dir-list");
   if (!box) return;

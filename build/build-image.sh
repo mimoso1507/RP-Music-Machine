@@ -95,15 +95,9 @@ done
 log "Configurando el sistema (ARM64 emulado, tarda un rato)"
 chroot "$MNT" /bin/bash /tmp/setup-in-chroot.sh
 
-# --- 4b. Multiarranque: RP MIDI Studio ocupa 32 GB; el resto queda libre para los demás sistemas --------
-# El «firstboot» de Raspberry Pi OS agranda la raíz hasta el final de la tarjeta: se le pone un tope.
-FB="$MNT/usr/lib/raspberrypi-sys-mods/firstboot"
-if [ -f "$FB" ] && grep -q 'TARGET_END=$((ROOT_DEV_SIZE - 1))' "$FB"; then
-    sed -i 's|TARGET_END=$((ROOT_DEV_SIZE - 1))|TARGET_END=$((ROOT_DEV_SIZE - 1)); RP_MAX=$((34359738368 / 512 + 1048576)); [ "$TARGET_END" -gt "$RP_MAX" ] \&\& TARGET_END=$RP_MAX|' "$FB"
-    grep -n 'RP_MAX' "$FB"
-fi
+# --- 4b. Raíz a toda la microSD ----------------------------------------------
 # Raspberry Pi OS Trixie agranda la raíz desde el initramfs con «resize» en cmdline.txt: se quita y
-# rp-resize.service la agranda solo hasta 32 GB.
+# rp-resize.service la agranda a toda la microSD en el primer arranque.
 sed -i 's/ resize\b//' "$MNT/boot/firmware/cmdline.txt"
 chroot "$MNT" systemctl enable rp-resize.service
 
@@ -128,24 +122,6 @@ dtoverlay=gpio-shutdown,gpio_pin=3,active_low=1,gpio_pull=up
 # Bluetooth interno siempre apagado: el Bluetooth va por el dongle USB (TP-Link UB500)
 dtoverlay=disable-bt
 EOF
-# Tamaños de los sistemas: se pueden cambiar en la PC después de quemar, antes del primer arranque.
-cat > "$BOOT/tamanos.txt" <<'EOF'
-# RP MIDI Studio: que sistemas se instalan solos y de que tamano (GB).
-# Edita este archivo DESPUES de quemar la microSD y ANTES de ponerla en la Raspberry.
-# Quita el # de la linea que quieras cambiar y escribe el numero de GB, o "no" para no instalar ese sistema
-# (por ejemplo escritorio=no). Lo que no se instala se guarda y se puede instalar despues en Ajustes > Sistemas.
-# Con la pantallita conectada, al primer arranque tambien salen casillas para elegir (1 minuto).
-# Si no cambias nada: RP MIDI Studio usa la cuarta parte de la microSD y Batocera lo que sobra
-# (Escritorio y Kodi, si vienen: menos de 200 GB = 16 / 8; de 200 GB o mas = 32 / 16).
-# Despues del primer arranque ya no sirve cambiar los tamanos (las particiones ya estan hechas).
-# Imagen normal (solo RP MIDI Studio, sin otros sistemas): RP MIDI Studio usa toda la microSD.
-#midistudio=32
-#escritorio=16
-#kodi=8
-#batocera=80
-EOF
-sed -i 's/$/\r/' "$BOOT/tamanos.txt"
-
 # Desde la 0.21.0 una sola imagen sirve para la organeta y para la caja completa: el perfil se cambia en
 # Ajustes (el DAC, la pantalla y el botón quedan activados; si no están conectados no molestan).
 CMD="$(head -n1 "$BOOT/cmdline.txt")"
@@ -156,8 +132,6 @@ CMD="$(echo "$CMD" | sed -E 's/console=(serial0|ttyAMA0|ttyS0),[0-9]+ ?//g')"
 echo "$CMD" > "$BOOT/cmdline.txt"
 cat "$BOOT/cmdline.txt"
 cp "$ROOT/docs/LEEME-primero.txt" "$BOOT/LEEME-midistudio.txt"
-# Carpeta para dejar imágenes de otros sistemas (Escritorio, Batocera, Kodi) desde la PC
-mkdir -p "$BOOT/RP-MIDI/sistemas"
 # El firmware de las Pico queda en la partición visible desde Windows
 mkdir -p "$BOOT/pico-firmware" && cp "$ROOT"/docs/pico/* "$BOOT/pico-firmware/"
 

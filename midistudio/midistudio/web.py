@@ -65,14 +65,17 @@ def system_lines(studio):
     import shutil
     cfg = studio.cfg
     out = []
+    secs = getattr(studio, "first_sound_s", None)
+    if secs:
+        out.append(f"✔ Arranque: el sonido quedó listo a los {secs} s de encender la RP.")
     found = getattr(studio, "power_button_found", None)
     presses = getattr(studio, "power_presses", 0)
     if found is False:
         out.append("✘ Botón de encendido (GPIO3): el sistema no lo tiene registrado (falta la línea gpio-shutdown en "
                    "config.txt).")
     elif found:
-        out.append(f"✔ Botón de encendido (GPIO3) listo: apretado {presses} veces desde que arrancó. Si lo aprietas "
-                   "y no sube, el botón no llega al pin 5 (GPIO3).")
+        out.append(f"✔ Botón de encendido (GPIO3) listo: apretado {presses} veces desde que arrancó. "
+                   "Para verlo en vivo: Inicio → Sistema → Probar botones.")
     disp = studio.display
     if not cfg["display"].get("enabled"):
         out.append("✘ Pantallita desactivada (Panel → Qué hardware tiene tu RP).")
@@ -364,7 +367,8 @@ def rp_commands(studio):
 
 def rp_options(studio, device):
     """Las opciones de arranque de FluidSynth de la RP, sin consola TCP (para correrlo aparte)."""
-    cmd = studio.synth.command_line(device)[1:]
+    cmd = studio.synth.command_line(device)
+    cmd = cmd[cmd.index("fluidsynth") + 1:]                 # sin «taskset -c …» ni el nombre del programa
     out, i = [], 0
     while i < len(cmd):
         if cmd[i] in ("-is", "-s", "-i"):
@@ -761,6 +765,45 @@ def create_app(studio):
         studio.note(f"SoundFont subido: {name}")
         return ok(name=name)
 
+    @app.put("/api/soundfonts/subir")
+    def upload_sf_raw():
+        """Subida en flujo (0.29.0): el archivo va directo a la microSD mientras llega, en pedazos de 1 MB, sin
+        pasar por el lector de formularios ni copiarse dos veces."""
+        import shutil
+        name = safe_name(request.args.get("name", ""))
+        if not name.lower().endswith(SF_EXT):
+            return jsonify(ok=False, error="Sube un archivo .sf2 o .sf3"), 400
+        size = request.content_length or 0
+        if size > sf_mb * 1024 * 1024:
+            return jsonify(ok=False, error=f"El SoundFont pesa más de {sf_mb} MB"), 413
+        free = shutil.disk_usage(studio.sf_dir).free
+        if size + 50 * 1024 * 1024 > free:
+            return jsonify(ok=False, error=f"No hay espacio en la microSD (quedan {free // 1048576} MB)"), 507
+        dest = os.path.join(studio.sf_dir, name)
+        tmp = dest + ".subiendo"
+        got = 0
+        try:
+            with open(tmp, "wb") as f:
+                while True:
+                    chunk = request.stream.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    got += len(chunk)
+            if size and got != size:
+                raise OSError(f"llegaron {got // 1048576} de {size // 1048576} MB")
+            os.replace(tmp, dest)
+        except OSError as e:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            return jsonify(ok=False, error=f"La subida se cortó: {e}"), 500
+        studio.synth.inst_cache.pop(dest, None)
+        studio.synth.unload_sf(dest)
+        studio.note(f"SoundFont subido: {name} ({got // 1048576} MB)")
+        return ok(name=name)
+
     @app.delete("/api/soundfonts/<name>")
     def delete_sf(name):
         name = os.path.basename(name)
@@ -845,6 +888,39 @@ def create_app(studio):
         studio.inject_midi(str(b.get("device", "teléfono")), ev, bool(b.get("play", True)))
         return ok()
 
+    @app.get("/api/botones")
+    def botones():
+        return jsonify(botones=studio.buttons_live())
+
+    @app.get("/api/apagado")
+    def get_apagado():
+        return jsonify(studio.power_sc.view())
+
+    @app.post("/api/apagado")
+    def set_apagado():
+        b = body()
+        c = cfg.data["power_shortcut"]
+        if b.get("borrar"):
+            c.update({"kind": "", "key": "", "device": "", "num": 0})
+        else:
+            kind = b.get("kind", c.get("kind", ""))
+            if kind not in ("", "key", "midi"):
+                return jsonify(ok=False, error="tipo desconocido"), 400
+            c["kind"] = kind
+            for k in ("key", "device"):
+                if k in b:
+                    c[k] = str(b[k])[:80]
+            if "type" in b and b["type"] in ("note", "cc", "pc"):
+                c["type"] = b["type"]
+            for k, lo, hi in (("ch", 0, 16), ("num", 0, 127)):
+                if k in b:
+                    c[k] = int(num(b[k], lo, hi, int))
+            if "hold_s" in b:
+                c["hold_s"] = float(num(b["hold_s"], 0.5, 15, float))
+        studio.apply_router()                  # la tecla MIDI elegida deja de sonar (o vuelve a sonar)
+        cfg.save()
+        return ok(**studio.power_sc.view())
+
     @app.post("/api/learn")
     def learn():
         kind = body().get("kind", "midi")
@@ -898,12 +974,14 @@ def create_app(studio):
             x.get("type") == m.get("type") and x.get("num") == m.get("num") and x.get("device") == m.get("device"))]
         cfg.data["direct"].append(m)
         cfg.save()
+        studio.apply_router()                     # la tecla MIDI del atajo deja de sonar en su modo
         return ok(mapping=m)
 
     @app.delete("/api/direct/<mid>")
     def del_direct(mid):
         cfg.data["direct"] = [m for m in cfg["direct"] if m["id"] != mid]
         cfg.save()
+        studio.apply_router()
         return ok()
 
     @app.post("/api/hid/key")
@@ -1068,17 +1146,9 @@ def create_app(studio):
 
     @app.get("/api/recordings")
     def recordings():
-        return jsonify(studio.recorder.files())
-
-    @app.get("/api/recordings/<name>")
-    def recording_get(name):
-        name = os.path.basename(name)
-        return send_from_directory(studio.recorder.dir, name, as_attachment=True)
-
-    @app.delete("/api/recordings/<name>")
-    def recording_delete(name):
-        studio.recorder.delete(name)
-        return ok()
+        """Proyectos del Multipistas (reemplaza la lista de tomas del Grabador viejo)."""
+        mp = studio.multi
+        return jsonify([{"name": n, "open": n == mp.project} for n in mp.projects()])
 
     @app.post("/api/note")
     def note():
@@ -1181,20 +1251,17 @@ def create_app(studio):
 
     @app.post("/api/files/midi/<path:name>/play")
     def files_midi_play(name):
-        """Reproduce un .mid de la carpeta midi con el Grabador (se copia a las tomas y se abre)."""
-        import shutil
-        from .recorder import safe_base
+        """Abre un .mid de la carpeta midi como proyecto del Multipistas (una pista por plato) y lo reproduce."""
         p = filesmod.path_of("midi", name)
         if not p:
             return jsonify(ok=False, error="No existe"), 404
-        base = safe_base(os.path.splitext(os.path.basename(p))[0]) or "midi"
-        os.makedirs(studio.recorder.dir, exist_ok=True)
-        shutil.copyfile(p, os.path.join(studio.recorder.dir, base + ".mid"))
         try:
-            studio.recorder.load(base)
-        except (OSError, ValueError, IndexError):
-            return jsonify(ok=False, error="No se pudo abrir ese archivo MIDI"), 400
-        studio.recorder.play()
+            base = studio.multi.import_midi(p)
+        except (OSError, ValueError, IndexError) as e:
+            return jsonify(ok=False, error=f"No se pudo abrir ese archivo MIDI: {e}"), 400
+        if studio.pmode != "recorder" and studio.mode_allowed("recorder"):
+            studio.set_panel_mode("recorder")
+        studio.multi.play()
         return ok(name=base)
 
     @app.get("/api/files/<kind>/<path:name>")

@@ -1,4 +1,4 @@
-"""Lógica de los cinco modos (estilos, looper, sampler, grabador y extras del sintetizador).
+"""Lógica de los cinco modos (estilos, looper, sampler, multipistas y extras del sintetizador).
 
 Es un mixin de Studio: reúne las acciones de los botones y conecta los motores entre sí
 (transporte compartido, captura de audio, arpegiador, metrónomo).
@@ -8,10 +8,10 @@ import os
 import threading
 import time
 
-from . import arp as arpmod, audioio, chord as chordmod, looper as loopmod, sampler as sampmod
+from . import arp as arpmod, audioio, chord as chordmod, looper as loopmod, multipistas as mpmod, sampler as sampmod
 from . import hardware, stylefile
-from .config import KIT_DIR, LOOP_DIR, SAMPLE_DIR, STYLE_DIR
-from .recorder import GRIDS, Recorder, safe_base
+from .midiclock import ClockFollower
+from .config import KIT_DIR, LOOP_DIR, MP_DIR, REC_DIR, SAMPLE_DIR, STYLE_DIR
 from .styleplayer import CH_NAMES, StylePlayer
 from .styles import MAINS, StyleState
 from .transport import SUBS, Transport
@@ -60,13 +60,16 @@ ACTIONS_MODES = {
     "pad_next": "Sampler: pad siguiente", "pad_prev": "Sampler: pad anterior", "pad_group": "Sampler: grupo de corte",
     "pad_tune_up": "Sampler: afinar +", "pad_tune_down": "Sampler: afinar -", "pad_quant": "Sampler: cuantización",
     "kit_next": "Sampler: kit siguiente", "kit_prev": "Sampler: kit anterior", "kit_save": "Sampler: guardar kit",
-    # grabador
-    "rec_play": "Grabador: reproducir", "rec_stop_play": "Grabador: parar reproducción",
-    "rec_overdub": "Grabador: sobregrabar pista", "rec_marker": "Grabador: marcador", "rec_count_in": "Grabador: cuenta previa",
-    "rec_click": "Grabador: clic", "rec_audio": "Grabador: audio de la tarjeta", "rec_quantize": "Grabador: cuantización de inicio",
-    "rec_quantize_now": "Grabador: cuantizar notas", "rec_punch": "Grabador: punch in/out", "rec_track_mute": "Grabador: silenciar pista",
-    "rec_render": "Grabador: convertir a WAV", "rec_delete": "Grabador: borrar", "rec_new": "Grabador: proyecto nuevo",
-    "rec_prev": "Grabador: toma anterior", "rec_next": "Grabador: toma siguiente",
+    # multipistas
+    **{f"mp_{i}": f"Multipistas: plato {i}" for i in range(1, 10)},
+    "mp_play": "Multipistas: reproducir / pausa", "mp_stop": "Multipistas: stop (vuelve al inicio)",
+    "mp_next": "Multipistas: plato siguiente", "mp_prev": "Multipistas: plato anterior",
+    "mp_mute": "Multipistas: MUTE del plato elegido", "mp_solo": "Multipistas: SOLO del plato elegido",
+    "mp_undo": "Multipistas: deshacer la última toma", "mp_click": "Multipistas: clic sí/no",
+    "mp_count_in": "Multipistas: cuenta previa", "mp_monitor": "Multipistas: escuchar la voz sí/no",
+    "mp_bpm_up": "Multipistas: BPM +1", "mp_bpm_down": "Multipistas: BPM -1", "mp_export": "Multipistas: exportar todo",
+    "mp_new": "Multipistas: proyecto nuevo", "mp_project_next": "Multipistas: proyecto siguiente",
+    "mp_project_prev": "Multipistas: proyecto anterior", "mp_config": "Multipistas: opciones del plato elegido",
     # sintetizador
     "arp_toggle": "Arpegiador sí/no", "arp_pattern": "Arpegiador: patrón", "arp_rate": "Arpegiador: velocidad",
     "arp_octaves": "Arpegiador: octavas", "arp_hold": "Arpegiador: mantener", "metro_toggle": "Metrónomo sí/no",
@@ -91,13 +94,13 @@ class ModesMixin:
         self.style.on_start = self._style_started
         self.transport.listeners.append(self._on_tick)
         self.capture = None
-        rc = cfg["recorder"]
-        self.recorder = Recorder(self.rec_dir, self.transport, self.synth)
-        self.recorder.on_click = self._click
-        self.recorder.on_state = self._engine_changed
-        self.recorder.sf_paths = self._used_sf_paths
-        self.recorder.voice_of = self._voice_of
-        self.player.tap = self.recorder.tap
+        self.multi = mpmod.Multipistas(MP_DIR, self.synth, self.transport)
+        self._init_multi()
+        # Reloj MIDI de la Yamaha (si lo manda): el metrónomo y los LEDs siguen su tempo y su tiempo
+        self.midi_clock = ClockFollower(self.transport)
+        self.midi_clock.enabled = bool(cfg["metronome"].get("seguir_reloj", True))
+        self.midi_clock.on_bpm = self._clock_bpm
+        self.midi_clock.on_stop = self._maybe_stop_transport
         self.looper = loopmod.Looper(LOOP_DIR, self.transport, self.synth)
         self.looper.on_click = self._click
         self.looper.on_state = self._engine_changed
@@ -117,11 +120,7 @@ class ModesMixin:
 
     def apply_mode_config(self):
         c = self.cfg
-        rc, lc, sc = c["recorder"], c["looper"], c["sampler"]
-        r = self.recorder
-        r.count_in, r.click, r.start_quant = int(rc["count_in"]), bool(rc["click"]), rc["quant"]
-        r.preroll_s, r.audio_in, r.auto_render = float(rc["preroll_s"]), bool(rc["audio_in"]), bool(rc["auto_render"])
-        r.style_rec = bool(rc.get("style_track", True))
+        lc, sc = c["looper"], c["sampler"]
         lp = self.looper
         lp.bars, lp.count_in, lp.default_kind, lp.start_quant = int(lc["bars"]), int(lc["count_in"]), lc["kind"], lc["quant"]
         lp.latency_s = float(lc["latency_ms"]) / 1000
@@ -131,11 +130,77 @@ class ModesMixin:
         a = c["arp"]
         self.arp.configure(a)
         self.arp.on = bool(a["on"])
+        if hasattr(self, "midi_clock"):
+            self.midi_clock.enabled = bool(c["metronome"].get("seguir_reloj", True))
 
     @property
     def rec_dir(self):
-        from .config import REC_DIR
         return REC_DIR
+
+    # --- multipistas -------------------------------------------------------------------
+    def _init_multi(self):
+        mp = self.multi
+        mp.sf_path = self.sf_path
+        mp.transpose = lambda: self.cfg["transpose"]
+        mp.get_capture = self._mp_capture
+        mp.on_state = self._multi_changed
+        mp.mic_card = self._mic_card
+        mp.out_card = lambda: self.card
+        self._mp_sel = None
+
+    def start_multi(self):
+        """Abre el proyecto del Multipistas (y una sola vez pasa las tomas del Grabador viejo a proyectos)."""
+        mp = self.multi
+        try:
+            n = mp.import_old(REC_DIR)
+            if n:
+                self.note(f"Multipistas: {n} toma(s) del Grabador viejo pasaron a proyectos")
+        except Exception:
+            log.exception("No se pudieron importar las tomas del Grabador viejo")
+        try:
+            mp.open(self.cfg["multipistas"].get("proyecto") or None)
+        except Exception:
+            log.exception("No se pudo abrir el proyecto del Multipistas")
+
+    def _mp_capture(self):
+        try:
+            cap = self.get_capture()
+        except Exception:
+            return None
+        return cap
+
+    def _mic_card(self):
+        dev = self.cfg["audio_in"].get("device") or ""
+        for c in hardware.capture_cards():
+            if not dev or f"CARD={c['id']}," in dev:
+                return c
+        return None
+
+    def _clock_bpm(self, bpm):
+        """El tempo del reloj de la Yamaha pasa al Multipistas (si no está grabando ni sonando)."""
+        mp = self.multi
+        if mp.state == "idle" and not mp.playing and round(bpm) != round(mp.bpm) and mp.project:
+            mp.bpm = float(round(bpm))
+            try:
+                mp.save_meta()
+            except OSError:
+                pass
+        self.ui.dirty = True
+
+    def _mp_src(self):
+        """Canal (1-16) del teclado que graba el Multipistas: el de la primera zona, o el 1."""
+        z = self.cfg["zones"]
+        return (int(z[0].get("in", 0)) if z else 0) or 1
+
+    def _multi_changed(self):
+        mp = self.multi
+        if mp.project and self.cfg["multipistas"].get("proyecto") != mp.project:
+            self.cfg.data["multipistas"]["proyecto"] = mp.project
+            self.cfg.save()
+        if self.pmode == "recorder" and self._mp_sel != (mp.sel, mp.want_kind(mp.sel), mp.platos[mp.sel].bank):
+            self._mp_sel = (mp.sel, mp.want_kind(mp.sel), mp.platos[mp.sel].bank)
+            self.apply_router()                   # el teclado suena con el instrumento del plato elegido
+        self._engine_changed()
 
     def get_capture(self):
         """Entrada de audio de la tarjeta USB (se crea al primer uso)."""
@@ -150,7 +215,7 @@ class ModesMixin:
                     dev = f"plughw:CARD={self.card['id']},DEV=0"
             self.capture = audioio.Capture(dev or "default", channels=int(ai["channels"]),
                                            latency=float(ai["latency_ms"]) / 1000)
-            for obj in (self.recorder, self.looper, self.sampler):
+            for obj in (self.multi, self.looper, self.sampler):
                 obj.capture = self.capture
             self.looper.input_level = lambda: self.capture.level
         return self.capture
@@ -183,7 +248,8 @@ class ModesMixin:
 
     # --- transporte compartido ---------------------------------------------------
     def _transport_users(self):
-        return (self.style.playing or self.looper.any_playing() or self.recorder.active or self.recorder.playing
+        return (self.style.playing or self.looper.any_playing() or self.multi.active or self.multi.playing
+                or self.midi_clock.playing
                 or self.cfg["metronome"]["on"] or self.arp.running or self.drums.playing)
 
     def _engine_changed(self):
@@ -197,7 +263,6 @@ class ModesMixin:
             self.leds.metro = None
             self.leds.ring_dot = None
             self.leds.ring_cells = None
-            self.recorder.pre.clear()
 
     def _click(self, accent):
         self.buzzer.play("click")
@@ -205,6 +270,8 @@ class ModesMixin:
 
     def _on_tick(self, pos, bar_start):
         self.style.tick(pos, bar_start)
+        if self.multi.state == "rec":
+            self.multi.tick(pos, bar_start)
         n = self.leds.metro_n
         beat, sub = pos // SUBS, pos % SUBS
         idx = pos if n == 8 else beat
@@ -224,9 +291,9 @@ class ModesMixin:
         GRN, RED, ORG, YEL, BLU, WHT = (0, 255, 0), (255, 0, 0), (255, 110, 0), (255, 255, 0), (0, 80, 255), (255, 255, 255)
         out = [None] * 11
         pm = self.pmode
-        rc = self.recorder
+        mp = self.multi
         cfg = self.cfg
-        rec = (RED, False) if rc.active and rc.state == "rec" else (ORG, True) if rc.active else None
+        rec = (RED, False) if mp.state == "rec" else (RED, True) if mp.active else None
         if pm == "synth":
             out[4] = (BLU, False) if cfg["reverb"]["on"] else None
             out[5] = (BLU, False) if cfg["chorus"]["on"] else None
@@ -256,11 +323,12 @@ class ModesMixin:
                 elif self.sampler.pads[i].audio is not None:
                     out[i] = (BLU, False)
         elif pm == "recorder":
-            out[0] = rec
-            out[1] = (GRN, False) if rc.playing else None
-            out[5] = (WHT, False) if rc.click else None
-            out[6] = (BLU, False) if rc.audio_in else None
-            out[9] = (GRN, False) if rc.playing else None
+            for i, p in enumerate(mp.platos):
+                if mp.rec_i == i:
+                    out[i] = rec
+                elif not p.empty:
+                    out[i] = (BLU, False) if not mp.audible(p) else (GRN, False)
+            out[9] = (GRN, False) if mp.playing else None
         return out
 
     def track_leds(self):
@@ -427,7 +495,8 @@ class ModesMixin:
         """Se llama con cada evento de un teclado (no de las Pico)."""
         if ev["type"] == "note_on":
             self.last_note = ev["num"]
-        self.recorder.add(ev)
+        if self.pmode == "recorder" and ev.get("ch", 0) == self._mp_src() - 1:
+            self.multi.note_in(ev)
         if self.pmode == "looper":
             self.looper.add(ev)
         if self.arp.on and ev["type"] in ("note_on", "note_off"):
@@ -442,8 +511,8 @@ class ModesMixin:
             return self._act_loop(action[5:], arg)
         if action.startswith("pad_") or action.startswith("kit_"):
             return self._act_pad(action, arg)
-        if action.startswith("rec_") and action != "rec_toggle":
-            return self._act_rec(action[4:], arg)
+        if action.startswith("mp_"):
+            return self._act_mp(action[3:], arg)
         return self._act_synth(action, arg)
 
     def do_release(self, action, arg):
@@ -667,93 +736,58 @@ class ModesMixin:
         ui.dirty = True
         return True
 
-    # grabador
-    def _act_rec(self, name, arg):
-        r = self.recorder
+    # multipistas
+    def _act_mp(self, name, arg):
+        mp = self.multi
         ui = self.ui
-        rc = self.cfg.data["recorder"]
-        if name == "play":
-            if r.playing:
-                r.stop_play()
-            elif r.tracks or self._pick_take():
-                r.play()
-        elif name == "stop_play":
-            r.stop_play()
-        elif name == "overdub":
-            if r.active:
-                self.do("rec_toggle")
-            else:
-                if not r.tracks:
-                    self._pick_take()
-                if self.recorder.audio_in:
-                    self._ensure_capture()
-                r.start(overdub=True)
-                self.buzzer.play("rec")
-        elif name == "marker":
-            r.add_marker()
-            ui.toast("Marcador")
-        elif name == "count_in":
-            r.count_in = rc["count_in"] = (r.count_in + 1) % 3
-            ui.toast(f"Cuenta previa: {r.count_in} compás(es)")
-        elif name == "click":
-            r.click = rc["click"] = not r.click
-            ui.toast("Clic " + ("sí" if r.click else "no"))
-        elif name == "audio":
-            r.audio_in = rc["audio_in"] = not r.audio_in
-            if r.audio_in:
+        if self.pmode != "recorder":
+            self.set_panel_mode("recorder")
+        sel = clamp(int(arg), 1, mpmod.N_PLATOS) - 1 if arg else mp.sel
+        if name.isdigit():
+            i = clamp(int(name), 1, mpmod.N_PLATOS) - 1
+            if mp.platos[i].kind == "voz" or (mp.platos[i].empty and mp.want_kind(i) == "voz"):
                 self._ensure_capture()
-            ui.toast("Audio de la tarjeta " + ("sí" if r.audio_in else "no"))
-        elif name == "quantize":
-            r.start_quant = rc["quant"] = QUANT_ORDER[(QUANT_ORDER.index(r.start_quant) + 1) % 3]
-            ui.toast("Inicio: " + r.start_quant)
-        elif name == "quantize_now":
-            r.quantize(rc["grid"])
-            ui.toast("Notas cuantizadas " + rc["grid"])
-        elif name == "punch":
-            if r.punch:
-                r.punch = None
-                ui.toast("Punch apagado")
-            else:
-                b = r.pos_beats() if r.active else 0.0
-                r.punch = (b, b + 8 * 4)
-                ui.toast("Punch: 8 compases desde aquí")
-        elif name == "track_mute":
-            if r.tracks:
-                i = clamp(arg - 1, 0, len(r.tracks) - 1) if arg else self.rec_sel % len(r.tracks)
-                r.set_track(i, muted=not r.tracks[i].muted)
-                self.rec_sel = (i + 1) % len(r.tracks)
-        elif name == "render":
-            if r.project:
-                threading.Thread(target=r.render, args=(r.project,), daemon=True).start()
-                ui.toast("Convirtiendo a WAV…")
-        elif name == "delete":
-            if r.project and r.delete(r.project):
-                r.tracks = []
-                ui.toast("Borrado")
+            mp.tap_plato(i)
+        elif name == "play":
+            mp.play_pause()
+        elif name == "stop":
+            mp.stop()
+        elif name in ("next", "prev"):
+            if not mp.active:
+                mp.sel = (mp.sel + (1 if name == "next" else -1)) % mpmod.N_PLATOS
+                mp.on_state()
+        elif name in ("mute", "solo"):
+            mp.toggle(sel, name)
+        elif name == "undo":
+            ui.toast("Toma anterior recuperada" if mp.undo(sel) else "No hay nada que deshacer")
+        elif name == "click":
+            mp.click = not mp.click
+            mp.save_meta()
+            ui.toast("Clic " + ("sí" if mp.click else "no"))
+        elif name == "count_in":
+            mp.count_in = (mp.count_in + 1) % 3
+            mp.save_meta()
+            ui.toast(f"Cuenta previa: {mp.count_in} compás(es)")
+        elif name == "monitor":
+            mp.monitor = not mp.monitor
+            mp.save_meta()
+            ui.toast("Escuchar la voz " + ("sí" if mp.monitor else "no"))
+        elif name in ("bpm_up", "bpm_down"):
+            mp.set_bpm(mp.bpm + (1 if name == "bpm_up" else -1))
+        elif name == "export":
+            ui.toast("Exportando…" if mp.export() else "Ya está exportando")
         elif name == "new":
-            r.tracks, r.project = [], None
-            ui.toast("Proyecto nuevo")
-        elif name in ("prev", "next"):
-            files = r.files()
-            if files:
-                names = [f["name"][:-4] for f in files]
-                i = names.index(r.project) if r.project in names else -1
-                r.load(names[(i + (1 if name == "next" else -1)) % len(names)])
-                ui.toast("Toma: " + r.project)
+            mp.new_project()
+            ui.toast("Proyecto: " + mp.project)
+        elif name in ("project_next", "project_prev"):
+            mp.step_project(1 if name == "project_next" else -1)
+            ui.toast("Proyecto: " + mp.project)
+        elif name == "config":
+            ui.open("mpplato")
         else:
             return False
         ui.dirty = True
         return True
-
-    def _pick_take(self):
-        files = self.recorder.files()
-        if not files:
-            return False
-        try:
-            self.recorder.load(files[0]["name"][:-4])
-            return True
-        except (OSError, ValueError, IndexError):
-            return False
 
     # sintetizador y extras
     def _act_synth(self, action, arg):
@@ -910,8 +944,8 @@ class ModesMixin:
             self.leds.ring_dot = None
             if self.cfg["looper"].get("parar_al_salir", True):
                 self._stop_loops()                 # al salir del Looper se paran (decidido por Ilmer)
-        if self.recorder.active and old == "recorder":
-            pass
+        if old == "recorder":
+            self.multi.stop()                     # al salir se para (lo grabado ya quedó guardado)
         self.apply_router()
         self._maybe_stop_transport()
 
@@ -919,6 +953,18 @@ class ModesMixin:
         """Zonas del router: en el sampler el teclado va al canal del sampler."""
         if self.pmode == "sampler":
             return [{"in": 0, "out": sampmod.CH + 1, "lo": 0, "hi": 127, "tr": 0, "on": True}]
+        if self.pmode == "recorder":
+            # Multipistas: el teclado toca con el instrumento del plato elegido (si es MIDI); los demás canales
+            # de entrada siguen a su canal. La batería no se transpone.
+            mp = self.multi
+            if mp.want_kind(mp.sel) == "midi":
+                p = mp.platos[mp.sel]
+                src = self._mp_src()
+                tr = -int(self.cfg["transpose"]) if p.drums else 0
+                zones = [{"in": src, "out": p.ch + 1, "lo": 0, "hi": 127, "tr": tr, "on": True}]
+                zones += [{"in": c + 1, "out": c + 1, "lo": 0, "hi": 127, "tr": 0, "on": True}
+                          for c in range(16) if c != src - 1]
+                return zones
         la = self.cfg["layer_all"]
         if la["on"]:
             # Lo que entra por el canal «in» se copia a cada canal que suena (sin silenciar, respetando el solo,

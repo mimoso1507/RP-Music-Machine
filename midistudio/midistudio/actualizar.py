@@ -7,7 +7,7 @@ Cada Release `vX.Y.Z` trae, además de la imagen, el paquete del programa
     rootfs/              → / (servicios y scripts del sistema; la red Wi-Fi propia no se toca)
     paquetes.txt         → paquetes de Debian que la versión necesita (se instalan si faltan)
 
-Solo cambia la partición de RP MIDI Studio: los otros sistemas, los presets, SoundFonts,
+Solo cambia la partición de RP MIDI Studio: los presets, SoundFonts,
 grabaciones y ajustes (/var/lib/midistudio) quedan igual. La versión anterior se guarda en
 /opt/midistudio.anterior para poder volver a ella.
 """

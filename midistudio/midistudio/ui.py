@@ -9,14 +9,14 @@ import threading
 
 from PIL import Image, ImageDraw, ImageFont
 
-from . import ui_looper, ui_modes, ui_v21
+from . import ui_looper, ui_modes, ui_multi, ui_v21
 from .styles import LABELS, QUANTIZE_LABELS
 
 log = logging.getLogger("ui")
 
 W, H = 320, 240
 MODES = [("synth", "Sintetizador"), ("styles", "Estilos"), ("looper", "Looper"),
-         ("sampler", "Sampler"), ("recorder", "Grabador")]
+         ("sampler", "Sampler"), ("recorder", "Multipistas")]
 MODE_LABEL = dict(MODES)
 FX = [("reverb", "Reverb"), ("chorus", "Chorus"), ("release", "Release"), ("volume", "Volumen")]
 KEYS = ["ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ0123", "456789_-<>"]   # "_" espacio, "<" borrar, ">" aceptar
@@ -137,13 +137,16 @@ class Ui:
                 self.offset = max(0, self.cursor - 2)
 
     # Pantallas que se cierran tocando el título de arriba
-    BACK_SCREENS = ("save", "load", "mode", "styles", "mixer", "effects", "info", "looptrack", "loopset")
+    BACK_SCREENS = ("save", "load", "mode", "styles", "mixer", "effects", "info", "looptrack", "loopset", "botones",
+                    "mpplato", "mpmas", "mpinst")
 
     def back(self):
         with self.lock:
             if self.screen == "save" and self.phase == "name":
                 self.phase = "slot"
                 self.cursor = self.slot
+            elif self.screen == "mpinst":
+                self._set_screen("mpplato")
             elif self.screen == "music" and self.music_folder is not None:
                 self.music_folder, self.music_offset = None, 0
             elif self.screen != "home":
@@ -151,6 +154,10 @@ class Ui:
             else:
                 self.nav = False
             self.dirty = True
+
+    def back_to(self, name):
+        with self.lock:
+            self._set_screen(name)
 
     def toast(self, text):
         self.msg = text
@@ -225,10 +232,18 @@ class Ui:
         elif sc == "info":
             ws.append(dict(r=(196, 36, 316, 62), kind="button", id="sys:restart_audio", label="Reiniciar sonido",
                            nav=True))
+            ws.append(dict(r=(196, 68, 316, 94), kind="button", id="menu:botones", label="Probar botones",
+                           nav=True))
         elif sc == "looptrack":
             ws = ui_looper.track_widgets(self.s)
         elif sc == "loopset":
             ws = ui_looper.settings_widgets(self.s)
+        elif sc == "mpplato":
+            ws = ui_multi.plato_widgets(self.s, self)
+        elif sc == "mpmas":
+            ws = ui_multi.more_widgets(self.s, self)
+        elif sc == "mpinst":
+            ws = ui_multi.inst_widgets(self.s, self)
         elif sc == "effects":
             fx = self.s.get_fx()
             for i, (k, t) in enumerate(FX):
@@ -315,6 +330,9 @@ class Ui:
         if i.startswith(("lt:", "ls:")):
             ui_looper.activate(self, i)
             return
+        if i.startswith(("mpp:", "mpm:", "mpi:")):
+            ui_multi.activate(self, i)
+            return
         if i == "sys:restart_audio":
             self.s.restart_wanted = True
             self.s.note("Reiniciando el sonido")
@@ -376,22 +394,18 @@ class Ui:
                 self.stage_off_until = time.time() + 120
                 self.dirty = True
                 return
-            if self.screen == "elegir":
-                self._tap_elegir(x, y)
-                return
             if y < 30 and self.screen in self.BACK_SCREENS:
                 self.back()                    # el título «‹ …» de arriba = Volver (ya no hay botones físicos)
                 return
             if self.screen == "sistemas":
-                from . import selector
-                key = selector.hit(self.sys_items, x, y)
+                from . import encendido
+                key = encendido.hit(encendido.ITEMS, x, y)
                 if key == "__cancelar":
                     self.screen = "home"
-                elif key == "midistudio":
-                    self.screen = "home"
                 elif key:
-                    self.alert = ("Cambiando…", [dict(self.sys_items).get(key, key)])
-                    selector.run_choice(key)
+                    self.alert = ("Apagando…" if key == "__apagar" else "Reiniciando…", ["Espera unos segundos"])
+                    self.s.cfg.save_now()
+                    encendido.run_choice(key)
                 self.dirty = True
                 return
             if self.screen == "drums":
@@ -451,6 +465,16 @@ class Ui:
             self.hold["timer"] = threading.Timer(ui_looper.HOLD_S, self._hold_fire, args=(self.hold,))
             self.hold["timer"].daemon = True
             self.hold["timer"].start()
+        elif kind == "mp":
+            # Tocar = grabar / esperar / parar (al soltar); dejar presionado 2 s = opciones del plato
+            i = int(arg)
+            self._cancel_hold()
+            self.hold = {"i": i, "fired": False, "kind": "mp"}
+            self.hold["timer"] = threading.Timer(ui_multi.HOLD_S, self._hold_fire, args=(self.hold,))
+            self.hold["timer"].daemon = True
+            self.hold["timer"].start()
+        elif kind == "mpc":
+            ui_multi.tap_control(self, arg)
         elif kind == "lbtn":
             if arg == "stop":
                 s.do("loop_stop_all")
@@ -475,8 +499,16 @@ class Ui:
             if self.hold is hold and not hold["fired"]:
                 hold["fired"] = True
                 self.hold = None
-                self.s.loop_sel = hold["i"]
-                self.open("looptrack")
+                if hold.get("kind") == "mp":
+                    mp = self.s.multi
+                    if not mp.active:
+                        mp.sel = hold["i"]
+                        mp.on_state()
+                    self.confirm_clear = False
+                    self.open("mpplato")
+                else:
+                    self.s.loop_sel = hold["i"]
+                    self.open("looptrack")
                 self.s.buzzer.play("ok")
 
     def _cancel_hold(self):
@@ -493,7 +525,7 @@ class Ui:
                 return
             self._cancel_hold()
             if not h["fired"]:
-                self.s.do("loop_" + str(h["i"] + 1))
+                self.s.do(("mp_" if h.get("kind") == "mp" else "loop_") + str(h["i"] + 1))
                 self.dirty = True
 
     def drag(self, x, y):
@@ -636,74 +668,14 @@ class Ui:
                       fill=self.U.GREEN if w.get("on") else (40, 44, 58))
 
     def open_system_menu(self):
-        """Botón de encendido con la RP ya prendida: menú Apagar / Reiniciar / cambiar de sistema."""
-        from . import selector, sistemas
-        self.sys_items = [it for it in selector.menu_items(sistemas.load_reg())] + [("__cancelar", "Cancelar")]
+        """Botón de encendido con la RP ya prendida: menú Apagar / Reiniciar / Cancelar."""
         self.stage_off_until = __import__("time").time() + 120
         self.screen = "sistemas"
         self.dirty = True
 
-    # --- primer arranque de la imagen «todo junto»: qué sistemas se instalan -------------------------
-    ELEGIR_OK = (200, 2, 316, 36)          # arriba: la parte de abajo de la pantallita casi no se alcanza
-
-    def ask_systems(self, items, seconds):
-        """items = [(nombre, marcado)]. Muestra las casillas; devuelve la lista marcada al tocar «Instalar»
-        o al pasar «seconds» sin tocar nada (entonces van los que estaban marcados)."""
-        import threading
-        import time
-        self.choose = [[n, bool(on)] for n, on in items]
-        self.choose_until = time.time() + seconds
-        self.choose_done = threading.Event()
-        with self.lock:
-            self.screen = "elegir"
-            self.dirty = True
-        while not self.choose_done.wait(1):
-            if time.time() >= self.choose_until:
-                break
-            self.dirty = True                  # cuenta regresiva
-        with self.lock:
-            self.screen = "home"
-            self.dirty = True
-        return [n for n, on in self.choose if on]
-
-    def _elegir_rows(self):
-        return [(i, (8, 44 + 46 * i, W - 8, 84 + 46 * i)) for i in range(len(self.choose))]
-
-    def _tap_elegir(self, x, y):
-        import time
-        if inside(self.ELEGIR_OK, x, y):
-            self.choose_done.set()
-            return
-        for i, r in self._elegir_rows():
-            if inside(r, x, y):
-                self.choose[i][1] = not self.choose[i][1]
-                self.choose_until = max(self.choose_until, time.time() + 30)   # tocaste algo: más tiempo
-        self.dirty = True
-
-    def _draw_elegir(self, d, info):
-        import time
-        from . import sistemas
-        d.rectangle((0, 0, W, 38), fill=PANEL)
-        d.text((8, 4), "¿Qué instalo?", font=font(16, True), fill=TEXT)
-        left = max(0, int(self.choose_until - time.time()))
-        d.text((8, 22), f"solos en {left} s", font=font(11), fill=DIM)
-        d.rounded_rectangle(self.ELEGIR_OK, 6, fill=self.U.GREEN)
-        d.text(((self.ELEGIR_OK[0] + self.ELEGIR_OK[2]) // 2, 19), "Instalar", font=font(14, True), fill=(0, 0, 0), anchor="mm")
-        for i, r in self._elegir_rows():
-            name, on = self.choose[i]
-            d.rounded_rectangle(r, 6, fill=PANEL)
-            box = (r[0] + 8, r[1] + 8, r[0] + 32, r[1] + 32)
-            d.rounded_rectangle(box, 4, outline=TEXT, width=2, fill=self.U.GREEN if on else None)
-            if on:
-                d.text(((box[0] + box[2]) // 2, (box[1] + box[3]) // 2), "✓", font=font(16, True), fill=(0, 0, 0), anchor="mm")
-            label = sistemas.SYSTEMS[name]["name"].split(" (")[0]
-            gb = sistemas.datos_gb(name)
-            d.text((r[0] + 42, r[1] + 11), fit(label + (f" · {gb} GB" if gb else ""), 28), font=font(14), fill=TEXT)
-        d.text((8, 44 + 46 * len(self.choose) + 4), "Lo que no marques se guarda para después.", font=font(11), fill=DIM)
-
     def _draw_sistemas(self, d, info):
-        from . import selector
-        d._image.paste(selector.draw_menu(self.sys_items, "midistudio", title="Apagar o cambiar"), (0, 0))
+        from . import encendido
+        d._image.paste(encendido.draw_menu(), (0, 0))
 
     def _draw_drums(self, d, info):
         ui_v21.draw_drums(self, d, info)
@@ -716,6 +688,15 @@ class Ui:
 
     def _draw_loopset(self, d, info):
         ui_looper.draw_settings(self, d, info)
+
+    def _draw_mpplato(self, d, info):
+        ui_multi.draw_plato(self, d, info)
+
+    def _draw_mpmas(self, d, info):
+        ui_multi.draw_more(self, d, info)
+
+    def _draw_mpinst(self, d, info):
+        ui_multi.draw_inst(self, d, info)
 
     def _draw_effects(self, d, info):
         self._header(d, "Efectos", info)
@@ -772,6 +753,25 @@ class Ui:
             d.rounded_rectangle(w["r"], 5, fill=PANEL, outline=BLUE, width=1)
             d.text(((w["r"][0] + w["r"][2]) // 2, (w["r"][1] + w["r"][3]) // 2), w["label"], font=font(12, True),
                    fill=TEXT, anchor="mm")
+
+    def _draw_botones(self, d, info):
+        """Probar botones (0.29.0): estado en vivo de cada botón físico de la RP."""
+        self._header(d, "Probar botones", info)
+        d.text((12, 36), "Aprieta cada botón: debe ponerse verde.", font=font(13), fill=DIM)
+        for k, b in enumerate(self.s.buttons_live()):
+            y = 62 + k * 66
+            on = bool(b.get("pressed"))
+            d.rounded_rectangle((8, y, W - 8, y + 58), 8, fill=self.U.GREEN if on else PANEL, outline=BLUE, width=1)
+            col = (0, 0, 0) if on else TEXT
+            d.text((18, y + 6), b["name"], font=font(15, True), fill=col)
+            if not b["found"]:
+                st = "no disponible"
+            elif b.get("pressed") is None:
+                st = "sin lectura"
+            else:
+                st = "APRETADO" if on else "suelto"
+            d.text((18, y + 30), f"{b['pin']} · {st} · {b['count']} veces", font=font(13), fill=col)
+        self.dirty = True                      # se vuelve a dibujar sola mientras estés en esta pantalla
 
     def _draw_calib(self, d, info):
         self._header(d, "Calibrar táctil", info)

@@ -19,6 +19,7 @@ from .v21 import ACTIONS_V21, V21Mixin
 from . import panel30 as panel30mod
 from .tft import Display
 from .ui import MODES, Ui
+from .apagado import PowerShortcut
 from .synth import Synth, build_router_rules
 
 log = logging.getLogger("studio")
@@ -58,8 +59,8 @@ ACTIONS.update({
     "screen_calib": "Pantalla: calibrar táctil",
     "nav_toggle": "Pantalla: navegar con el joystick",
     "metro_visual_toggle": "Metrónomo visual (LEDs) encender/apagar",
-    "panel_mode": "Elegir modo (1 Sintetizador ... 5 Grabador)",
-    "rec_toggle": "Grabar / parar (MIDI a archivo)",
+    "panel_mode": "Elegir modo (1 Sintetizador ... 5 Multipistas)",
+    "rec_toggle": "Multipistas: grabar / parar el plato elegido",
     "style_play": "Estilo: Play / Stop",
     "style_sync": "Estilo: Sync Start",
     "style_main_a": "Estilo: Main A",
@@ -123,6 +124,15 @@ def channel_fx_cmds(i, ch):
     return cmds
 
 
+def boot_seconds(path="/proc/uptime"):
+    """Segundos desde que se encendió la RP."""
+    try:
+        with open(path) as f:
+            return float(f.read().split()[0])
+    except (OSError, ValueError, IndexError):
+        return 0.0
+
+
 def clamp(v, lo, hi):
     return max(lo, min(hi, v))
 
@@ -183,6 +193,7 @@ class Studio(V21Mixin, ModesMixin):
         self.bt = Bluetooth(cfg["bluetooth"]["devices"], self.note)
         self.hid = HidKeys(self.on_key, lambda: cfg["hid"]["enabled"])
         self.monitor = alsaseq.Monitor(self.on_midi)
+        self.power_sc = PowerShortcut(self)
         self.lock = threading.RLock()
 
     # --- registro --------------------------------------------------------
@@ -201,6 +212,11 @@ class Studio(V21Mixin, ModesMixin):
 
     def start(self):
         os.makedirs(self.sf_dir, exist_ok=True)
+        # Primero el sonido (0.29.0): FluidSynth arranca en cuanto aparece la tarjeta, sin esperar al Wi-Fi, la
+        # pantallita ni el Bluetooth.
+        self.started_at = time.time()
+        threading.Thread(target=self._synth_loop, daemon=True, name="synth").start()
+        threading.Thread(target=self._router_loop, daemon=True, name="router").start()
         self._safe("país Wi-Fi", hardware.set_country, self.cfg["wifi"]["country"])
         self._safe("GPIO", self.setup_gpio)
         boot = self.cfg["boot_mode"]
@@ -220,14 +236,40 @@ class Studio(V21Mixin, ModesMixin):
             self._safe("zumbador", self.buzzer.play, "boot")
         self._safe("Bluetooth interno y DAC", self.setup_boot_hw)
         self._safe("0.21.0", self.start_v21)
+        threading.Thread(target=lambda: self._safe("Multipistas", self.start_multi), daemon=True, name="mp-inicio").start()
         self._safe("conexión USB con la app", self.setup_usb_app)
-        self._safe("Bluetooth", self.bt.start)
+        threading.Thread(target=self._bt_start_late, daemon=True, name="bt-inicio").start()
+        threading.Thread(target=self._boot_tweaks, daemon=True, name="arranque-rapido").start()
         self._safe("teclado HID", self.hid.start)
         self._safe("monitor MIDI", self.monitor.start)
-        threading.Thread(target=self._synth_loop, daemon=True, name="synth").start()
-        threading.Thread(target=self._router_loop, daemon=True, name="router").start()
         threading.Thread(target=self._wifi_watch, daemon=True, name="wifi").start()
         threading.Thread(target=self._bt_watch, daemon=True, name="btusb").start()
+
+    def _bt_start_late(self):
+        """El Bluetooth ya no retrasa el sonido (0.29.0): se espera a que bluetoothd esté listo y luego se abre."""
+        for _ in range(40):
+            code, out = hardware.run("systemctl", "is-active", "bluetooth", timeout=3)
+            if out.strip() == "active":
+                break
+            time.sleep(0.5)
+        self._safe("Bluetooth", self.bt.start)
+
+    BOOT_TWEAKS = "/usr/local/sbin/rp-arranque-rapido"
+
+    def _boot_tweaks(self):
+        """Una vez por versión: quita el multiarranque y aligera el arranque (lo nota al encender la próxima vez)."""
+        from . import __version__
+        mark = os.path.join(os.path.dirname(SF_DIR), f".arranque-rapido-{__version__}")
+        if os.path.exists(mark) or not os.path.exists(self.BOOT_TWEAKS):
+            return
+        dlna = "on" if self.module_on("player") else "off"
+        code, out = hardware.run(self.BOOT_TWEAKS, "--dlna", dlna, timeout=60)
+        log.info("Arranque rápido: %s", out.strip())
+        if code == 0:
+            try:
+                open(mark, "w").close()
+            except OSError:
+                pass
 
     def setup_boot_hw(self):
         """config.txt: Bluetooth interno siempre apagado y el DAC I2S solo si está marcado (Panel → hardware)."""
@@ -532,10 +574,15 @@ class Studio(V21Mixin, ModesMixin):
                 if need and device:
                     self.restart_wanted = False
                     self.card = card
+                    self._prepare_card(card)
                     self.note(f"Audio por: {card['name']}")
                     if self.synth.start(device):
+                        if not getattr(self, "first_sound_s", None):
+                            self.first_sound_s = round(boot_seconds(), 1)
+                            self.note(f"Sonido listo a los {self.first_sound_s} s de encender la RP")
                         self.start_fails = 0
                         self.synth_sig = sig
+                        self._remember_buffer(card)
                         self.apply_all()
                         hardware.set_card_volume(card["num"], self.cfg["audio"]["card_volume"])
                     else:
@@ -560,7 +607,16 @@ class Studio(V21Mixin, ModesMixin):
                     self.card = None
                 ok = self.synth.running()
                 if ok and self.card and self._audio_stuck(self.card):
-                    self.note("La salida de audio se trabó: reinicio el sintetizador solo")
+                    self._stuck_times = [t for t in getattr(self, "_stuck_times", []) if time.time() - t < 90]
+                    self._stuck_times.append(time.time())
+                    if len(self._stuck_times) >= 2:
+                        # Se traba una y otra vez: en lugar de reiniciar en bucle se sube el buffer (y se recuerda)
+                        per, pers = self._bigger_buffer()
+                        self.synth.buf_override = (per, pers)
+                        self._stuck_times = []
+                        self.note(f"La salida de audio se trababa: subo el buffer a {per} x {pers}")
+                    else:
+                        self.note("La salida de audio se trabó: reinicio el sintetizador solo")
                     self.restart_wanted = True
                 if ok and self.pmode == "synth" and self.ui.screen == "home" and self.ui.page == 1:
                     self.voices_cache = self.synth.voice_count() or 0
@@ -569,7 +625,41 @@ class Studio(V21Mixin, ModesMixin):
                     self.led.show(self.mode, ok)
             except Exception:
                 log.exception("Error en el ciclo del sintetizador")
-            time.sleep(2)
+            # Al encender se mira más seguido: la tarjeta USB aparece unos segundos después
+            time.sleep(0.5 if (not self.synth.running() and time.time() - getattr(self, "started_at", 0) < 90) else 2)
+
+    BUFFER_STEPS = [(64, 3), (128, 3), (256, 3), (512, 4)]
+
+    def _prepare_card(self, card):
+        """Frecuencia y buffer para esta tarjeta: la que acepta (la Yamaha solo 44100) y el buffer que ya funcionó
+        con ella la última vez, mientras no cambies el tuyo en Ajustes."""
+        a = self.cfg["audio"]
+        rate = hardware.best_rate(int(a["rate"]), hardware.card_rates(card["num"]))
+        self.synth.rate_override = None if rate == int(a["rate"]) else rate
+        if self.synth.buf_override is None:
+            mem = (a.get("card_buf") or {}).get(card.get("id"))
+            if mem and list(mem.get("for", [])) == [a["period"], a["periods"]]:
+                self.synth.buf_override = tuple(mem["buf"])
+
+    def _remember_buffer(self, card):
+        a = self.cfg["audio"]
+        bufs = self.cfg.data["audio"].setdefault("card_buf", {})
+        if self.synth.buf_override:
+            new = {"for": [a["period"], a["periods"]], "buf": list(self.synth.buf_override)}
+            if bufs.get(card["id"]) != new:
+                bufs[card["id"]] = new
+                self.cfg.save()
+        elif card.get("id") in bufs:
+            bufs.pop(card["id"])
+            self.cfg.save()
+
+    def _bigger_buffer(self):
+        a = self.cfg["audio"]
+        per, pers = self.synth.buf_override or (a["period"], a["periods"])
+        for p, ps in self.BUFFER_STEPS:
+            if p * ps > per * pers:
+                return p, ps
+        return per, pers
 
     def _audio_stuck(self, card):
         """True si la salida de la tarjeta lleva ~4 s trabada (en XRUN o con el puntero quieto) con FluidSynth vivo.
@@ -598,6 +688,10 @@ class Studio(V21Mixin, ModesMixin):
             self.synth.reverb(c["reverb"])
             self.synth.chorus(c["chorus"])
             self.apply_router()
+        try:
+            self.multi.apply_instruments()           # los platos del Multipistas (canales 48-56)
+        except Exception:
+            log.exception("No se pudieron poner los instrumentos del Multipistas")
 
     def silent(self, i):
         """Un canal no suena si está silenciado (M) o si hay algún solo (S) y no es de los elegidos."""
@@ -623,7 +717,22 @@ class Studio(V21Mixin, ModesMixin):
         self.synth.router(build_router_rules(self.router_zones(), self.cfg["channels"],
                                              0 if sampler else self.cfg["transpose"],
                                              notes=not self.arp.on and not self.chord_only_active(),
-                                             lock_vol=self.cfg["layer_lock_vol"]))
+                                             lock_vol=self.cfg["layer_lock_vol"],
+                                             skip=self.button_notes()))
+
+    def button_notes(self):
+        """Teclas de un teclado MIDI usadas como botón (apagado): no suenan. [(canal 0-15 o None, nota)]"""
+        out = []
+        ps = self.cfg["power_shortcut"]
+        if ps.get("kind") == "midi" and ps.get("type") == "note":
+            ch = int(ps.get("ch", 0))
+            out.append((ch - 1 if ch else None, int(ps.get("num", 0))))
+        # Atajos por modo con teclas del teclado MIDI (0.29.0): en su modo esa tecla hace la función y no suena
+        for m in self.cfg["direct"]:
+            if m.get("kind") == "midi" and m.get("type") == "note" and m.get("mode") in ("*", "", None, self.pmode):
+                ch = int(m.get("ch", 0) or 0)
+                out.append((ch - 1 if ch else None, int(m.get("num", 0))))
+        return out
 
     def instruments(self, sf_name):
         if not self.synth.running():
@@ -714,6 +823,9 @@ class Studio(V21Mixin, ModesMixin):
         self.on_midi(ev)
 
     def on_midi(self, ev):
+        if ev["type"] in ("clock", "start", "continue", "stop"):
+            self.midi_clock.event(ev["type"])     # reloj MIDI: solo el tempo (no se anota en el monitor)
+            return
         dev = self.device_name(ev["src"])
         self.activity[dev] = time.time()
         self.midi_log.append(self._monitor_line(dev, ev))
@@ -722,6 +834,8 @@ class Studio(V21Mixin, ModesMixin):
                 self.panel.pico_event(dev.upper().replace(" ", "-"), ev)
             return
         if panel30mod.is_panel(dev) and self.panel30.handle(ev):
+            return
+        if not self.learn and self.power_sc.midi(dev, ev):
             return
         self.modes_midi(ev)
         if self.cfg["inputs"]["midi"] and not self.learn:
@@ -814,6 +928,8 @@ class Studio(V21Mixin, ModesMixin):
             if pressed:
                 self.learn["result"] = {"key": key, "device": devname}
                 self.learn["done"].set()
+            return
+        if self.power_sc.key(devname, key, pressed):
             return
         if pressed and self.key_chord(key):
             return
@@ -1129,20 +1245,25 @@ class Studio(V21Mixin, ModesMixin):
         elif action == "panel_mode":
             self.set_panel_mode([k for k, _ in MODES][clamp(arg or 1, 1, 5) - 1])
         elif action == "rec_toggle":
-            if self.recorder.active:
-                path = self.recorder.stop()
+            mp = self.multi
+            if self.pmode != "recorder" and self.mode_allowed("recorder"):
+                self.set_panel_mode("recorder")
+            if mp.state == "rec":
+                saved = mp.stop_rec()
                 self.buzzer.play("rec_stop")
-                self.note("Grabación guardada: " + os.path.basename(path) if path else "Grabación vacía: no se guardó")
-                ui.toast("Guardado" if path else "Nada que guardar")
+                ui.toast("Toma guardada" if saved else "Nada que guardar")
+            elif mp.state == "armed":
+                mp.record_now()
+                self.buzzer.play("rec")
             else:
-                if self.recorder.audio_in:
+                if mp.want_kind(mp.sel) == "voz":
                     self._ensure_capture()
-                if self.recorder.start():
+                if mp.tap_plato(mp.sel) == "armed":
                     self.buzzer.play("rec")
-                    self.note("Grabando…")
+                    ui.toast(f"Plato {mp.sel + 1}: graba al tocar la primera nota")
                 else:
                     self.buzzer.play("error")
-                    ui.toast(self.recorder.warning or "No se pudo grabar")
+                    ui.toast(mp.warning or "No se pudo grabar")
             ui.dirty = True
         elif not self.do_mode_action(action, arg):
             log.warning("Acción desconocida: %s", action)
@@ -1204,12 +1325,12 @@ class Studio(V21Mixin, ModesMixin):
             if x["bank"] == ch["bank"] and x["prog"] == ch["prog"]:
                 inst = x["name"]
         return {"mode": self.pmode, "wifi": self.mode, "audio_ok": self.audio_ok,
-                "rec": self.recorder.active, "rec_s": self.recorder.elapsed(),
-                "last_rec": self.recorder.last_file,
+                "rec": self.multi.state == "rec", "rec_s": self.multi.elapsed(),
+                "last_rec": self.multi.project,
                 "preset_name": p["name"] if p else "Sin preset", "instrument": inst,
                 "transpose": c["transpose"], "fx": self.get_fx(), "style": self.style.view(),
                 "devices": len([d for d in self.midi_devices if d["to_synth"]]),
-                "recorder": self.recorder.view(), "looper": self.looper.view(), "sampler": self.sampler.view(),
+                "multi": self.multi.view(), "looper": self.looper.view(), "sampler": self.sampler.view(),
                 "arp": self.arp.view(), "metro": c["metronome"]["on"], "bpm": self.transport.bpm,
                 "pad_sel": self.pad_sel, "loop_sel": self.loop_sel, "audio_in": bool(self.capture and self.capture.running),
                 "favs": len(c["favorites"]), "split": c["styles"]["split"], "layer": len(c["zones"]) > 1,
@@ -1255,8 +1376,8 @@ class Studio(V21Mixin, ModesMixin):
             "panel": {"mode": self.pmode, "screen": self.ui.screen, "nav": self.ui.nav,
                       "display": self.display.ok, "leds": bool(self.leds.strip),
                       "buttons": sorted(self.pbuttons.buttons) if self.pbuttons else [],
-                      "rec": self.recorder.active, "rec_s": round(self.recorder.elapsed()),
+                      "rec": self.multi.state == "rec", "rec_s": round(self.multi.elapsed()),
                       "style": self.style.view(), "looper": self.looper.view(), "sampler": self.sampler.view(),
-                      "recorder": self.recorder.view(), "arp": self.arp.view(),
+                      "multi": self.multi.view(), "arp": self.arp.view(),
                       "metro": self.cfg["metronome"]["on"], "bpm": round(self.transport.bpm, 1)},
         }

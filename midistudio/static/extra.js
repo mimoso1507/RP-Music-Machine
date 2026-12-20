@@ -235,7 +235,7 @@ async function renderFiles() {
             renderFiles();
           } }, "Convertir a .wav") : null,
         kind === "midi" ? el("button", { class: "small primary", onclick: async () => {
-          try { await api(`/api/files/midi/${encodeURIComponent(f.name)}/play`, {}); toast("Reproduciendo en el Grabador"); } catch (e) { toast("No se pudo reproducir"); }
+          try { await api(`/api/files/midi/${encodeURIComponent(f.name)}/play`, {}); toast("Abierto en el Multipistas y sonando"); } catch (e) { toast("No se pudo reproducir"); }
         } }, "▶ Reproducir") : null,
         el("a", { class: "btn small", href: `/api/files/${kind}/${encodeURIComponent(f.name)}`, download: f.name }, "Bajar"),
         el("button", { class: "small danger", onclick: async () => {

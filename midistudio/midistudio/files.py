@@ -133,11 +133,11 @@ BACKUP_GROUPS = {
     "soundfonts": ("SoundFonts que subiste (.sf2, .sf3)", ["soundfonts"]),
     "midi": ("Archivos MIDI (.mid, .midi)", ["midi"]),
     "audio": ("Audio (.wav, .mp3)", ["audio"]),
-    "grabaciones": ("Grabaciones del Grabador", ["recordings"]),
+    "grabaciones": ("Proyectos del Multipistas (y tomas del Grabador viejo)", ["multipistas", "recordings"]),
     "loops": ("Looper guardado y pistas exportadas", ["loops"]),
     "kits": ("Kits del Sampler", ["kits"]),
 }
-BIG_GROUPS = ("soundfonts", "audio")
+BIG_GROUPS = ("soundfonts", "audio", "grabaciones")
 
 
 def _group_files(group):

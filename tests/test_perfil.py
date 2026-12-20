@@ -55,4 +55,4 @@ def test_migracion_026_quita_lo_viejo(tmp_path, monkeypatch):
     d = Config(str(p)).data
     assert d["panel"]["hardware"] == {"buttons": False, "leds": False, "mode_buttons": False}
     assert d["gpio"]["enabled"] is False and d["display"]["enabled"] is True and d["metro4"]["enabled"] is True
-    assert d["inputs"]["keys"] == {"KEY_SPACE": "sustain"} and d["cfg_version"] == 26 and d["audio"]["dac"] is False
+    assert d["inputs"]["keys"] == {"KEY_SPACE": "sustain"} and d["cfg_version"] == 29 and d["audio"]["dac"] is False
