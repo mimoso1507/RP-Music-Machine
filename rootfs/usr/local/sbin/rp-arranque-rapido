@@ -50,6 +50,8 @@ if [ -f "$CMD" ]; then
     N="$L"
     case " $N " in *" quiet "*) ;; *) N="$N quiet" ;; esac
     case " $N " in *" loglevel="*) ;; *) N="$N loglevel=3" ;; esac
+    # HDMI en 640×480: la vista de la pantallita se duplica tal cual (×2) y la pantalla la estira sola
+    case " $N " in *" video=HDMI-A-1:"*) ;; *) N="$N video=HDMI-A-1:640x480@60" ;; esac
     [ "$N" != "$L" ] && { echo "$N" > "$CMD"; CAMBIO=1; }
 fi
 echo "rp-arranque-rapido: listo (cambios: $CAMBIO)"

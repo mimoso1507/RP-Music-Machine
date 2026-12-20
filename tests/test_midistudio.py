@@ -806,5 +806,5 @@ def test_029_arranque_rapido(tmp_path):
     cfg = (boot / "config.txt").read_text()
     assert "auto_initramfs=0" in cfg and cfg.count("disable_splash=1") == 1 and "boot_delay=0" in cfg
     cmd = (boot / "cmdline.txt").read_text()
-    assert cmd.count("quiet") == 1 and "loglevel=3" in cmd
+    assert cmd.count("quiet") == 1 and "loglevel=3" in cmd and cmd.count("video=HDMI-A-1:640x480@60") == 1
     assert not (boot / "tamanos.txt").exists() and not (boot / "RP-SISTEMAS").exists()

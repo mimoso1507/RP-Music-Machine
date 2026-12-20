@@ -36,19 +36,35 @@ def fb_info(dev="fb0"):
         return None
 
 
+def rgb565_le(img):
+    """Imagen RGB -> RGB565 little-endian (lo que espera /dev/fb0), con numpy: rápido aun en la Zero 2 W."""
+    import numpy as np
+    a = np.asarray(img.convert("RGB"), dtype=np.uint16)
+    v = ((a[..., 0] >> 3) << 11) | ((a[..., 1] >> 2) << 5) | (a[..., 2] >> 3)
+    return v.astype("<u2").tobytes()
+
+
 def frame_bytes(img, w, h, bpp, stride):
-    """Imagen PIL -> bytes para el framebuffer (escalada manteniendo 4:3, centrada, fondo negro)."""
+    """Imagen PIL -> bytes para el framebuffer (escalada manteniendo 4:3, centrada, fondo negro).
+    0.29.0: con el HDMI en 640×480 la escala es justo ×2 y solo se duplica cada punto (casi sin procesador);
+    la pantalla misma la estira a su tamaño."""
     from PIL import Image
     sw, sh = img.size
     k = min(w / sw, h / sh)
-    nw, nh = max(1, int(sw * k)), max(1, int(sh * k))
-    canvas = Image.new("RGB", (w, h))
-    canvas.paste(img.convert("RGB").resize((nw, nh), Image.NEAREST if k >= 2 else Image.BILINEAR),
-                 ((w - nw) // 2, (h - nh) // 2))
+    if k >= 1 and k == int(k):
+        k = int(k)
+        nw, nh = sw * k, sh * k
+        big = img.convert("RGB").resize((nw, nh), Image.NEAREST)
+    else:
+        nw, nh = max(1, int(sw * k)), max(1, int(sh * k))
+        big = img.convert("RGB").resize((nw, nh), Image.NEAREST if k >= 2 else Image.BILINEAR)
+    if (nw, nh) == (w, h):
+        canvas = big
+    else:
+        canvas = Image.new("RGB", (w, h))
+        canvas.paste(big, ((w - nw) // 2, (h - nh) // 2))
     if bpp == 16:
-        from .tft import rgb565
-        raw = rgb565(canvas)
-        raw = bytes(b for pair in zip(raw[1::2], raw[0::2]) for b in pair)   # fb0 es little-endian
+        raw = rgb565_le(canvas)
         row = w * 2
     else:
         raw = canvas.convert("RGBA").tobytes("raw", "BGRA")
