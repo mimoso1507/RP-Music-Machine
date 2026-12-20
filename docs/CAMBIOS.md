@@ -1,5 +1,30 @@
 # Cambios
 
+## 0.29.0
+**Se instala con Ajustes → Actualizar: no hace falta volver a quemar la microSD.**
+
+- **Yamaha PSR-E373 con sonido desde el primer arranque:** la RP lee qué frecuencias acepta cada tarjeta y con la Yamaha usa 44100 Hz sola. El buffer que funciona se recuerda por tarjeta; si el audio se traba, el vigilante sube el buffer un paso en vez de reiniciar una y otra vez.
+- **La lista de instrumentos ya no se queda vacía** si se pidió antes de que el sintetizador estuviera listo (en la RP y en la web).
+- **Octava base una más abajo de fábrica** (transposición −12). Se aplica una vez a quien la tenía en 0; se cambia como siempre.
+- **Arranque más rápido:** el sintetizador arranca primero, antes que el Wi-Fi, la pantallita y el Bluetooth (este espera a que haya sonido). Sin selector de sistemas, sin esperar la red, sin logo de arranque ni initramfs, SSH apagado y el servidor de música (DLNA) solo con el Reproductor encendido. Diagnóstico dice a los cuántos segundos quedó listo el sonido. (Para volver a usar initramfs: en la PC, en `config.txt` de la partición de arranque, cambia `auto_initramfs=0` por `1`.)
+- **Se quitó por completo el multiarranque:** solo RP MIDI Studio (sin menú Sistemas, sin imagen con Batocera). El botón de encendido abre un menú con Apagar, Reiniciar y Cancelar.
+- **FluidSynth trabaja en los núcleos 2 y 3** y deja libre el núcleo 0, donde llegan el Wi-Fi, la microSD y los botones.
+- **Subir SoundFonts grandes:** el archivo va directo a la microSD mientras llega (sin copias dobles), la barra muestra los MB, avisa si no cabe y, si se queda parada 90 s, lo dice en vez de quedarse pegada.
+- **Probar botones** (pantallita: Sistema → Probar botones, y web: Inicio → Sistema): muestra en vivo si la RP ve apretados el botón de encendido (GPIO3) y el de brillo (GPIO16), y cuántas veces.
+- **Atajo único de apagado seguro** (Inicio): una tecla del teclado (USB o Bluetooth) o una tecla/botón MIDI con «Aprender», y cuántos segundos hay que mantenerla (de 0,5 a 15). La pantallita muestra la cuenta atrás; soltar antes cancela. Una tecla MIDI usada para esto deja de sonar.
+- **HDMI ligero:** sale a 640x480 copiando la pantallita al doble, con muy poco trabajo para la RP.
+- **Multipistas (reemplaza al Grabador):** 9 platos en la pantallita, cada uno MIDI (con su instrumento y SoundFont) o voz (micrófono de una tarjeta USB).
+  - Tocar un plato = espera la primera nota (rojo intermitente); tocarlo otra vez = graba ya (con cuenta previa si está puesta); tocarlo mientras graba = para y guarda. Al grabar suena todo lo grabado que no esté en MUTE (o solo lo que esté en SOLO).
+  - Mantenerlo 2 s = opciones del plato: grabar, tipo, instrumento (lista), batería, nombre corto, volumen, efecto de voz, deshacer toma, MUTE, SOLO, vaciar (pide segundo toque).
+  - Abajo: ▶/❚❚, ■ Stop, SOLO, MUTE y «Más»: proyectos (varios), BPM de la grabación, cuenta previa, clic, escuchar la voz en vivo, micrófono, exportar.
+  - Cada toma se guarda en la microSD al terminar y nada se borra solo. «Deshacer» devuelve la toma anterior del plato.
+  - Efectos de voz después de grabar (Natural, Cálida, Radio, Sala, o ninguno) y mezcla masterizada.
+  - **Exportar:** MIDI con todas las pistas, un WAV por plato, la mezcla en WAV y MP3, y un ZIP con todo; se bajan desde la web (teléfono o PC).
+  - Las tomas del Grabador viejo pasan solas a proyectos del Multipistas (las originales no se borran). Abrir un .mid desde Archivos lo abre como proyecto (una pista por plato).
+- **Pestaña web «Multipistas»:** arriba, sin desplazar, lo mismo que la pantallita en grande y táctil; abajo el plato elegido, el proyecto, exportar y los atajos.
+- **Atajos por modo:** Sonidos (Sintetizador), Estilos, Looper, Sampler y Multipistas tienen al final su sección «Atajos» (teclado USB/Bluetooth o MIDI con «Aprender», varios atajos por función). La página general de Controles sigue igual. Una tecla MIDI asignada no suena en su modo.
+- **Metrónomo sincronizado:** si la Yamaha manda reloj MIDI, el metrónomo, los 4 LEDs y los estilos siguen su tempo y su tiempo (Extras → Metrónomo, «Seguir el reloj MIDI»). Sin reloj, la RP usa su BPM exacto. Los 4 LEDs del metrónomo son solo para el metrónomo.
+
 ## 0.28.0
 - **Imagen «RP MIDI Studio + Batocera» en una sola microSD** (Release `rp-batocera-v0.28.0`): trae la Batocera arreglada para la pantallita del cartucho (la misma que funcionó en la microSD aparte: overlay rp-ili9341, luz en GPIO12, botón de apagado GPIO3 y menú en la pantallita cuando no hay HDMI). Al primer arranque la RP la instala sola; después se cambia de sistema manteniendo el botón al encender o desde Ajustes → Sistemas.
 - **Reparto proporcional a la microSD:** por defecto RP MIDI Studio usa la cuarta parte de la tarjeta y Batocera lo que sobra (en 128 GB: unos 29 GB y 88 GB). `tamanos.txt` sigue mandando si se edita antes del primer arranque.

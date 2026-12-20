@@ -276,3 +276,28 @@ button.queued { outline: 2px dashed var(--accent); }
 .chsel select { margin-right: 3px; }
 .bigchord { font-size: 44px; font-weight: 800; text-align: center; color: var(--accent); margin: 6px 0; }
 .mu-now { font-size: 18px; font-weight: 600; margin: 6px 0; }
+
+/* Multipistas (0.29.0): arriba, sin desplazar, lo mismo que la pantallita en grande y táctil */
+.mp-top { padding: 10px 12px; }
+.mp-head { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin-bottom: 6px; }
+.mp-head b { font-size: 17px; color: var(--accent); }
+.mp-time { font-variant-numeric: tabular-nums; color: var(--muted); }
+.mp-bpm { color: var(--ok); font-weight: 700; }
+.mp-st.rec { color: var(--bad); font-weight: 700; } .mp-st.armed, .mp-st.count { color: var(--warn); font-weight: 700; }
+.mp-warn { width: 100%; color: var(--warn); font-size: 13px; }
+.mp-levelbar { height: 4px; margin-bottom: 6px; }
+.mp-levelbar div { background: var(--ok); }
+.mp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.mp-cell { position: relative; text-align: left; min-height: max(64px, calc((100vh - 330px) / 3)); display: flex; flex-direction: column;
+  justify-content: center; gap: 2px; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.mp-cell b { font-size: 16px; } .mp-cell small { color: var(--ok); font-size: 12px; }
+.mp-cell.empty { opacity: .75; } .mp-cell.empty small { color: var(--muted); }
+.mp-cell.dim { opacity: .45; }
+.mp-cell.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+.mp-cell.rec { background: #8a1c1c; border-color: var(--bad); }
+.mp-cell.count { background: #7a5410; }
+.mp-cell.armed { border-color: var(--bad); animation: mpblink 1s steps(2, start) infinite; }
+@keyframes mpblink { to { background: #8a1c1c; } }
+.mp-ms { position: absolute; right: 10px; bottom: 8px; font-weight: 700; color: var(--warn); }
+.mp-ctl { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
+.mp-ctl button { padding: 12px 4px; font-weight: 700; } .mp-ctl button.on { background: #1e6b45; border-color: var(--ok); }

@@ -78,10 +78,16 @@ def aconnect(src, dst, disconnect=False):
 _ev_re = re.compile(r"^\s*(\d+):(\d+)\s+(.+?)\s{2,}(\d+),\s*(.*)$")
 
 
+_clock_re = re.compile(r"^\s*(\d+):(\d+)\s+(Clock|Start|Continue|Stop)\s*$")
+
+
 def parse_aseqdump(line):
-    """Convierte una línea de aseqdump en un evento simple."""
+    """Convierte una línea de aseqdump en un evento simple (el reloj MIDI llega como type «clock», «start»…)."""
     m = _ev_re.match(line)
     if not m:
+        c = _clock_re.match(line)
+        if c:
+            return {"src": (int(c.group(1)), int(c.group(2))), "ch": 0, "type": c.group(3).lower(), "num": 0, "val": 0}
         return None
     src = (int(m.group(1)), int(m.group(2)))
     name = m.group(3).strip().lower()

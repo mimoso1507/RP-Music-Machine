@@ -3,7 +3,7 @@
 "use strict";
 (() => {
   let V = null;
-  const MOD_TAB = { styles: "estilos", looper: "looper", sampler: "sampler", recorder: "grabador",
+  const MOD_TAB = { styles: "estilos", looper: "looper", sampler: "sampler", recorder: "multipistas",
                     drums: "ritmos", player: "musica" };
   const ORDER_NAMES = { organeta: "Organeta (USB)", usb: "Tarjeta de sonido USB", dac: "DAC I2S" };
 

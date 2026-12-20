@@ -608,10 +608,12 @@ async function loadRecs() {
   const box = $("#rec-list");
   const list = await api("/api/recordings");
   box.innerHTML = "";
-  if (!list.length) box.append(el("p", { class: "hint" }, "Todavía no hay grabaciones. Graba desde la pestaña Grabador o con el botón Grabar de la pantallita."));
-  for (const f of list) box.append(el("div", { class: "item" }, el("div", { class: "grow" }, el("b", {}, f.name), el("small", {}, ` ${f.kb} KB`)),
-    el("a", { href: `/api/recordings/${f.name}`, class: "small", download: f.name }, "Bajar"),
-    el("button", { class: "small danger", onclick: () => api(`/api/recordings/${f.name}`, undefined, "DELETE").then(loadRecs) }, "Borrar")));
+  if (!list.length) box.append(el("p", { class: "hint" }, "Todavía no hay proyectos. Graba en la pestaña Multipistas o en la pantallita."));
+  for (const f of list) box.append(el("div", { class: "item" }, el("div", { class: "grow" }, el("b", {}, f.name), el("small", {}, f.open ? " · abierto" : "")),
+    el("button", { class: "small primary", onclick: async () => {
+      await api("/api/multipistas/abrir", { name: f.name });
+      $('#tabs button[data-tab="multipistas"]').click();
+    } }, "Abrir en Multipistas")));
 }
 setInterval(() => {
   if (document.hidden || !$("#panel").classList.contains("on")) return;
@@ -628,7 +630,7 @@ poll();
 setInterval(() => { if (!document.hidden) poll(); }, 1500);
 
 // ---------- asignaciones directas por modo ----------
-const MODE_NAMES = { "*": "Todos los modos", synth: "Sintetizador", styles: "Estilos", looper: "Looper", sampler: "Sampler", recorder: "Grabador" };
+const MODE_NAMES = { "*": "Todos los modos", synth: "Sintetizador", styles: "Estilos", looper: "Looper", sampler: "Sampler", recorder: "Multipistas" };
 function renderDirect() {
   const box = $("#dir-list");
   if (!box) return;

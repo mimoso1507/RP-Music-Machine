@@ -30,10 +30,27 @@
    ]
   },
   {
-   "title": "Sistema",
+   "title": "Apagado seguro",
    "file": "inicio-4.png",
    "items": [
+    "button: Aprender tecla (teclado)",
+    "button: Aprender botón MIDI",
+    "button: Quitar",
+    "label: Mantener apretado (segundos)"
+   ]
+  },
+  {
+   "title": "Sistema",
+   "file": "inicio-5.png",
+   "items": [
     "button: Diagnóstico completo",
+    "button: Probar botones",
+    "button: Probar sonido",
+    "button: Probar tarjeta (3 pitidos)",
+    "button: Probar FluidSynth (2 acordes)",
+    "button: Probar arranque de la RP (3 acordes)",
+    "button: Buscar el ajuste que calla el sonido",
+    "button: Copiar todo",
     "h3: Actividad"
    ]
   }
@@ -118,6 +135,16 @@
     "label: Subir SoundFont (.sf2 / .sf3)",
     "p: Con 512 MB de RAM conviene usar SoundFonts de menos de 150 MB. Los .sf3 (comprimidos) cargan más lento."
    ]
+  },
+  {
+   "title": "Atajos de Sintetizador",
+   "file": "sonidos-2.png",
+   "items": [
+    "p: Atajos que solo valen en Sintetizador. «Aprender» y luego toca la tecla del teclado (USB o Bluetooth) o la tecla/botón del aparato MIDI (la Yamaha, el panel u otro). Puedes poner varios atajos a la misma función.",
+    "p: Todavía no hay atajos en este modo.",
+    "button: Aprender tecla (teclado)",
+    "button: Aprender MIDI (Yamaha u otro)"
+   ]
   }
  ],
  "canales": [
@@ -194,7 +221,7 @@
    "file": "canales-3.png",
    "items": [
     "button: −1",
-    "span: 0",
+    "span: -12",
     "button: +1",
     "button: 0"
    ]
@@ -344,6 +371,16 @@
     "p: Como en One Man Band: cada tecla elegida pone un acorde. Pulsa «Aprender tecla» y toca la tecla en el teclado USB o Bluetooth.",
     "button: Aprender tecla"
    ]
+  },
+  {
+   "title": "Atajos de Estilos",
+   "file": "estilos-6.png",
+   "items": [
+    "p: Atajos que solo valen en Estilos. «Aprender» y luego toca la tecla del teclado (USB o Bluetooth) o la tecla/botón del aparato MIDI (la Yamaha, el panel u otro). Puedes poner varios atajos a la misma función.",
+    "p: Todavía no hay atajos en este modo.",
+    "button: Aprender tecla (teclado)",
+    "button: Aprender MIDI (Yamaha u otro)"
+   ]
   }
  ],
  "pads": [
@@ -426,6 +463,16 @@
    "items": [
     "button: Guardar",
     "button: Cargar"
+   ]
+  },
+  {
+   "title": "Atajos de Looper",
+   "file": "looper-4.png",
+   "items": [
+    "p: Atajos que solo valen en Looper. «Aprender» y luego toca la tecla del teclado (USB o Bluetooth) o la tecla/botón del aparato MIDI (la Yamaha, el panel u otro). Puedes poner varios atajos a la misma función.",
+    "p: Todavía no hay atajos en este modo.",
+    "button: Aprender tecla (teclado)",
+    "button: Aprender MIDI (Yamaha u otro)"
    ]
   }
  ],
@@ -510,43 +557,108 @@
     "label: Recortar el silencio al grabar",
     "label: Normalizar al grabar"
    ]
+  },
+  {
+   "title": "Atajos de Sampler",
+   "file": "sampler-5.png",
+   "items": [
+    "p: Atajos que solo valen en Sampler. «Aprender» y luego toca la tecla del teclado (USB o Bluetooth) o la tecla/botón del aparato MIDI (la Yamaha, el panel u otro). Puedes poner varios atajos a la misma función.",
+    "p: Todavía no hay atajos en este modo.",
+    "button: Aprender tecla (teclado)",
+    "button: Aprender MIDI (Yamaha u otro)"
+   ]
   }
  ],
- "grabador": [
+ "multipistas": [
   {
-   "title": "Grabador",
-   "file": "grabador-1.png",
+   "title": "",
+   "file": "multipistas-1.png",
    "items": [
-    "span: listo",
-    "button: Grabar",
-    "button: Reproducir",
-    "button: Sobregrabar",
-    "button: Marcador",
-    "button: Cuantizar 1/16",
-    "button: Cuantizar 1/8"
+    "button: 1 Plato 1 vacío · MIDI",
+    "button: 2 Plato 2 vacío · MIDI",
+    "button: 3 Plato 3 vacío · MIDI",
+    "button: 4 Plato 4 vacío · MIDI",
+    "button: 5 Plato 5 vacío · MIDI",
+    "button: 6 Plato 6 vacío · MIDI",
+    "button: 7 Plato 7 vacío · MIDI",
+    "button: 8 Plato 8 vacío · MIDI",
+    "button: 9 Plato 9 vacío · MIDI",
+    "button: ▶ Reproducir",
+    "button: ■ Stop",
+    "button: SOLO",
+    "button: MUTE",
+    "button: Más ▾",
+    "p: Toca un plato: espera la primera nota (rojo intermitente). Tócalo otra vez: graba ya. Tócalo mientras graba: para y guarda. Mantenlo 2 s: sus opciones."
    ]
   },
   {
-   "title": "Tomas",
-   "file": "grabador-2.png",
+   "title": "Plato",
+   "file": "multipistas-2.png",
    "items": [
-    "p: Todavía no hay tomas."
+    "span: 1 · Plato 1",
+    "label: Nombre",
+    "label: Tipo MIDI (lo que tocas) Voz (micrófono USB)",
+    "option: MIDI (lo que tocas)",
+    "option: Voz (micrófono USB)",
+    "label: SoundFont GeneralUser-GS.sf2",
+    "option: GeneralUser-GS.sf2",
+    "label: Instrumento 001 Piano de prueba 002 Piano brillante 005 Piano eléctrico",
+    "option: 001 Piano de prueba",
+    "option: 002 Piano brillante",
+    "option: 005 Piano eléctrico",
+    "label: Batería (banco 128)",
+    "label: Volumen",
+    "label: Paneo (izquierda · derecha)",
+    "button: ● Grabar",
+    "button: Deshacer toma",
+    "button: Vaciar plato",
+    "button: 1",
+    "button: 2",
+    "button: 3",
+    "button: 4",
+    "button: 5",
+    "button: 6",
+    "button: 7",
+    "button: 8",
+    "button: 9"
    ]
   },
   {
-   "title": "Ajustes",
-   "file": "grabador-3.png",
+   "title": "Proyecto",
+   "file": "multipistas-3.png",
    "items": [
-    "label: Cuenta previa (compases)",
-    "label: Clic durante la cuenta",
-    "label: Empezar a grabar Al instante En el siguiente pulso En el siguiente compás",
-    "option: Al instante",
-    "option: En el siguiente pulso",
-    "option: En el siguiente compás",
-    "label: Pre-grabación (s, solo al instante)",
-    "label: Grabar también el audio de la tarjeta USB",
-    "label: Convertir a WAV al terminar (tarda en la Pi)",
-    "label: Grabar la salida del estilo en su pista"
+    "label: Proyecto abierto Cancion 1",
+    "option: Cancion 1",
+    "button: Proyecto nuevo",
+    "button: Renombrar",
+    "button: Borrar proyecto",
+    "label: BPM de esta grabación (metrónomo y LEDs)",
+    "label: Cuenta previa al grabar sin esperar nota Sin cuenta 1 compás 2 compases",
+    "option: Sin cuenta",
+    "option: 1 compás",
+    "option: 2 compases",
+    "label: Clic mientras graba",
+    "label: Escuchar la voz en vivo (audífonos o bocinas de la tarjeta del micrófono)",
+    "p: Todo se guarda en la microSD apenas termina cada toma. Nada se borra solo: solo con «Vaciar plato» o «Borrar proyecto»."
+   ]
+  },
+  {
+   "title": "Exportar (teléfono o PC)",
+   "file": "multipistas-4.png",
+   "items": [
+    "button: Exportar todo",
+    "button: Solo MIDI",
+    "p: «Exportar todo» hace: MIDI con todas las pistas, un WAV por plato, la mezcla masterizada en WAV y MP3, y un ZIP con todo. Tarda un poco en la RP."
+   ]
+  },
+  {
+   "title": "Atajos del Multipistas",
+   "file": "multipistas-5.png",
+   "items": [
+    "p: Atajos que solo valen en Multipistas. «Aprender» y luego toca la tecla del teclado (USB o Bluetooth) o la tecla/botón del aparato MIDI (la Yamaha, el panel u otro). Puedes poner varios atajos a la misma función.",
+    "p: Todavía no hay atajos en este modo.",
+    "button: Aprender tecla (teclado)",
+    "button: Aprender MIDI (Yamaha u otro)"
    ]
   }
  ],
@@ -621,6 +733,8 @@
     "label: Metrónomo",
     "label: Volumen del clic",
     "label: Acento en el primer pulso",
+    "label: Seguir el reloj MIDI de la Yamaha (tempo y tiempo del metrónomo y los LEDs)",
+    "p: Sin reloj MIDI ahora: la RP usa su propio BPM exacto. (La Yamaha manda reloj cuando suena su estilo, si tiene activada la salida de reloj.)",
     "label: Tempo (BPM)",
     "button: Tap tempo (toca 3 veces)"
    ]
@@ -654,7 +768,7 @@
     "button: Estilos",
     "button: Looper",
     "button: Sampler",
-    "button: Grabador"
+    "button: Multipistas"
    ]
   },
   {
@@ -682,10 +796,10 @@
    ]
   },
   {
-   "title": "Grabaciones",
+   "title": "Proyectos del Multipistas",
    "file": "panel-4.png",
    "items": [
-    "p: Todavía no hay grabaciones. Graba desde la pestaña Grabador o con el botón Grabar de la pantallita."
+    "button: Abrir en Multipistas"
    ]
   },
   {
@@ -747,7 +861,7 @@
     "label: SoundFonts que subiste (.sf2, .sf3) 0 archivo(s) · 0 MB",
     "label: Archivos MIDI (.mid, .midi) 0 archivo(s) · 0 MB",
     "label: Audio (.wav, .mp3) 0 archivo(s) · 0 MB",
-    "label: Grabaciones del Grabador 0 archivo(s) · 0 MB",
+    "label: Proyectos del Multipistas (y tomas del Grabador viejo) 2 archivo(s) · 0 MB",
     "label: Looper guardado y pistas exportadas 0 archivo(s) · 0 MB",
     "label: Kits del Sampler 0 archivo(s) · 0 MB",
     "button: Crear copia (.zip)",
@@ -883,6 +997,32 @@
     "option: Ir a modo CONFIG (Wi-Fi encendido)",
     "option: Ir a modo LIVE (Wi-Fi apagado)",
     "option: Cambiar modo CONFIG / LIVE",
+    "option: Multipistas: plato 1",
+    "option: Multipistas: plato 2",
+    "option: Multipistas: plato 3",
+    "option: Multipistas: plato 4",
+    "option: Multipistas: plato 5",
+    "option: Multipistas: plato 6",
+    "option: Multipistas: plato 7",
+    "option: Multipistas: plato 8",
+    "option: Multipistas: plato 9",
+    "option: Multipistas: BPM -1",
+    "option: Multipistas: BPM +1",
+    "option: Multipistas: clic sí/no",
+    "option: Multipistas: opciones del plato elegido",
+    "option: Multipistas: cuenta previa",
+    "option: Multipistas: exportar todo",
+    "option: Multipistas: escuchar la voz sí/no",
+    "option: Multipistas: MUTE del plato elegido",
+    "option: Multipistas: proyecto nuevo",
+    "option: Multipistas: plato siguiente",
+    "option: Multipistas: reproducir / pausa",
+    "option: Multipistas: plato anterior",
+    "option: Multipistas: proyecto siguiente",
+    "option: Multipistas: proyecto anterior",
+    "option: Multipistas: SOLO del plato elegido",
+    "option: Multipistas: stop (vuelve al inicio)",
+    "option: Multipistas: deshacer la última toma",
     "option: Pantalla: navegar con el joystick",
     "option: Nada",
     "option: Octava -",
@@ -915,7 +1055,7 @@
     "option: Sampler: afinar -",
     "option: Sampler: afinar +",
     "option: Sampler: deshacer",
-    "option: Elegir modo (1 Sintetizador ... 5 Grabador)",
+    "option: Elegir modo (1 Sintetizador ... 5 Multipistas)",
     "option: Pánico (apagar todas las notas)",
     "option: Reproductor: siguiente",
     "option: Reproductor: anterior",
@@ -926,23 +1066,7 @@
     "option: Preset anterior",
     "option: Siguiente instrumento",
     "option: Instrumento anterior",
-    "option: Grabador: audio de la tarjeta",
-    "option: Grabador: clic",
-    "option: Grabador: cuenta previa",
-    "option: Grabador: borrar",
-    "option: Grabador: marcador",
-    "option: Grabador: proyecto nuevo",
-    "option: Grabador: toma siguiente",
-    "option: Grabador: sobregrabar pista",
-    "option: Grabador: reproducir",
-    "option: Grabador: toma anterior",
-    "option: Grabador: punch in/out",
-    "option: Grabador: cuantización de inicio",
-    "option: Grabador: cuantizar notas",
-    "option: Grabador: convertir a WAV",
-    "option: Grabador: parar reproducción",
-    "option: Grabar / parar (MIDI a archivo)",
-    "option: Grabador: silenciar pista",
+    "option: Multipistas: grabar / parar el plato elegido",
     "option: Reverb menos",
     "option: Reverb encender/apagar",
     "option: Reverb más",
@@ -1065,6 +1189,32 @@
     "option: Ir a modo CONFIG (Wi-Fi encendido)",
     "option: Ir a modo LIVE (Wi-Fi apagado)",
     "option: Cambiar modo CONFIG / LIVE",
+    "option: Multipistas: plato 1",
+    "option: Multipistas: plato 2",
+    "option: Multipistas: plato 3",
+    "option: Multipistas: plato 4",
+    "option: Multipistas: plato 5",
+    "option: Multipistas: plato 6",
+    "option: Multipistas: plato 7",
+    "option: Multipistas: plato 8",
+    "option: Multipistas: plato 9",
+    "option: Multipistas: BPM -1",
+    "option: Multipistas: BPM +1",
+    "option: Multipistas: clic sí/no",
+    "option: Multipistas: opciones del plato elegido",
+    "option: Multipistas: cuenta previa",
+    "option: Multipistas: exportar todo",
+    "option: Multipistas: escuchar la voz sí/no",
+    "option: Multipistas: MUTE del plato elegido",
+    "option: Multipistas: proyecto nuevo",
+    "option: Multipistas: plato siguiente",
+    "option: Multipistas: reproducir / pausa",
+    "option: Multipistas: plato anterior",
+    "option: Multipistas: proyecto siguiente",
+    "option: Multipistas: proyecto anterior",
+    "option: Multipistas: SOLO del plato elegido",
+    "option: Multipistas: stop (vuelve al inicio)",
+    "option: Multipistas: deshacer la última toma",
     "option: Pantalla: navegar con el joystick",
     "option: Nada",
     "option: Octava -",
@@ -1097,7 +1247,7 @@
     "option: Sampler: afinar -",
     "option: Sampler: afinar +",
     "option: Sampler: deshacer",
-    "option: Elegir modo (1 Sintetizador ... 5 Grabador)",
+    "option: Elegir modo (1 Sintetizador ... 5 Multipistas)",
     "option: Pánico (apagar todas las notas)",
     "option: Reproductor: siguiente",
     "option: Reproductor: anterior",
@@ -1108,23 +1258,7 @@
     "option: Preset anterior",
     "option: Siguiente instrumento",
     "option: Instrumento anterior",
-    "option: Grabador: audio de la tarjeta",
-    "option: Grabador: clic",
-    "option: Grabador: cuenta previa",
-    "option: Grabador: borrar",
-    "option: Grabador: marcador",
-    "option: Grabador: proyecto nuevo",
-    "option: Grabador: toma siguiente",
-    "option: Grabador: sobregrabar pista",
-    "option: Grabador: reproducir",
-    "option: Grabador: toma anterior",
-    "option: Grabador: punch in/out",
-    "option: Grabador: cuantización de inicio",
-    "option: Grabador: cuantizar notas",
-    "option: Grabador: convertir a WAV",
-    "option: Grabador: parar reproducción",
-    "option: Grabar / parar (MIDI a archivo)",
-    "option: Grabador: silenciar pista",
+    "option: Multipistas: grabar / parar el plato elegido",
     "option: Reverb menos",
     "option: Reverb encender/apagar",
     "option: Reverb más",
@@ -1318,7 +1452,7 @@
     "label: Caja de ritmos",
     "label: Looper",
     "label: Reproductor de música",
-    "label: Grabador",
+    "label: Multipistas",
     "label: Sampler",
     "label: Estilos",
     "label: Perfil de módulos Completo Organeta Panel en vivo Looper + ritmos",
@@ -1382,23 +1516,10 @@
    ]
   },
   {
-   "title": "Sistemas en la microSD",
+   "title": "Actualizar RP MIDI Studio",
    "file": "ajustes-16.png",
    "items": [
-    "p: Al encender arranca el último sistema usado. Mantén el botón de encendido apretado al prender para ver el menú en la pantallita. Libre en la microSD: 0,0 GB de 0,0 GB.",
-    "button: Instalar de internet",
-    "option: raspios-escritorio-trixie-arm64.img.xz",
-    "button: Instalar este archivo",
-    "button: Reiniciar aquí",
-    "p: Sin internet: copia la imagen (.img, .img.gz, .img.xz o .zip) a la carpeta RP-MIDI/sistemas de la microSD desde la PC, o súbela aquí.",
-    "label: Subir imagen de un sistema"
-   ]
-  },
-  {
-   "title": "Actualizar RP MIDI Studio",
-   "file": "ajustes-17.png",
-   "items": [
-    "p: Cambia solo el programa (unos pocos MB). Los otros sistemas, presets, SoundFonts, grabaciones y ajustes se quedan igual: no hace falta volver a quemar la microSD.",
+    "p: Cambia solo el programa (unos pocos MB). Los presets, SoundFonts, grabaciones y ajustes se quedan igual: no hace falta volver a quemar la microSD.",
     "button: Buscar actualización",
     "p: Sin internet en la RP: baja rp-midistudio-programa-X.Y.Z.tar.gz del Release en el teléfono o la PC y súbelo aquí.",
     "label: Subir actualización"

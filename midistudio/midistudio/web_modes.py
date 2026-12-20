@@ -23,6 +23,7 @@ def register(app, studio, ok, body, num):
     def modes_state():
         return jsonify(style=studio.style.view(), looper=studio.looper.view(), sampler=studio.sampler.view(),
                        multi=studio.multi.view(), arp=studio.arp.view(), metro=cfg["metronome"],
+                       reloj=studio.midi_clock.view(),
                        bpm=round(studio.transport.bpm, 1), panel_mode=studio.pmode, favorites=cfg["favorites"],
                        settings={k: cfg[k] for k in ("recorder", "looper", "sampler", "audio_in", "arp", "metronome")},
                        style_cfg=cfg["styles"], pad_sel=studio.pad_sel, loop_sel=studio.loop_sel,
@@ -40,7 +41,7 @@ def register(app, studio, ok, body, num):
             "audio_in": {"device": str, "channels": (1, 2, int), "latency_ms": (0, 200, int)},
             "arp": {"pattern": tuple(arpmod.PATTERNS), "rate": tuple(arpmod.RATES), "octaves": (1, 4, int),
                     "gate": (0.1, 1.0, float), "hold": bool, "ch": (0, 15, int)},
-            "metronome": {"volume": (1, 127, int), "accent": bool},
+            "metronome": {"volume": (1, 127, int), "accent": bool, "seguir_reloj": bool},
             "styles": {"chord_mode": ("fingered", "single"), "split": (0, 127, int), "volume": (0.0, 1.5, float),
                        "quantize": ("instant", "beat", "bar")},
         }

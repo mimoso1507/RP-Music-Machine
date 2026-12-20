@@ -215,3 +215,23 @@ def test_pantallita_multipistas(tmp_path):
     ui._activate({"id": "mpm:bpm+"})
     assert s.multi.bpm == 101
     s.transport.stop()
+
+
+def test_midi_clock_from_the_yamaha_sets_tempo_and_beat():
+    from midistudio.alsaseq import parse_aseqdump
+    from midistudio.midiclock import ClockFollower
+    assert parse_aseqdump(" 20:0   Clock")["type"] == "clock"
+    assert parse_aseqdump(" 20:0   Start")["type"] == "start"
+    now = [100.0]
+    tr = Transport(bpm=100, clock=lambda: now[0])
+    f = ClockFollower(tr, clock=lambda: now[0])
+    f.event("start")
+    spt = 60.0 / 90 / 24                            # la Yamaha a 90 BPM
+    for k in range(24 * 3 + 1):
+        f.event("clock", now[0])
+        now[0] += spt
+    assert abs(tr.bpm - 90) < 0.5 and tr.running and f.playing
+    assert abs(tr.now_beat() - 3.0 - spt * 90 / 60) < 0.05     # el transporte va en el mismo tiempo
+    f.event("stop")
+    assert not f.playing
+    tr.stop()

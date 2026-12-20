@@ -42,7 +42,7 @@
   <button data-tab="pads">Pads</button>
   <button data-tab="looper">Looper</button>
   <button data-tab="sampler">Sampler</button>
-  <button data-tab="grabador">Grabador</button>
+  <button data-tab="multipistas">Multipistas</button>
   <button data-tab="ritmos">Ritmos</button>
   <button data-tab="musica">Música</button>
   <button data-tab="extras">Extras</button>
@@ -124,6 +124,7 @@
       <p id="upload-text" class="hint"></p>
       <p class="hint">Con 512 MB de RAM conviene usar SoundFonts de menos de 150 MB. Los .sf3 (comprimidos) cargan más lento.</p>
     </div>
+    <div class="card"><h2>Atajos de Sintetizador</h2><div class="atajos" data-mode="synth"></div></div>
   </section>
 
   <!-- PIANO -->
@@ -269,7 +270,7 @@
       </div>
     </div>
     <div class="card">
-      <h2>Grabaciones</h2>
+      <h2>Proyectos del Multipistas</h2>
       <div id="rec-list" class="list"></div>
     </div>
   </section>
@@ -283,6 +284,7 @@
       <div id="st-list" class="list"></div></div>
     <div class="card"><h2>Mezcla</h2><div id="st-mix"></div></div>
     <div class="card"><h2>Ajustes</h2><div id="st-set" class="form"></div></div>
+    <div class="card"><h2>Atajos de Estilos</h2><div class="atajos" data-mode="styles"></div></div>
   </section>
 
   <!-- PADS -->
@@ -342,6 +344,7 @@
         <button data-act="loop_stop_all">Parar todo</button></div></div>
     <div class="card"><h2>Ajustes</h2><div id="lp-set" class="form"></div></div>
     <div class="card"><h2>Guardar / cargar loops</h2><div id="lp-slots" class="row"></div></div>
+    <div class="card"><h2>Atajos de Looper</h2><div class="atajos" data-mode="looper"></div></div>
   </section>
 
   <!-- SAMPLER -->
@@ -351,14 +354,20 @@
     <div class="card"><h2>Pad <span id="sp-sel"></span></h2><canvas id="sp-wave" width="600" height="90" class="wave"></canvas>
       <div id="sp-edit" class="form"></div></div>
     <div class="card"><h2>Ajustes</h2><div id="sp-set" class="form"></div></div>
+    <div class="card"><h2>Atajos de Sampler</h2><div class="atajos" data-mode="sampler"></div></div>
   </section>
 
-  <!-- GRABADOR -->
-  <section id="grabador" class="tab">
-    <div class="card"><h2>Grabador <span id="rc-info" class="hint"></span></h2><div id="rc-btns" class="row"></div>
-      <div id="rc-level" class="progress hidden"><div></div></div><div id="rc-tracks" class="list"></div></div>
-    <div class="card"><h2>Tomas</h2><div id="rc-files" class="list"></div></div>
-    <div class="card"><h2>Ajustes</h2><div id="rc-set" class="form"></div></div>
+  <!-- MULTIPISTAS (0.29.0) -->
+  <section id="multipistas" class="tab">
+    <div class="card mp-top"><div id="mp-head" class="mp-head"></div>
+      <div class="progress mp-levelbar"><div id="mp-level"></div></div>
+      <div id="mp-grid" class="mp-grid"></div>
+      <div id="mp-ctl" class="mp-ctl"></div>
+      <p class="hint">Toca un plato: espera la primera nota (rojo intermitente). Tócalo otra vez: graba ya. Tócalo mientras graba: para y guarda. Mantenlo 2 s: sus opciones.</p></div>
+    <div class="card" id="mp-plato-card"><h2>Plato <span id="mp-sel" class="hint"></span></h2><div id="mp-plato" class="form"></div></div>
+    <div class="card" id="mp-proj-card"><h2>Proyecto</h2><div id="mp-proj" class="form"></div></div>
+    <div class="card"><h2>Exportar (teléfono o PC)</h2><div id="mp-exp"></div></div>
+    <div class="card"><h2>Atajos del Multipistas</h2><div class="atajos" data-mode="recorder"></div></div>
   </section>
 
   <!-- EXTRAS DEL SINTETIZADOR -->
@@ -567,5 +576,7 @@
 <script src="/static/extra.js"></script>
 <script src="/static/v21.js"></script>
 <script src="/static/v29.js"></script>
+<script src="/static/multipistas.js"></script>
+<script src="/static/atajos.js"></script>
 </body>
 </html>

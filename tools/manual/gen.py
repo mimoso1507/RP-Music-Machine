@@ -34,12 +34,18 @@ TABS = [
     ("A la microSD", "Guarda el preset como archivo en la carpeta presets de la microSD de la RP."),
     ("Bajar / Subir archivo", "Bajar lo descarga al teléfono como .json; Subir archivo trae uno a esa casilla."),
     ("Archivos en la microSD", "Lista de los presets guardados en la microSD: elige la casilla de destino y pulsa Importar.")]),
-  ("inicio-4", "Sistema",
+  ("inicio-4", "Apagado seguro",
+   "Pestaña <b>Inicio</b> → «Apagado seguro».",
+   [("Aprender tecla del teclado / Aprender MIDI", "Elige UN atajo para apagar la RP: una tecla del teclado USB o Bluetooth, o una tecla o botón de un aparato MIDI (la Yamaha, el panel u otro). Una tecla MIDI usada para esto deja de sonar."),
+    ("Mantener apretado", "Cuántos segundos hay que mantenerla (de 0,5 a 15). Mientras la mantienes, la pantallita muestra la cuenta atrás; si la sueltas antes, no pasa nada."),
+    ("Quitar", "Borra el atajo.")]),
+  ("inicio-5", "Sistema",
    "Pestaña <b>Inicio</b> → «Sistema».",
    [("Temperatura, Carga CPU, RAM libre, Espacio libre", "Estado de la Raspberry Pi."),
     ("Alimentación", "Aparece un aviso si la Pi detecta voltaje bajo o calor: usa una fuente de 5 V 2,5 A."),
     ("Actividad", "Registro de lo último que pasó (SoundFont cargado, dispositivos que se conectan, acciones) con la hora."),
-    ("Diagnóstico completo", "Revisa todo en español, con ✔ (bien), ⚠ (ojo) y ✘ (falla): tarjeta de sonido USB, desconexiones y errores USB (cables D+/D−), alimentación, cada aparato MIDI (si llega a FluidSynth y cuándo llegó su última nota), FluidSynth y el soundfont, los 4 LEDs y el botón de brillo, el botón de encendido, la pantallita y el táctil, Bluetooth, Wi-Fi, temperatura, espacio y memoria. «Detalle técnico» trae los datos crudos. Si algo falla, manda una captura de esto.")]),
+    ("Diagnóstico completo", "Revisa todo en español, con ✔ (bien), ⚠ (ojo) y ✘ (falla): tarjeta de sonido USB, desconexiones y errores USB (cables D+/D−), alimentación, cada aparato MIDI (si llega a FluidSynth y cuándo llegó su última nota), FluidSynth y el soundfont, los 4 LEDs y el botón de brillo, el botón de encendido, la pantallita y el táctil, Bluetooth, Wi-Fi, temperatura, espacio y memoria. «Detalle técnico» trae los datos crudos. Si algo falla, manda una captura de esto. También dice a los cuántos segundos de encender quedó listo el sonido."),
+    ("Probar botones", "Durante un minuto muestra en vivo si la RP ve apretado el botón de encendido (GPIO3, pin 5) y el de brillo (GPIO16, pin 36), y cuántas veces. Lo mismo está en la pantallita: Sistema → Probar botones.")]),
  ]),
  ("piano", "Piano", "Piano virtual de tres octavas para tocar desde la pantalla. Se usa con el teléfono en horizontal.", [
   ("piano-1", "Piano virtual",
@@ -70,7 +76,11 @@ TABS = [
    "Pestaña <b>Sonidos</b>.",
    [("Lista", "Cada SoundFont instalado con su tamaño en MB. El de fábrica (GeneralUser GS) no se puede borrar."),
     ("Borrar", "Elimina el SoundFont (pide confirmación)."),
-    ("Subir SoundFont (.sf2 / .sf3)", "Elige un archivo del teléfono o la PC; una barra muestra el avance. Después lo eliges por canal en la pestaña Canales. La imagen de la organeta admite hasta 400 MB por archivo y la completa hasta 600 MB. Con 512 MB de RAM conviene usar SoundFonts de menos de 150 MB; los .sf3 cargan más lento.")]),
+    ("Subir SoundFont (.sf2 / .sf3)", "Elige un archivo del teléfono o la PC; una barra muestra el avance. Después lo eliges por canal en la pestaña Canales. La imagen de la organeta admite hasta 400 MB por archivo y la completa hasta 600 MB. Con 512 MB de RAM conviene usar SoundFonts de menos de 150 MB; los .sf3 cargan más lento. Desde la 0.29.0 el archivo va directo a la microSD mientras llega: la barra muestra los MB, avisa si no cabe y, si se queda parada 90 s, lo dice.")]),
+  ("sonidos-2", "Atajos de Sintetizador",
+   "Pestaña <b>Sonidos</b> → «Atajos de Sintetizador» (la última tarjeta).",
+   [("Aprender tecla (teclado) / Aprender MIDI (Yamaha u otro)", "Toca la tecla y elige la función. Estos atajos solo valen en el modo Sintetizador. Una función puede tener varios atajos. Una tecla MIDI asignada no suena en ese modo."),
+    ("Lista / Quitar", "Los atajos de este modo; «Quitar» borra uno.")]),
  ]),
  ("canales", "Canales", "Qué instrumento suena en cada uno de los 16 canales MIDI, zonas (split / layer) y transposición.", [
   ("canales-1", "Instrumento por canal",
@@ -128,11 +138,15 @@ TABS = [
    [("Acordes", "Completos (fingered) o Un dedo."), ("Punto de división (nota MIDI)", "Nota que separa la mano izquierda (acordes) de la derecha."),
     ("Cambios de parte", "Cuándo se aplica un cambio de parte: Instantáneo, Siguiente beat o Siguiente compás."), ("Volumen del estilo", "Volumen del acompañamiento.")]),
   ("estilos-5", "Solo acordes",
-   "Pestaña <b>Estilos</b> → «Solo acordes» (la última tarjeta).",
+   "Pestaña <b>Estilos</b> → «Solo acordes».",
    [("Todo el teclado solo manda acordes", "Encendido de fábrica. Todo lo que tocas (organeta, teclado USB o Bluetooth, panel de 30 teclas) solo elige el acorde y <b>solo suena el acompañamiento</b>: tus teclas no suenan. No hay punto de división. El acorde queda retenido hasta que tocas otro. Con una nota sola: mayor de esa nota (o el modo «Un dedo» de Ajustes)."),
     ("Acorde grande", "El acorde que está sonando ahora; también sale grande en la pantallita."),
     ("Panel de 30 teclas", "Un acorde por tecla (nota y tipo). La tecla 1 es la de abajo a la izquierda. De fábrica: fila 1 mayores Do-Re-Mi-Fa-Sol-La, fila 2 menores, fila 3 séptimas, filas 4 y 5 las notas con bemol y sostenido. Los cambios se guardan solos y se mandan al panel."),
     ("Teclas del teclado de computadora", "Como en One Man Band: «Aprender tecla» y tocas una tecla (por ejemplo A) en el teclado USB o Bluetooth; luego eliges el acorde. «Quitar» la borra.")]),
+  ("estilos-6", "Atajos de Estilos",
+   "Pestaña <b>Estilos</b> → «Atajos de Estilos» (la última tarjeta).",
+   [("Aprender tecla (teclado) / Aprender MIDI (Yamaha u otro)", "Toca la tecla y elige la función: primero salen las de Estilos, luego las generales. Solo valen en este modo. Puedes poner varios atajos a la misma función; una tecla MIDI asignada no suena en este modo."),
+    ("Lista / Quitar", "Los atajos de este modo; «Quitar» borra uno.")]),
  ]),
  ("ritmos", "Ritmos", "Caja de ritmos de 8 sonidos × 16 pasos (módulo «Caja de ritmos»). También se maneja desde la pantallita.", [
   ("ritmos-1", "Caja de ritmos",
@@ -174,6 +188,10 @@ TABS = [
   ("looper-3", "Guardar / cargar loops",
    "Pestaña <b>Looper</b> → «Guardar / cargar loops».",
    [("Espacio 1 a 4: Guardar / Cargar", "Cuatro espacios para guardar el conjunto de pistas y recuperarlo después.")]),
+  ("looper-4", "Atajos de Looper",
+   "Pestaña <b>Looper</b> → «Atajos de Looper» (la última tarjeta).",
+   [("Aprender tecla (teclado) / Aprender MIDI (Yamaha u otro)", "Toca la tecla y elige la función: primero salen las de Looper, luego las generales. Solo valen en este modo. Puedes poner varios atajos a la misma función; una tecla MIDI asignada no suena en este modo."),
+    ("Lista / Quitar", "Los atajos de este modo; «Quitar» borra uno.")]),
  ]),
  ("sampler", "Sampler", "11 pads con muestras grabadas o importadas.", [
   ("sampler-1", "Kit",
@@ -191,21 +209,44 @@ TABS = [
    "Pestaña <b>Sampler</b> → «Ajustes».",
    [("Disparo de los pads", "Instantáneo, siguiente pulso o siguiente compás."), ("Umbral de «grabar al sonar»", "Nivel que dispara la grabación."),
     ("Recortar el silencio al grabar / Normalizar al grabar", "Aplican automáticamente.")]),
+  ("sampler-5", "Atajos de Sampler",
+   "Pestaña <b>Sampler</b> → «Atajos de Sampler» (la última tarjeta).",
+   [("Aprender tecla (teclado) / Aprender MIDI (Yamaha u otro)", "Toca la tecla y elige la función: primero salen las de Sampler, luego las generales. Solo valen en este modo. Puedes poner varios atajos a la misma función; una tecla MIDI asignada no suena en este modo."),
+    ("Lista / Quitar", "Los atajos de este modo; «Quitar» borra uno.")]),
  ]),
- ("grabador", "Grabador", "Grabación MIDI de lo que tocas (y opcionalmente audio) en tomas.", [
-  ("grabador-1", "Grabador",
-   "Pestaña <b>Grabador</b> → primera tarjeta.",
-   [("Grabar / Parar grabación", "Empieza o termina una toma."), ("Reproducir / Parar", "Reproduce o detiene la toma."), ("Sobregrabar", "Agrega una pista a la toma."),
-    ("Marcador", "Pone un marcador; los marcadores quedan como botones para saltar a ellos."), ("Cuantizar 1/16 · 1/8", "Ajusta las notas a la rejilla."),
-    ("Pistas de la toma", "Debajo aparece cada pista con Silenciar (Activar), Renombrar y Borrar.")]),
-  ("grabador-2", "Tomas",
-   "Pestaña <b>Grabador</b> → «Tomas».",
-   [("Lista", "Cada toma con su tamaño y estos botones: Abrir (la carga en el grabador), MIDI (descarga el .mid), WAV (descarga) o Crear WAV, Audio (si tiene audio de entrada), Renombrar y Borrar.")]),
-  ("grabador-3", "Ajustes",
-   "Pestaña <b>Grabador</b> → «Ajustes».",
-   [("Cuenta previa (compases) / Clic durante la cuenta", "Cuenta antes de grabar y si suena el clic."), ("Empezar a grabar", "Al instante, en el siguiente pulso o en el siguiente compás."),
-    ("Pre-grabación (s)", "Segundos anteriores al toque que se conservan (solo al instante)."), ("Grabar también el audio de la tarjeta USB", "Graba audio además del MIDI."),
-    ("Convertir a WAV al terminar", "Genera un WAV (tarda en la Pi)."), ("Grabar la salida del estilo en su pista", "El acompañamiento queda en su propia pista.")]),
+ ("multipistas", "Multipistas", "Grabador de canciones completas con 9 platos (pistas): MIDI con su propio instrumento o voz del micrófono. Reemplaza al Grabador viejo (sus tomas pasaron solas a proyectos). Todo se guarda en la microSD apenas termina cada toma y nada se borra solo.", [
+  ("multipistas-1", "Platos y controles",
+   "Pestaña <b>Multipistas</b> → arriba (sin desplazar): lo mismo que la pantallita, en grande y táctil.",
+   [("Línea de arriba", "Proyecto, tiempo (posición / largo), BPM de la grabación y estado (esperando, grabando, sonando). Con un plato de voz, una barrita muestra el nivel del micrófono."),
+    ("Platos 1 a 9", "Toque corto: el plato queda <b>esperando</b> (rojo intermitente) y empieza a grabar con la primera nota. Otro toque: <b>graba ya</b> (con cuenta previa si la pusiste; la voz se graba así). Tocar el que graba: <b>para y guarda</b>. Mantener 2 s: elige el plato y baja a sus opciones. Al grabar suena todo lo grabado que no esté en MUTE (o solo lo que esté en SOLO). Una M roja = MUTE, una S = SOLO."),
+    ("▶ Reproducir / ❚❚ Pausa", "Toca todos los platos desde donde quedó."), ("■ Stop", "Para todo (si grababa, guarda) y vuelve al principio."),
+    ("SOLO / MUTE", "Del plato elegido (el del borde celeste)."), ("Más ▾", "Baja a Proyecto.")]),
+  ("multipistas-2", "Plato",
+   "Pestaña <b>Multipistas</b> → «Plato» (el elegido).",
+   [("Nombre", "Un indicio corto (Piano, Bajo, Voz…) para reconocerlo."),
+    ("Tipo", "MIDI (lo que tocas en la Yamaha o el teclado) o Voz (micrófono de una tarjeta USB). Solo se cambia con el plato vacío."),
+    ("SoundFont / Instrumento / Batería", "Con qué suena un plato MIDI. Mientras está elegido, el teclado ya suena con ese instrumento."),
+    ("Efecto de la voz", "Natural, Cálida, Radio, Sala o Sin efecto. Se aplica a la toma ya grabada (limpieza de ruido, ecualizador, compresor y reverb según el estilo); la original no se toca."),
+    ("Volumen / Paneo", "De ese plato en la mezcla y al exportar."),
+    ("● Grabar / Deshacer toma / Vaciar plato", "Deshacer devuelve la toma anterior del plato. Vaciar pide confirmar y también se puede deshacer."),
+    ("1 a 9", "Elegir otro plato.")]),
+  ("multipistas-3", "Proyecto",
+   "Pestaña <b>Multipistas</b> → «Proyecto».",
+   [("Proyecto abierto", "Cambia de canción. Cada proyecto guarda sus 9 platos, su BPM y sus opciones."),
+    ("Proyecto nuevo / Renombrar / Borrar proyecto", "Borrar pide escribir el nombre: es lo único que borra grabaciones, además de «Vaciar plato»."),
+    ("BPM de esta grabación", "Tempo del clic y de los 4 LEDs del metrónomo mientras grabas o reproduces. Si la Yamaha manda reloj MIDI, se toma el suyo."),
+    ("Cuenta previa", "0, 1 o 2 compases de clic antes de grabar (cuando grabas con el segundo toque)."),
+    ("Clic mientras graba", "Suena el metrónomo mientras grabas (no queda en la grabación)."),
+    ("Escuchar la voz en vivo", "Lo que entra por el micrófono sale en vivo por los audífonos o bocinas de esa misma tarjeta USB.")]),
+  ("multipistas-4", "Exportar (teléfono o PC)",
+   "Pestaña <b>Multipistas</b> → «Exportar».",
+   [("Exportar todo", "Hace un MIDI con todas las pistas, un WAV por plato, la mezcla masterizada en WAV y MP3, y un ZIP con todo. Tarda un poco en la RP."),
+    ("Solo MIDI", "Solo el archivo .mid."),
+    ("Bajar", "Descarga cada archivo al teléfono o la PC.")]),
+  ("multipistas-5", "Atajos del Multipistas",
+   "Pestaña <b>Multipistas</b> → «Atajos del Multipistas» (la última tarjeta).",
+   [("Aprender tecla (teclado) / Aprender MIDI (Yamaha u otro)", "Asigna funciones del Multipistas (plato 1 a 9, reproducir, stop, MUTE, SOLO, deshacer, BPM, exportar…) a teclas. Solo valen en este modo; varias por función."),
+    ("Lista / Quitar", "Los atajos de este modo.")]),
  ]),
  ("extras", "Extras", "Arpegiador, metrónomo, favoritos y entrada de audio.", [
   ("extras-1", "Arpegiador",
@@ -215,19 +256,20 @@ TABS = [
   ("extras-2", "Metrónomo y tempo",
    "Pestaña <b>Extras</b> → «Metrónomo y tempo».",
    [("Metrónomo", "Enciende el clic."), ("Volumen del clic", "Volumen del metrónomo."), ("Acento en el primer pulso", "Marca el primer tiempo del compás."),
+    ("Seguir el reloj MIDI de la Yamaha", "Encendido de fábrica. Si la Yamaha manda reloj MIDI (por ejemplo cuando suena su estilo), el metrónomo, los 4 LEDs y los estilos de la RP toman su tempo y su tiempo. Sin reloj, la RP usa su propio BPM exacto."),
     ("Tempo (BPM)", "Velocidad."), ("Tap tempo (toca 3 veces)", "Marca el tempo con tres toques.")]),
   ("extras-3", "Instrumentos favoritos",
    "Pestaña <b>Extras</b> → «Instrumentos favoritos».",
    [("Lista", "Los instrumentos marcados como favoritos; se marcan desde un botón del panel (botón 11 en Sintetizador).")]),
   ("extras-4", "Entrada de audio",
    "Pestaña <b>Extras</b> → «Entrada de audio».",
-   [("Dispositivo / Canales / Latencia de entrada (ms)", "Entrada que usan el Looper, el Sampler y el Grabador. El audio de la tarjeta se graba y se reproduce, pero no se escucha en vivo por FluidSynth: usa el monitoreo directo de tu tarjeta.")]),
+   [("Dispositivo / Canales / Latencia de entrada (ms)", "Entrada que usan el Looper, el Sampler y el Multipistas (voz). El audio de la tarjeta se graba y se reproduce, pero no se escucha en vivo por FluidSynth: usa el monitoreo directo de tu tarjeta.")]),
  ]),
  ("panel", "Panel", "La pantallita, el hardware del cartucho y el respaldo del panel de 30 teclas. En el perfil Organeta no hay cartucho y esta pestaña se esconde.", [
   ("panel-1", "Pantalla y modos",
    "Pestaña <b>Panel</b> → primera tarjeta.",
    [("Imagen de la pantalla", "Copia en vivo de lo que muestra la pantallita de la RP."),
-    ("Sintetizador · Estilos · Looper · Sampler · Grabador", "Cambian el modo.")]),
+    ("Sintetizador · Estilos · Looper · Sampler · Multipistas", "Cambian el modo.")]),
   ("panel-2", "Qué hardware tiene tu RP",
    "Pestaña <b>Panel</b> → «Qué hardware tiene tu RP». De fábrica viene todo marcado menos el DAC: desmarca lo que no tengas.",
    [("Pantallita táctil de 2,8\"", "ILI9341 con táctil XPT2046. Si no la tienes, desmárcala."),
@@ -298,7 +340,7 @@ TABS = [
   ("archivos-5", "MIDI",
    "Pestaña <b>Archivos</b> → «MIDI».",
    [("Subir / Bajar / Borrar", "Archivos .mid y .midi para guardarlos en la RP o llevarlos a la PC."),
-    ("▶ Reproducir", "Abre el archivo en la pestaña Grabador y lo toca con tu mezcla (instrumentos, volúmenes y efectos de cada canal). En el Grabador puedes cuantizar, poner marcadores, exportar y mezclar a WAV.")]),
+    ("▶ Reproducir", "Abre el archivo como proyecto del Multipistas (una pista por plato, con su instrumento) y lo toca. Ahí puedes cambiar instrumentos, silenciar platos, grabar encima y exportar a WAV y MP3.")]),
   ("archivos-6", "Audio (mp3, wav)",
    "Pestaña <b>Archivos</b> → «Audio».",
    [("Subir / Bajar / Borrar", "Archivos .mp3 y .wav."),
@@ -368,12 +410,12 @@ TABS = [
    [("Perfil", "Completo = caja con pantallita, panel de 30 teclas y LEDs. Organeta = solo la Yamaha por USB y la web. La imagen es una sola: cambiar el perfil reinicia el programa unos segundos.")]),
   ("ajustes-11", "Módulos",
    "Pestaña <b>Ajustes</b> → «Módulos».",
-   [("Casillas", "Estilos, Looper, Sampler, Grabador, Caja de ritmos y Reproductor de música. El Sintetizador siempre está. Un módulo apagado desaparece de la web (su pestaña) y de la pantallita, y no gasta memoria."),
+   [("Casillas", "Estilos, Looper, Sampler, Multipistas, Caja de ritmos y Reproductor de música. El Sintetizador siempre está. Un módulo apagado desaparece de la web (su pestaña) y de la pantallita, y no gasta memoria."),
     ("Perfil de módulos / Usar", "Combinaciones guardadas: Completo, Organeta, Panel en vivo, Looper + ritmos y las tuyas."),
     ("Guardar actual como… / Borrar", "Guarda las casillas de ahora con un nombre, o borra el perfil elegido.")]),
   ("ajustes-12", "Prioridad del audio",
    "Pestaña <b>Ajustes</b> → «Prioridad del audio».",
-   [("Orden", "▲ y ▼ cambian el orden. De fábrica: 1 la organeta (entrada y salida por su USB), 2 la tarjeta de sonido USB del cartucho, 3 el DAC I2S. La RP usa la primera que esté conectada y cambia sola al conectar o desconectar la organeta. Se usa con Ajustes → Audio → Tarjeta en «Automática». La entrada del Grabador, el Looper y el Sampler sigue el mismo orden.")]),
+   [("Orden", "▲ y ▼ cambian el orden. De fábrica: 1 la organeta (entrada y salida por su USB), 2 la tarjeta de sonido USB del cartucho, 3 el DAC I2S. La RP usa la primera que esté conectada y cambia sola al conectar o desconectar la organeta. Se usa con Ajustes → Audio → Tarjeta en «Automática». La entrada del Multipistas, el Looper y el Sampler sigue el mismo orden.")]),
   ("ajustes-13", "Metrónomo de 4 LEDs",
    "Pestaña <b>Ajustes</b> → «Metrónomo de 4 LEDs».",
    [("Tengo los 4 LEDs", "4 WS2812B en el GPIO13 del cartucho (5 V en el pin 4). Se aplica al reiniciar el programa."),
@@ -387,17 +429,10 @@ TABS = [
    [("Tema de colores", "Seis temas para la pantallita (los mismos nombres que los de la web)."),
     ("Vista dividida", "Con la web abierta en un teléfono, la pantallita muestra la vista de escenario: acorde grande, tempo, beat y parte del estilo. Un toque la quita 2 minutos."),
     ("Salida HDMI", "Automática = si hay una pantalla conectada al HDMI se ve lo mismo que en la pantallita, en grande. Si no hay pantalla, todo queda en la pantallita. Apagada de fábrica.")]),
-  ("ajustes-16", "Sistemas en la microSD",
-   "Pestaña <b>Ajustes</b> → «Sistemas en la microSD» (la última tarjeta).",
-   [("Lista", "RP MIDI Studio, Escritorio, Kodi y Batocera (el resto), con el tamaño de cada uno. ✔ = instalado. «(último)» = el que arranca al encender."),
-    ("Instalar de internet", "Baja la imagen oficial (lista de Raspberry Pi Imager) y la instala en el espacio libre. La RP tiene que estar conectada a tu red Wi-Fi (Ajustes → Red Wi-Fi y puerto). Tarda: Batocera son varios GB."),
-    ("Instalar este archivo", "Aparece si hay una imagen en la carpeta RP-MIDI/sistemas de la microSD (la copias desde la PC) o subida aquí."),
-    ("Arrancar", "Reinicia directo en ese sistema."),
-    ("Subir imagen de un sistema", "Sube un .img, .img.gz, .img.xz o .zip desde el teléfono o la PC.")]),
-  ("ajustes-17", "Actualizar RP MIDI Studio",
+  ("ajustes-16", "Actualizar RP MIDI Studio",
    "Pestaña <b>Ajustes</b> → «Actualizar RP MIDI Studio» (la última tarjeta).",
    [("Buscar actualización", "Pregunta a GitHub cuál es la última versión. La RP necesita internet (conectada a tu red Wi-Fi)."),
-    ("Instalar X.Y.Z", "Baja solo el programa (unos 4 MB), revisa que llegó bien y lo cambia. El programa se reinicia solo y la página se recarga. Los otros sistemas, presets, SoundFonts, grabaciones y ajustes quedan igual: no se vuelve a quemar la microSD."),
+    ("Instalar X.Y.Z", "Baja solo el programa (unos 4 MB), revisa que llegó bien y lo cambia. El programa se reinicia solo y la página se recarga. Presets, SoundFonts, grabaciones del Multipistas y ajustes quedan igual: no se vuelve a quemar la microSD."),
     ("Volver a la X.Y.Z", "Regresa a la versión anterior guardada, si la nueva da problemas."),
     ("Subir actualización", "Sin internet en la RP: baja <code>rp-midistudio-programa-X.Y.Z.tar.gz</code> del Release vX.Y.Z en el teléfono o la PC y súbelo aquí.")]),
  ]),
@@ -415,14 +450,16 @@ TOPICS = """
 <section id="pantallita"><h2>Pantallita y HDMI</h2>
 <p class="lead">La pantalla táctil de 2,8" del cartucho. Lo mismo se ve en grande por HDMI si conectas una pantalla (Ajustes → Pantallita y HDMI → Salida HDMI: Automática).</p>
 <article><h3>Cómo se usa</h3><table><tr><th>Pantalla</th><th>Qué tiene</th></tr>
-<tr><td>Inicio</td><td>Los botones del modo que estás usando (Sintetizador, Estilos, Looper, Sampler, Grabador).</td></tr>
+<tr><td>Inicio</td><td>Los botones del modo que estás usando (Sintetizador, Estilos, Looper, Sampler, Multipistas).</td></tr>
 <tr><td>Volver</td><td>En Efectos, Mezcla, Estilos, Guardar, Cargar, Elegir modo y Sistema, el título de arriba empieza con «‹»: tócalo para volver al inicio.</td></tr>
 <tr><td>Elegir modo</td><td>Lista de 2 columnas con los modos y los módulos encendidos, incluidos Caja de ritmos y Música.</td></tr>
 <tr><td>Estilos (solo acordes)</td><td>El acorde que suena en grande, tempo, compás y los botones de parte (Intro, Main A-D, Fill, Ending).</td></tr>
+<tr><td>Multipistas</td><td>Arriba el proyecto, el tiempo y el BPM; en medio los 9 platos; abajo ▶/❚❚, ■, SOLO, MUTE y «Más ▸». Toque corto en un plato = espera la primera nota (rojo intermitente); otro toque = graba ya; tocar el que graba = para y guarda. <b>Mantener 2 s</b> = opciones del plato (Grabar, Tipo MIDI/Voz, Instrumento ▸ con lista, Batería, Nombre, Deshacer toma, Volumen, MUTE, SOLO, Vaciar, Plato siguiente). «Más ▸»: proyecto anterior/siguiente/nuevo, exportar, BPM, cuenta previa, clic, escuchar la voz, micrófono, deshacer y Stop.</td></tr>
+<tr><td>Sistema → Probar botones</td><td>Muestra en vivo si la RP ve apretados el botón de encendido (GPIO3) y el de brillo (GPIO16), y cuántas veces.</td></tr>
 <tr><td>Caja de ritmos</td><td>La misma cuadrícula de 8 × 16 de la web: tocas las casillas con el dedo; Tocar, A/B y Relleno abajo.</td></tr>
 <tr><td>Música</td><td>Carpetas y listas (▸ entra, ◂ vuelve), canción actual, modos, volumen y Bluetooth: «Buscar» empareja solo los audífonos o la bocina que estén en modo de emparejamiento.</td></tr>
 <tr><td>Vista de escenario</td><td>Si alguien usa la web, la pantallita muestra algo complementario: acorde, tempo, beat y parte. Un toque vuelve a los botones por 2 minutos.</td></tr></table>
-<div class="box">Sin pantalla en el HDMI, todo queda en la pantallita. El tema de colores se elige en Ajustes → Pantallita y HDMI.</div></article>
+<div class="box">Sin pantalla en el HDMI, todo queda en la pantallita. El tema de colores se elige en Ajustes → Pantallita y HDMI. <b>HDMI ligero (0.29.0):</b> la salida HDMI va a 640 × 480 y copia la pantallita al doble, así casi no gasta a la RP.</div></article>
 </section>
 
 <section id="panel-30"><h2>Panel de 30 teclas (firmware v9.1, botón Config)</h2>
@@ -518,51 +555,27 @@ TOPICS = """
 <div class="box"><b>Piano y Mezcla</b> se usan en horizontal: en la app de Android la pantalla gira sola al entrar a esas pestañas y vuelve como la tenías al salir. En el navegador del teléfono se intenta con pantalla completa; si el navegador no deja girarla, sale el aviso «Gira el teléfono».</div></article>
 </section>
 
-<section id="multiarranque"><h2>Varios sistemas en la microSD (multiarranque)</h2>
-<p class="lead">En una microSD caben RP MIDI Studio, un Escritorio liviano, Kodi para radio, música, YouTube y videos, y Batocera para juegos. Cada uno tiene un tamaño fijo según la tarjeta, y queda espacio libre para instalar o reinstalar otro después:</p>
-<table><tr><th>microSD</th><th>RP MIDI Studio</th><th>Escritorio</th><th>Kodi</th><th>Batocera</th><th>Libre</th></tr>
-<tr><td>menos de 200 GB (p. ej. 128 GB)</td><td>16 GB</td><td>16 GB</td><td>8 GB</td><td>60 GB</td><td>unos 16 GB</td></tr>
-<tr><td>200 GB o más (p. ej. 256 GB)</td><td>32 GB</td><td>32 GB</td><td>16 GB</td><td>120 GB</td><td>unos 35 GB</td></tr></table>
-<div class="box"><b>Elegir qué se instala y de qué tamaño:</b> después de quemar, la PC muestra la unidad <b>bootfs</b>. Abre <code>tamanos.txt</code> con el Bloc de notas, quita el <code>#</code> de la línea que quieras y escribe los GB (por ejemplo <code>batocera=70</code>) o <code>no</code> para no instalar ese sistema (por ejemplo <code>escritorio=no</code>). Guarda, expulsa la tarjeta y ponla en la RP. Solo vale antes del primer arranque.</div>
-<div class="box"><b>Videos, música y fotos para Kodi:</b> Kodi usa la carpeta <code>multimedia</code> (videos, musica, fotos) de la partición de Batocera, así casi no ocupa espacio propio. Cópialos desde Batocera (por la red, carpeta compartida <code>share</code> → <code>multimedia</code>) o usa una memoria o disco USB: Kodi los ve solo.</div>
-<article><h3>Imagen «todo junto» (lo más fácil)</h3><ol>
-<li>En GitHub, Release «todo-vX.Y.Z»: baja todos los pedazos <code>.7z.001</code>, <code>.7z.002</code>… a la misma carpeta.</li>
-<li>Abre el <code>.7z.001</code> con 7-Zip y extrae la imagen <code>.img</code>.</li>
-<li>Quémala en la microSD (128 o 256 GB) con Raspberry Pi Imager («Usar personalizada») o balenaEtcher.</li>
-<li>Al primer arranque la pantallita pregunta <b>«¿Qué instalo?»</b> con una casilla por sistema (marcadas según <code>tamanos.txt</code>). Toca las casillas y luego <b>Instalar</b> (arriba a la derecha). Si no tocas nada en 1 minuto, se instalan los marcados. Sin pantallita se instalan todos menos los que pusiste en <code>no</code>.</li>
-<li>Se instalan uno por uno (cerca de una hora con los tres; la pantallita dice cuál va). No la apagues.</li>
-<li>Lo que no elegiste <b>no se borra</b>: queda guardado en la RP y aparece en Ajustes → Sistemas en la microSD → «Instalar este archivo», para instalarlo cuando quieras.</li>
-<li>Si un sistema falla 3 veces, ya no se reintenta solo en cada arranque: queda guardado para instalarlo desde Ajustes → Sistemas.</li></ol></article>
-<article><h3>Borrar un sistema</h3><ol>
-<li>Ajustes → Sistemas en la microSD → botón <b>Borrar</b> junto al sistema (pide confirmar dos veces). RP MIDI Studio no se puede borrar.</li>
-<li>Se borra todo lo que tenía ese sistema (juegos, archivos, ajustes). Los demás sistemas no se tocan y siguen arrancando igual.</li>
-<li>Si era el último de la tarjeta, su espacio vuelve a quedar libre. Si estaba en medio, su espacio queda reservado y el próximo sistema que quepa ahí lo usa solo.</li></ol></article>
-<article><h3>Instalar uno por uno (sin la imagen «todo junto»)</h3><ol>
-<li>Graba la imagen de RP MIDI Studio como siempre. Al primer arranque usa toda la microSD. Si quieres dejar lugar para otros sistemas, antes del primer arranque pon <code>midistudio=16</code> en <code>tamanos.txt</code> (o usa la imagen «todo junto», que deja 16 o 32 GB).</li>
-<li>Conecta la RP a tu red Wi-Fi (Ajustes → Red Wi-Fi y puerto) o copia las imágenes a la carpeta <code>RP-MIDI/sistemas</code> de la microSD desde la PC.</li>
-<li>En Ajustes → Sistemas en la microSD pulsa «Instalar de internet» o «Instalar este archivo» en cada sistema. Uno a la vez; Batocera tarda más.</li></ol></article>
-<article><h3>Arrancar</h3><table><tr><th>Qué haces</th><th>Qué pasa</th></tr>
-<tr><td>Encender sin tocar nada</td><td>Arranca el último sistema usado (si es otro, la RP salta a él en unos segundos).</td></tr>
-<tr><td>Encender con el botón apretado</td><td>Mantenlo hasta que aparezca el menú en la pantallita (y en la HDMI): toca el sistema, Reiniciar o Apagar.</td></tr>
-<tr><td>Botón con RP MIDI Studio encendida</td><td>Menú «Apagar o cambiar»: Apagar, Reiniciar, otro sistema o Cancelar. Sin pantallita apaga como siempre.</td></tr>
-<tr><td>En el Escritorio</td><td>Menú → Sistema → «Cambiar de sistema (RP)» reinicia con el menú.</td></tr>
-<tr><td>En Batocera o Kodi</td><td>El botón apaga. Al volver a encender, mantenlo para ver el menú.</td></tr></table>
-<div class="box"><b>Pantalla:</b> antes de saltar a otro sistema la RP mira si hay una pantalla en el HDMI. Si la hay, el sistema sale por HDMI; si no, se configura para salir por la pantallita (320 × 240). La salida por la pantallita en Batocera y Kodi está <b>en prueba</b>.</div>
-<div class="box"><b>Actualizar:</b> cada sistema se actualiza solo, sin reflashear la microSD: RP MIDI Studio en Ajustes → Actualizar RP MIDI Studio, Batocera con su actualizador, Kodi (LibreELEC) desde sus ajustes y el Escritorio con <code>sudo apt full-upgrade</code>.</div></article>
+<section id="multiarranque"><h2>Solo RP MIDI Studio (sin multiarranque)</h2>
+<p class="lead">Desde la 0.29.0 la microSD lleva <b>solo RP MIDI Studio</b>: se quitó el selector de sistemas, el menú Sistemas y la imagen con Batocera. Así arranca más rápido. Para Batocera u otro sistema usa otra microSD.</p>
+<article><table><tr><th>Qué haces</th><th>Qué pasa</th></tr>
+<tr><td>Botón de encendido con la RP encendida</td><td>Menú en la pantallita: Apagar, Reiniciar o Cancelar. Sin pantallita apaga como siempre.</td></tr>
+<tr><td>Atajo de apagado (Inicio → Apagado seguro)</td><td>Mantén la tecla que elegiste los segundos que pusiste: la pantallita cuenta hacia atrás y apaga.</td></tr>
+<tr><td>Arranque</td><td>Primero arranca el sonido (antes que el Wi-Fi, la pantallita y el Bluetooth). Inicio → Sistema → Diagnóstico dice a los cuántos segundos quedó listo.</td></tr></table>
+<div class="box"><b>Actualizar:</b> Ajustes → Actualizar RP MIDI Studio. No hace falta volver a quemar la microSD.</div></article>
 </section>
 
 <section id="audio"><h2>Audio, Bluetooth y micrófono</h2>
 <article><table><tr><th>Tema</th><th>Cómo es</th></tr>
 <tr><td>Salida</td><td>Primero la organeta si está conectada (entrada y salida por su USB); si no, la tarjeta de sonido USB fija del cartucho. Cambia sola al conectar o desconectar. El orden se cambia en Ajustes → Prioridad del audio.</td></tr>
 <tr><td>DAC I2S (opcional)</td><td>Un PCM5102A soldado a los pines 4, 6 y 7 del conector HDMI (GPIO18, 19 y 21). No viene activado: se marca en Panel → Qué hardware tiene tu RP y pide reiniciar. Sin la placa no se activa, para que el sonido no se vaya a un DAC que no existe.</td></tr>
-<tr><td>Entrada (Grabador, Looper, Sampler)</td><td>La misma prioridad: organeta, luego la tarjeta USB. Un micrófono USB o inalámbrico con receptor USB que sea «class compliant» (funciona sin drivers en una PC) aparece como tarjeta.</td></tr>
+<tr><td>Entrada (Multipistas, Looper, Sampler)</td><td>La misma prioridad: organeta, luego la tarjeta USB. Un micrófono USB o inalámbrico con receptor USB que sea «class compliant» (funciona sin drivers en una PC) aparece como tarjeta.</td></tr>
 <tr><td>Bluetooth</td><td>Solo por el dongle. Teclados y BLE-MIDI en la pestaña Bluetooth; audífonos y bocinas para el reproductor en la pantallita (Música → Bluetooth). El sintetizador nunca sale por Bluetooth.</td></tr>
 <tr><td>Reproductor y sintetizador a la vez</td><td>Con el módulo Música encendido, la tarjeta se comparte (dmix): suenan los dos.</td></tr></table></article>
 </section>
 """
 
 APX_GROUPS = [("General y pantalla", ("none", "mode_", "reverb", "chorus", "gain", "prog_", "preset", "transpose", "channel_mute", "panic", "test_note", "screen_", "nav_", "metro_visual", "panel_mode", "rec_toggle", "arp_", "metro_toggle", "tap_tempo", "fav_", "sf_", "octave", "layer", "split_toggle", "sustain", "home_page")),
-              ("Estilos", ("style_",)), ("Looper", ("loop_",)), ("Sampler", ("pad_", "kit_")), ("Grabador", ("rec_",))]
+              ("Estilos", ("style_",)), ("Looper", ("loop_",)), ("Sampler", ("pad_", "kit_")), ("Multipistas", ("mp_", "rec_toggle"))]
 
 
 def group_actions():
@@ -584,7 +597,7 @@ def group_actions():
 
 def panel_tables():
     b, c = DEFAULTS["panel"]["buttons"], DEFAULTS["panel"]["ctrl_buttons"]
-    modes = [("synth", "Sintetizador"), ("styles", "Estilos"), ("looper", "Looper"), ("sampler", "Sampler"), ("recorder", "Grabador")]
+    modes = [("synth", "Sintetizador"), ("styles", "Estilos"), ("looper", "Looper"), ("sampler", "Sampler"), ("recorder", "Multipistas")]
     out = []
     for mid, name in modes:
         rows = ""
@@ -647,13 +660,13 @@ code{{background:#171a5a;padding:1px 5px;border-radius:4px;font-size:12.5px}}
 <li>Sube tus SoundFonts en la pestaña Sonidos y asígnalos a los canales en la pestaña Canales.</li></ol></div>
 <p class="lead">La barra superior tiene las pestañas; se desliza hacia los lados en pantallas pequeñas. El rótulo verde indica el audio y el azul el modo (CONFIG con Wi-Fi o LIVE sin Wi-Fi).</p>
 <img src="/static/manual/cabecera.png" alt="Barra superior de la web" style="max-width:100%;border-radius:10px;border:1px solid var(--line)">
-<div class="box"><b>Una sola imagen (desde la 0.21.0).</b> Sirve para la organeta y para la caja completa: el <b>perfil del equipo</b> se elige en Ajustes. Además se eligen los <b>módulos</b> (Estilos, Looper, Sampler, Grabador, Caja de ritmos, Reproductor): los apagados no aparecen. En el perfil Organeta no se usan Pico, LEDs, pantalla ni botones y siempre queda en modo CONFIG. Los SoundFonts se suben hasta 400 MB.</div>
+<div class="box"><b>Una sola imagen (desde la 0.21.0).</b> Sirve para la organeta y para la caja completa: el <b>perfil del equipo</b> se elige en Ajustes. Además se eligen los <b>módulos</b> (Estilos, Looper, Sampler, Multipistas, Caja de ritmos, Reproductor): los apagados no aparecen. En el perfil Organeta no se usan Pico, LEDs, pantalla ni botones y siempre queda en modo CONFIG. Los SoundFonts se suben hasta 400 MB.</div>
 <div class="box"><b>Consejos con la PSR-E363.</b> Un solo cable USB lleva MIDI y audio (según Yamaha, 44,1 kHz, 16 bits, estéreo); en Ajustes → Audio la tarjeta aparece con el nombre de la organeta y la frecuencia queda en 44100. Si oyes dos sonidos a la vez (el de la organeta y el de la RP), apaga el «Local Control» en el menú de funciones de la organeta, si lo tiene: así las teclas solo mandan MIDI y suena lo de la RP. Ajusta el volumen de la RP en Efectos → Volumen general y el de la organeta con su MASTER VOLUME. Si no suena nada, revisa en Ajustes → Audio que la tarjeta elegida sea la organeta.</div>
 <h3>Índice</h3>
 <p class="lead">Pestañas de la web:</p>
 <nav class="toc">{''.join(toc)}</nav>
 <p class="lead">Temas:</p>
-<nav class="toc"><a href="#problemas">Si algo no funciona</a><a href="#pantallita">Pantallita y HDMI</a><a href="#panel-30">Panel de 30 teclas (Config)</a><a href="#cartucho">Cartucho, soldaduras y caja</a><a href="#multiarranque">Varios sistemas (multiarranque)</a><a href="#audio">Audio, Bluetooth y micrófono</a><a href="#apps">Apps (Android, TV, Windows, HTML)</a><a href="#cartucho-esp32">Cartucho ESP32 (batería)</a><a href="#carpetas">Carpetas</a><a href="#apendice">Apéndice</a></nav>
+<nav class="toc"><a href="#problemas">Si algo no funciona</a><a href="#pantallita">Pantallita y HDMI</a><a href="#panel-30">Panel de 30 teclas (Config)</a><a href="#cartucho">Cartucho, soldaduras y caja</a><a href="#multiarranque">Solo RP MIDI Studio (arranque y apagado)</a><a href="#audio">Audio, Bluetooth y micrófono</a><a href="#apps">Apps (Android, TV, Windows, HTML)</a><a href="#cartucho-esp32">Cartucho ESP32 (batería)</a><a href="#carpetas">Carpetas</a><a href="#apendice">Apéndice</a></nav>
 </section>
 {''.join(body)}
 {topics}
@@ -676,7 +689,8 @@ code{{background:#171a5a;padding:1px 5px;border-radius:4px;font-size:12.5px}}
 ├─ midi/                       .mid  .midi
 ├─ audio/                      .mp3  .wav
 ├─ presets/                    &lt;nombre&gt;.json    (Inicio → Presets → «A la microSD»)
-├─ recordings/                 &lt;nombre&gt;.mid     (Grabador; también .wav del audio de entrada)
+├─ multipistas/&lt;proyecto&gt;/   proyecto.json, pN.json (MIDI), pN.wav (voz), exportado/ (Multipistas)
+├─ recordings/                 tomas del Grabador viejo (ya importadas, no se borran)
 ├─ loops/
 │  ├─ slot1/ … slot8/          t0.wav … t7.wav y loops.json  (Looper guardado)
 │  └─ &lt;nombre&gt;.wav / .mid       pistas exportadas del Looper
@@ -686,7 +700,7 @@ code{{background:#171a5a;padding:1px 5px;border-radius:4px;font-size:12.5px}}
 <table class="tbl"><tr><th>Archivo</th><th>Formatos</th><th>Para qué</th></tr>
 <tr><td>Estilos</td><td>.sty .prs .sst</td><td>Pestañas Estilos y Pads</td></tr>
 <tr><td>SoundFonts</td><td>.sf2 .sf3</td><td>Sonidos de los canales (máximo 400 MB en total)</td></tr>
-<tr><td>MIDI</td><td>.mid .midi</td><td>Guardarlos y llevarlos a la PC; el Grabador y el Looper exportan en .mid</td></tr>
+<tr><td>MIDI</td><td>.mid .midi</td><td>Guardarlos y llevarlos a la PC; el Multipistas y el Looper exportan en .mid</td></tr>
 <tr><td>Audio</td><td>.wav .mp3</td><td>.wav se carga en un pad del Sampler; .mp3 solo se guarda por ahora</td></tr>
 <tr><td>Presets</td><td>.json</td><td>Ajustes completos de sonido (Inicio)</td></tr></table>
 <div class="box"><b>Recuerda:</b> grabar una imagen nueva borra la tarjeta. Antes de actualizar usa «Enviar a la microSD» y copia la carpeta RP-MIDI a la PC.</div>

@@ -722,11 +722,17 @@ class Studio(V21Mixin, ModesMixin):
 
     def button_notes(self):
         """Teclas de un teclado MIDI usadas como botón (apagado): no suenan. [(canal 0-15 o None, nota)]"""
+        out = []
         ps = self.cfg["power_shortcut"]
         if ps.get("kind") == "midi" and ps.get("type") == "note":
             ch = int(ps.get("ch", 0))
-            return [(ch - 1 if ch else None, int(ps.get("num", 0)))]
-        return []
+            out.append((ch - 1 if ch else None, int(ps.get("num", 0))))
+        # Atajos por modo con teclas del teclado MIDI (0.29.0): en su modo esa tecla hace la función y no suena
+        for m in self.cfg["direct"]:
+            if m.get("kind") == "midi" and m.get("type") == "note" and m.get("mode") in ("*", "", None, self.pmode):
+                ch = int(m.get("ch", 0) or 0)
+                out.append((ch - 1 if ch else None, int(m.get("num", 0))))
+        return out
 
     def instruments(self, sf_name):
         if not self.synth.running():
@@ -817,6 +823,9 @@ class Studio(V21Mixin, ModesMixin):
         self.on_midi(ev)
 
     def on_midi(self, ev):
+        if ev["type"] in ("clock", "start", "continue", "stop"):
+            self.midi_clock.event(ev["type"])     # reloj MIDI: solo el tempo (no se anota en el monitor)
+            return
         dev = self.device_name(ev["src"])
         self.activity[dev] = time.time()
         self.midi_log.append(self._monitor_line(dev, ev))

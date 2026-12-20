@@ -974,12 +974,14 @@ def create_app(studio):
             x.get("type") == m.get("type") and x.get("num") == m.get("num") and x.get("device") == m.get("device"))]
         cfg.data["direct"].append(m)
         cfg.save()
+        studio.apply_router()                     # la tecla MIDI del atajo deja de sonar en su modo
         return ok(mapping=m)
 
     @app.delete("/api/direct/<mid>")
     def del_direct(mid):
         cfg.data["direct"] = [m for m in cfg["direct"] if m["id"] != mid]
         cfg.save()
+        studio.apply_router()
         return ok()
 
     @app.post("/api/hid/key")

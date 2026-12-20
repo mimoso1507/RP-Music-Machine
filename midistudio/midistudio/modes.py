@@ -10,6 +10,7 @@ import time
 
 from . import arp as arpmod, audioio, chord as chordmod, looper as loopmod, multipistas as mpmod, sampler as sampmod
 from . import hardware, stylefile
+from .midiclock import ClockFollower
 from .config import KIT_DIR, LOOP_DIR, MP_DIR, REC_DIR, SAMPLE_DIR, STYLE_DIR
 from .styleplayer import CH_NAMES, StylePlayer
 from .styles import MAINS, StyleState
@@ -95,6 +96,11 @@ class ModesMixin:
         self.capture = None
         self.multi = mpmod.Multipistas(MP_DIR, self.synth, self.transport)
         self._init_multi()
+        # Reloj MIDI de la Yamaha (si lo manda): el metrónomo y los LEDs siguen su tempo y su tiempo
+        self.midi_clock = ClockFollower(self.transport)
+        self.midi_clock.enabled = bool(cfg["metronome"].get("seguir_reloj", True))
+        self.midi_clock.on_bpm = self._clock_bpm
+        self.midi_clock.on_stop = self._maybe_stop_transport
         self.looper = loopmod.Looper(LOOP_DIR, self.transport, self.synth)
         self.looper.on_click = self._click
         self.looper.on_state = self._engine_changed
@@ -124,6 +130,8 @@ class ModesMixin:
         a = c["arp"]
         self.arp.configure(a)
         self.arp.on = bool(a["on"])
+        if hasattr(self, "midi_clock"):
+            self.midi_clock.enabled = bool(c["metronome"].get("seguir_reloj", True))
 
     @property
     def rec_dir(self):
@@ -167,6 +175,17 @@ class ModesMixin:
             if not dev or f"CARD={c['id']}," in dev:
                 return c
         return None
+
+    def _clock_bpm(self, bpm):
+        """El tempo del reloj de la Yamaha pasa al Multipistas (si no está grabando ni sonando)."""
+        mp = self.multi
+        if mp.state == "idle" and not mp.playing and round(bpm) != round(mp.bpm) and mp.project:
+            mp.bpm = float(round(bpm))
+            try:
+                mp.save_meta()
+            except OSError:
+                pass
+        self.ui.dirty = True
 
     def _mp_src(self):
         """Canal (1-16) del teclado que graba el Multipistas: el de la primera zona, o el 1."""
@@ -230,6 +249,7 @@ class ModesMixin:
     # --- transporte compartido ---------------------------------------------------
     def _transport_users(self):
         return (self.style.playing or self.looper.any_playing() or self.multi.active or self.multi.playing
+                or self.midi_clock.playing
                 or self.cfg["metronome"]["on"] or self.arp.running or self.drums.playing)
 
     def _engine_changed(self):
