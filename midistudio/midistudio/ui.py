@@ -93,7 +93,7 @@ class Ui:
 
     def extra_screens(self):
         """Módulos con pantalla propia (no son modos del panel): caja de ritmos y música."""
-        out = []
+        out = [("mix14", "Mezcla 1–4")]
         if self.s.module_on("drums"):
             out.append(("drums", "Caja de ritmos"))
         if self.s.module_on("player"):
@@ -138,7 +138,7 @@ class Ui:
 
     # Pantallas que se cierran tocando el título de arriba
     BACK_SCREENS = ("save", "load", "mode", "styles", "mixer", "effects", "info", "looptrack", "loopset", "botones",
-                    "mpplato", "mpmas", "mpinst")
+                    "mpplato", "mpmas", "mpinst", "mix14")
 
     def back(self):
         with self.lock:
@@ -229,6 +229,9 @@ class Ui:
         elif sc == "mixer":
             for k, ch in enumerate(range(8, 16)):
                 ws.append(dict(r=(k * 40 + 2, 40, k * 40 + 38, 190), kind="strip", id=f"mix:{ch}", nav=True))
+        elif sc == "mix14":
+            for k in range(4):
+                ws.append(dict(r=(k * 80 + 3, 34, k * 80 + 77, 214), kind="strip4", id=f"m4:{k}", nav=True))
         elif sc == "info":
             ws.append(dict(r=(196, 36, 316, 62), kind="button", id="sys:restart_audio", label="Reiniciar sonido",
                            nav=True))
@@ -271,6 +274,13 @@ class Ui:
                             self.offset = self.cursor - self.ROWS + 1
                         if self.cursor == 0:
                             self.offset = 0
+                self.dirty = True
+                return
+            if self.screen == "mix14":
+                if dx:
+                    self.cursor = (min(self.cursor, 3) + dx) % 4
+                elif dy:
+                    self.set_ch_vol(self.cursor, self.s.cfg["channels"][self.cursor]["vol"] + 8 * dy)
                 self.dirty = True
                 return
             if self.screen == "mixer":
@@ -440,6 +450,8 @@ class Ui:
                     self.cursor = n
                     if w["kind"] == "slider":
                         self._slider_x(w, x)
+                    elif w["kind"] == "strip4":
+                        self._strip4_y(n, y)
                     elif w["kind"] == "strip" and 55 <= y <= 165:      # tocar la barra = poner el volumen ahí
                         ch = int(w["id"][4:])
                         self.s.player.set_volume(ch, 1.27 * max(0, min(100, 160 - y)) / 100)
@@ -530,12 +542,35 @@ class Ui:
 
     def drag(self, x, y):
         with self.lock:
+            if self.screen == "mix14":
+                for n, w in enumerate(self.nav_widgets()):
+                    if inside(w["r"], x, y):
+                        self.cursor = n
+                        self._strip4_y(n, y)
+                        return
+                return
             if self.screen != "effects":
                 return
             for w in self.nav_widgets():
                 if inside(w["r"], x, y):
                     self._slider_x(w, x)
                     return
+
+    # Mezcla 1–4 (0.30.0): volumen de los canales 1 a 4 del teclado. Abajo del todo = silenciado (MUTE).
+    STRIP4_TOP, STRIP4_BOT = 62, 186
+
+    def _strip4_y(self, i, y):
+        t, b = self.STRIP4_TOP, self.STRIP4_BOT
+        v = (b - y) / (b - t) * 127
+        self.set_ch_vol(i, 0 if v < 4 else v)            # un poco antes del fondo ya cuenta como MUTE
+
+    def set_ch_vol(self, i, v):
+        v = int(round(max(0, min(127, v))))
+        self.s.cfg["channels"][i]["vol"] = v
+        if not self.s.silent(i):
+            self.s.synth.cmds([f"cc {i} 7 {v}"])
+        self.s.cfg.save()
+        self.dirty = True
 
     def _slider_x(self, w, x):
         x0, x1 = w["r"][0] + 4, w["r"][2] - 4
@@ -736,6 +771,37 @@ class Ui:
             d.text((w["r"][0] + 18, 46), str(ch + 1), font=font(11, True), fill=DIM if muted else TEXT, anchor="mm")
             d.text((w["r"][0] + 18, 172), CH_NAMES[ch][:6], font=font(9), fill=DIM, anchor="mm")
         d.text((8, 196), "Toca la barra = volumen · el número = silenciar", font=font(10), fill=DIM)
+
+    def _draw_mix14(self, d, info):
+        self._header(d, "Mezcla 1–4", info)
+        t, b = self.STRIP4_TOP, self.STRIP4_BOT
+        for k, w in enumerate(self.widgets()):
+            ch = self.s.cfg["channels"][k]
+            vol = int(ch["vol"])
+            mute = vol == 0
+            sel = k == self.cursor
+            x0, y0, x1, y1 = w["r"]
+            cx = (x0 + x1) // 2
+            d.rounded_rectangle(w["r"], 6, fill=(40, 52, 80) if sel else PANEL, outline=BLUE if sel else None, width=2)
+            d.text((cx, 46), f"Canal {k + 1}", font=font(13, True), fill=DIM if mute else TEXT, anchor="mm")
+            d.rounded_rectangle((cx - 14, t, cx + 14, b), 4, fill=(20, 24, 34))
+            h = int((b - t) * vol / 127)
+            if h:
+                d.rounded_rectangle((cx - 14, b - h, cx + 14, b), 4, fill=GREEN)
+            if mute:
+                d.text((cx, 196), "MUTE", font=font(14, True), fill=RED, anchor="mm")
+            else:
+                d.text((cx, 196), f"{round(vol * 100 / 127)} %", font=font(14, True), fill=TEXT, anchor="mm")
+            d.text((cx, 208), fit(self._ch_inst(ch), 11), font=font(9), fill=DIM, anchor="mm")
+
+    def _ch_inst(self, ch):
+        try:
+            for x in self.s.instruments(ch["sf"]):
+                if x["bank"] == ch["bank"] and x["prog"] == ch["prog"]:
+                    return x["name"]
+        except Exception:
+            pass
+        return f"{ch['bank']}:{ch['prog']}"
 
     def _draw_info(self, d, info):
         self._header(d, "Sistema", info)

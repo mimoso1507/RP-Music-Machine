@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.30.0
+**Se instala con Ajustes → Actualizar.**
+
+- **Mezcla 1–4 en la pantallita:** nueva pantalla en Modo → «Mezcla 1–4» con el volumen de los canales 1 a 4 (tocar o arrastrar la barra, o perilla arriba/abajo). Hasta abajo = MUTE. Muestra el instrumento de cada canal; se guarda solo.
+
 ## 0.29.0
 **Se instala con Ajustes → Actualizar: no hace falta volver a quemar la microSD.**
 
