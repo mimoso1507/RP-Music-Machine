@@ -8,7 +8,6 @@ import threading
 from . import files
 from .config import Config
 from .studio import Studio
-from .web import create_app
 
 
 def main():
@@ -32,6 +31,7 @@ def main():
         studio.start()
     except Exception:
         logging.getLogger("midistudio").exception("Falló el arranque; la web sigue disponible")
+    from .web import create_app       # después del sonido: cargar la web tarda unos segundos en la Zero 2 W
     app = create_app(studio)
     # Lo que se dejó en la carpeta RP-MIDI de la microSD (desde la PC) pasa solo a la RP al encender
     threading.Thread(target=lambda: files.sync("in"), daemon=True).start()

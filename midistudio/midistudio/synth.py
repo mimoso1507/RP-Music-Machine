@@ -6,6 +6,7 @@ FluidSynth y FluidSynth escribe directo a la tarjeta USB. Python solo cambia par
 import logging
 import os
 import re
+import shutil
 import socket
 import subprocess
 import threading
@@ -79,11 +80,23 @@ def parse_instruments(text):
     return out
 
 
+def pin_cores(cores, ncpu=None, which=shutil.which):
+    """FluidSynth trabaja en los últimos núcleos y deja libre el núcleo 0: ahí llegan los avisos del Wi-Fi, la
+    microSD y los botones GPIO. Con FluidSynth (prioridad de tiempo real) en el núcleo 0, los botones no contaban
+    y la subida de un SoundFont se quedaba parada."""
+    ncpu = ncpu or os.cpu_count() or 1
+    if ncpu < 2 or not which("taskset"):
+        return []
+    n = max(1, min(int(cores), ncpu - 1))
+    return ["taskset", "-c", ",".join(str(c) for c in range(ncpu - n, ncpu))]
+
+
 class Synth:
     def __init__(self, settings_fn):
         self.settings_fn = settings_fn   # devuelve el dict "audio" actual
         self.on_note = None              # función(canal, nota, encendida): luz de actividad de la Mezcla
         self.buf_override = None         # (period, periods) temporal si la tarjeta no abre con el buffer elegido
+        self.rate_override = None        # frecuencia que sí acepta la tarjeta (la Yamaha solo 44100)
         self.proc = None
         self.sock = None
         self.lock = threading.RLock()
@@ -100,10 +113,11 @@ class Synth:
     def command_line(self, device):
         a = self.settings_fn()
         per, pers = self.buf_override or (a["period"], a["periods"])
-        return [
+        rate = self.rate_override or a["rate"]
+        return pin_cores(int(a.get("cpu_cores", 2))) + [
             "fluidsynth", "-is",
             "-a", "alsa", "-m", "alsa_seq",
-            "-r", str(a["rate"]), "-z", str(per), "-c", str(pers),
+            "-r", str(rate), "-z", str(per), "-c", str(pers),
             "-o", f"audio.alsa.device={device}",
             "-o", "audio.realtime-prio=90",
             "-o", "midi.realtime-prio=85",
@@ -322,7 +336,10 @@ class Synth:
             sfid = self.load_sf(path)
             if sfid is None:
                 return []
-            self.inst_cache[path] = parse_instruments(self.cmd(f"inst {sfid}"))
+            lst = parse_instruments(self.cmd(f"inst {sfid}"))
+            if not lst:
+                return []                  # no se guarda una lista vacía: se vuelve a pedir la próxima vez
+            self.inst_cache[path] = lst
         return self.inst_cache[path]
 
     def select(self, ch, path, bank, prog):

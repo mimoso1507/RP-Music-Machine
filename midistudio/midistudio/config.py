@@ -158,7 +158,7 @@ DEFAULTS = {
         "card_volume": 90,
     },
     "gain": 0.6,
-    "transpose": 0,
+    "transpose": -12,         # de fábrica una octava más abajo (0.29.0)
     "reverb": {"on": True, "room": 0.4, "damp": 0.3, "width": 0.8, "level": 0.6},
     "chorus": {"on": False, "nr": 3, "level": 1.2, "speed": 0.3, "depth": 4.0},
     "channels": _default_channels(),
@@ -332,7 +332,7 @@ DEFAULTS = {
     "player": {"mode": "normal", "folder": "", "volume": 80, "output": "bt"},   # bt = audífonos/bocina Bluetooth si hay
     # Pantallita: tema de color y qué muestra cuando alguien usa la web
     "screen": {"theme": "azul", "split_view": True, "hdmi": "off"},
-    "cfg_version": 26,
+    "cfg_version": 29,
 }
 
 # Teclas HID que la 0.25 y anteriores mandaban a los botones viejos (SHIFT, CTRL, f1-f11, joystick)
@@ -365,6 +365,16 @@ def migrate_026(data, profile=""):
     return data
 
 
+def migrate_029(data):
+    """0.29.0: de fábrica lo que tocas suena una octava más abajo (transposición -12) y se olvida el multiarranque."""
+    if data.get("cfg_version", 0) >= 29:
+        return data
+    if int(data.get("transpose", 0)) == 0:
+        data["transpose"] = -12
+    data["cfg_version"] = 29
+    return data
+
+
 def _merge(base, extra):
     """Mezcla lo guardado sobre los valores por defecto (para versiones nuevas)."""
     out = copy.deepcopy(base)
@@ -392,7 +402,7 @@ class Config:
                 for k in LED_LAYOUT_KEYS:                   # cadena de LEDs de una caja anterior: se usa la nueva
                     old_leds.pop(k, None)
             saved.setdefault("cfg_version", 0)
-            self.data = migrate_026(_merge(self.base, saved), self.profile)
+            self.data = migrate_029(migrate_026(_merge(self.base, saved), self.profile))
             for k, v in (PROFILES.get(self.profile) or {}).items():
                 if k in ("boot_mode", "limits"):
                     self.data[k] = copy.deepcopy(v)        # el perfil manda sobre lo guardado

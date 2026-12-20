@@ -166,6 +166,35 @@ def capture_cards():
     return out
 
 
+def card_rates(card_num, base="/proc/asound"):
+    """Frecuencias que acepta la salida de una tarjeta USB (de /proc/asound/cardN/stream0). Vacío si no se sabe."""
+    rates = []
+    text = _read(f"{base}/card{card_num}/stream0")
+    part = text.split("Capture:")[0]                      # solo la parte de reproducción
+    for m in re.finditer(r"Rates:\s*([0-9, ]+)", part):
+        for r in m.group(1).split(","):
+            r = r.strip()
+            if r.isdigit() and int(r) not in rates:
+                rates.append(int(r))
+    m = re.search(r"Rates:\s*(\d+)\s*-\s*(\d+)", part)       # algunas tarjetas dan un rango
+    if m and not rates:
+        rates = [int(m.group(1)), int(m.group(2))]
+    return rates
+
+
+def best_rate(wanted, rates):
+    """La frecuencia elegida si la tarjeta la acepta; si no, la que sí acepta (48000 o 44100 primero).
+    La Yamaha PSR solo acepta 44100: abrirla a 48000 la dejaba «sin audio» (0.28.0)."""
+    if not rates or wanted in rates:
+        return wanted
+    if len(rates) == 2 and rates[0] < rates[1] and rates[0] <= wanted <= rates[1]:
+        return wanted
+    for r in (48000, 44100):
+        if r in rates:
+            return r
+    return rates[0]
+
+
 def pick_card(setting, order=("organeta", "usb", "dac"), cards=None):
     """Salida de audio. Automático: la organeta si está conectada, si no otra tarjeta USB y al final el DAC I2S."""
     cards = sound_cards() if cards is None else cards

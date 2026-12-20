@@ -123,6 +123,15 @@ def channel_fx_cmds(i, ch):
     return cmds
 
 
+def boot_seconds(path="/proc/uptime"):
+    """Segundos desde que se encendió la RP."""
+    try:
+        with open(path) as f:
+            return float(f.read().split()[0])
+    except (OSError, ValueError, IndexError):
+        return 0.0
+
+
 def clamp(v, lo, hi):
     return max(lo, min(hi, v))
 
@@ -201,6 +210,11 @@ class Studio(V21Mixin, ModesMixin):
 
     def start(self):
         os.makedirs(self.sf_dir, exist_ok=True)
+        # Primero el sonido (0.29.0): FluidSynth arranca en cuanto aparece la tarjeta, sin esperar al Wi-Fi, la
+        # pantallita ni el Bluetooth.
+        self.started_at = time.time()
+        threading.Thread(target=self._synth_loop, daemon=True, name="synth").start()
+        threading.Thread(target=self._router_loop, daemon=True, name="router").start()
         self._safe("país Wi-Fi", hardware.set_country, self.cfg["wifi"]["country"])
         self._safe("GPIO", self.setup_gpio)
         boot = self.cfg["boot_mode"]
@@ -224,8 +238,6 @@ class Studio(V21Mixin, ModesMixin):
         self._safe("Bluetooth", self.bt.start)
         self._safe("teclado HID", self.hid.start)
         self._safe("monitor MIDI", self.monitor.start)
-        threading.Thread(target=self._synth_loop, daemon=True, name="synth").start()
-        threading.Thread(target=self._router_loop, daemon=True, name="router").start()
         threading.Thread(target=self._wifi_watch, daemon=True, name="wifi").start()
         threading.Thread(target=self._bt_watch, daemon=True, name="btusb").start()
 
@@ -532,10 +544,15 @@ class Studio(V21Mixin, ModesMixin):
                 if need and device:
                     self.restart_wanted = False
                     self.card = card
+                    self._prepare_card(card)
                     self.note(f"Audio por: {card['name']}")
                     if self.synth.start(device):
+                        if not getattr(self, "first_sound_s", None):
+                            self.first_sound_s = round(boot_seconds(), 1)
+                            self.note(f"Sonido listo a los {self.first_sound_s} s de encender la RP")
                         self.start_fails = 0
                         self.synth_sig = sig
+                        self._remember_buffer(card)
                         self.apply_all()
                         hardware.set_card_volume(card["num"], self.cfg["audio"]["card_volume"])
                     else:
@@ -560,7 +577,16 @@ class Studio(V21Mixin, ModesMixin):
                     self.card = None
                 ok = self.synth.running()
                 if ok and self.card and self._audio_stuck(self.card):
-                    self.note("La salida de audio se trabó: reinicio el sintetizador solo")
+                    self._stuck_times = [t for t in getattr(self, "_stuck_times", []) if time.time() - t < 90]
+                    self._stuck_times.append(time.time())
+                    if len(self._stuck_times) >= 2:
+                        # Se traba una y otra vez: en lugar de reiniciar en bucle se sube el buffer (y se recuerda)
+                        per, pers = self._bigger_buffer()
+                        self.synth.buf_override = (per, pers)
+                        self._stuck_times = []
+                        self.note(f"La salida de audio se trababa: subo el buffer a {per} x {pers}")
+                    else:
+                        self.note("La salida de audio se trabó: reinicio el sintetizador solo")
                     self.restart_wanted = True
                 if ok and self.pmode == "synth" and self.ui.screen == "home" and self.ui.page == 1:
                     self.voices_cache = self.synth.voice_count() or 0
@@ -569,7 +595,41 @@ class Studio(V21Mixin, ModesMixin):
                     self.led.show(self.mode, ok)
             except Exception:
                 log.exception("Error en el ciclo del sintetizador")
-            time.sleep(2)
+            # Al encender se mira más seguido: la tarjeta USB aparece unos segundos después
+            time.sleep(0.5 if (not self.synth.running() and time.time() - getattr(self, "started_at", 0) < 90) else 2)
+
+    BUFFER_STEPS = [(64, 3), (128, 3), (256, 3), (512, 4)]
+
+    def _prepare_card(self, card):
+        """Frecuencia y buffer para esta tarjeta: la que acepta (la Yamaha solo 44100) y el buffer que ya funcionó
+        con ella la última vez, mientras no cambies el tuyo en Ajustes."""
+        a = self.cfg["audio"]
+        rate = hardware.best_rate(int(a["rate"]), hardware.card_rates(card["num"]))
+        self.synth.rate_override = None if rate == int(a["rate"]) else rate
+        if self.synth.buf_override is None:
+            mem = (a.get("card_buf") or {}).get(card.get("id"))
+            if mem and list(mem.get("for", [])) == [a["period"], a["periods"]]:
+                self.synth.buf_override = tuple(mem["buf"])
+
+    def _remember_buffer(self, card):
+        a = self.cfg["audio"]
+        bufs = self.cfg.data["audio"].setdefault("card_buf", {})
+        if self.synth.buf_override:
+            new = {"for": [a["period"], a["periods"]], "buf": list(self.synth.buf_override)}
+            if bufs.get(card["id"]) != new:
+                bufs[card["id"]] = new
+                self.cfg.save()
+        elif card.get("id") in bufs:
+            bufs.pop(card["id"])
+            self.cfg.save()
+
+    def _bigger_buffer(self):
+        a = self.cfg["audio"]
+        per, pers = self.synth.buf_override or (a["period"], a["periods"])
+        for p, ps in self.BUFFER_STEPS:
+            if p * ps > per * pers:
+                return p, ps
+        return per, pers
 
     def _audio_stuck(self, card):
         """True si la salida de la tarjeta lleva ~4 s trabada (en XRUN o con el puntero quieto) con FluidSynth vivo.

@@ -551,6 +551,7 @@ def st(tmp_path, monkeypatch):
     import midistudio.web_modes as wm
     monkeypatch.setattr(wm, "STYLE_DIR", str(tmp_path / "styles"))
     cfg = Config(str(tmp_path / "config.json"))
+    cfg.data["transpose"] = 0            # las pruebas parten sin transposición
     s = Studio(cfg, sf_dir=str(tmp_path / "sf"))
     s.recorder.dir = str(tmp_path / "rec")
     s.looper.dir = str(tmp_path / "loops")

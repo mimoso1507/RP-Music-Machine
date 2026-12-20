@@ -65,14 +65,17 @@ def system_lines(studio):
     import shutil
     cfg = studio.cfg
     out = []
+    secs = getattr(studio, "first_sound_s", None)
+    if secs:
+        out.append(f"✔ Arranque: el sonido quedó listo a los {secs} s de encender la RP.")
     found = getattr(studio, "power_button_found", None)
     presses = getattr(studio, "power_presses", 0)
     if found is False:
         out.append("✘ Botón de encendido (GPIO3): el sistema no lo tiene registrado (falta la línea gpio-shutdown en "
                    "config.txt).")
     elif found:
-        out.append(f"✔ Botón de encendido (GPIO3) listo: apretado {presses} veces desde que arrancó. Si lo aprietas "
-                   "y no sube, el botón no llega al pin 5 (GPIO3).")
+        out.append(f"✔ Botón de encendido (GPIO3) listo: apretado {presses} veces desde que arrancó. "
+                   "Para verlo en vivo: Inicio → Sistema → Probar botones.")
     disp = studio.display
     if not cfg["display"].get("enabled"):
         out.append("✘ Pantallita desactivada (Panel → Qué hardware tiene tu RP).")
@@ -364,7 +367,8 @@ def rp_commands(studio):
 
 def rp_options(studio, device):
     """Las opciones de arranque de FluidSynth de la RP, sin consola TCP (para correrlo aparte)."""
-    cmd = studio.synth.command_line(device)[1:]
+    cmd = studio.synth.command_line(device)
+    cmd = cmd[cmd.index("fluidsynth") + 1:]                 # sin «taskset -c …» ni el nombre del programa
     out, i = [], 0
     while i < len(cmd):
         if cmd[i] in ("-is", "-s", "-i"):

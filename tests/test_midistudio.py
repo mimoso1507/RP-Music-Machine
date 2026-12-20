@@ -131,6 +131,7 @@ def studio(monkeypatch, tmp_path):
     sfdir.mkdir()
     (sfdir / DEFAULT_SF).write_bytes(b"RIFF")
     cfg = Config(str(tmp_path / "config.json"))
+    cfg.data["transpose"] = 0            # las pruebas parten sin transposición
     st = Studio(cfg, str(sfdir))
     assert st.synth.start("plughw:CARD=Prueba,DEV=0")
     st.apply_all()
@@ -732,3 +733,31 @@ def test_buscar_silencio(studio, monkeypatch):
     monkeypatch.setattr(hardware, "run", run)
     out = web.find_mute(studio)
     assert "línea 4" in out[-2] and "cc 0 7 0" in out[-2]
+
+
+def test_029_default_octave_down_and_migration(tmp_path):
+    import json
+    from midistudio.config import Config
+    assert Config(str(tmp_path / "nuevo.json"))["transpose"] == -12
+    p = tmp_path / "viejo.json"
+    p.write_text(json.dumps({"cfg_version": 26, "transpose": 0}))
+    assert Config(str(p))["transpose"] == -12
+    p.write_text(json.dumps({"cfg_version": 26, "transpose": 5}))
+    assert Config(str(p))["transpose"] == 5              # si ya la habías cambiado, se respeta
+
+
+def test_029_card_rate_and_pinning(tmp_path):
+    from midistudio import hardware, synth
+    d = tmp_path / "card1"
+    d.mkdir()
+    (d / "stream0").write_text("Yamaha PSR\n\nPlayback:\n  Status: Stop\n  Interface 1\n    Altset 1\n"
+                               "    Format: S16_LE\n    Channels: 2\n    Rates: 44100\n\nCapture:\n    Rates: 44100\n")
+    rates = hardware.card_rates(1, base=str(tmp_path))
+    assert rates == [44100]
+    assert hardware.best_rate(48000, rates) == 44100
+    assert hardware.best_rate(48000, [44100, 48000]) == 48000
+    assert hardware.best_rate(48000, []) == 48000
+    assert synth.pin_cores(2, ncpu=4, which=lambda n: "/usr/bin/taskset") == ["taskset", "-c", "2,3"]
+    assert synth.pin_cores(4, ncpu=4, which=lambda n: "/usr/bin/taskset") == ["taskset", "-c", "1,2,3"]
+    assert synth.pin_cores(2, ncpu=1, which=lambda n: "x") == []
+    assert synth.pin_cores(2, ncpu=4, which=lambda n: None) == []

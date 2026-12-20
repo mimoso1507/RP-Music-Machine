@@ -105,6 +105,8 @@ async function poll() {
     const ab = $("#audio-badge");
     ab.textContent = s.audio_ok ? (s.card || "Audio OK") : "Sin tarjeta de audio";
     ab.className = "badge " + (s.audio_ok ? "ok" : "bad");
+    if (s.audio_ok && poll.audioWas === false && typeof renderChannels === "function") renderChannels();  // vuelven los nombres
+    poll.audioWas = !!s.audio_ok;
     $("#transpose-val").textContent = (s.transpose > 0 ? "+" : "") + s.transpose;
     renderMidi(s.midi);
     mixerStatus(s);
@@ -189,8 +191,10 @@ $("#sf-file").addEventListener("change", (e) => {
 
 // ---------- canales ----------
 async function instruments(sf) {
-  if (!instCache[sf]) instCache[sf] = await api(`/api/soundfonts/${encodeURIComponent(sf)}/instruments`);
-  return instCache[sf];
+  if (instCache[sf] && instCache[sf].length) return instCache[sf];
+  const list = await api(`/api/soundfonts/${encodeURIComponent(sf)}/instruments`);
+  if (list && list.length) instCache[sf] = list;       // una lista vacía (sintetizador apagado) no se guarda
+  return list || [];
 }
 
 function renderChannels() {

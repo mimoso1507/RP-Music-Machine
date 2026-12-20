@@ -24,6 +24,7 @@ from midistudio.ui import solve_calibration  # noqa: E402
 def st():
     d = tempfile.mkdtemp()
     cfg = Config(os.path.join(d, "config.json"))
+    cfg.data["transpose"] = 0            # las pruebas parten sin transposición
     cfg.data["panel"]["buzzer"]["enabled"] = True
     cfg.data["panel"]["nav_hold_ms"] = 80
     cfg.data["panel"]["wifi_hold_ms"] = 80
