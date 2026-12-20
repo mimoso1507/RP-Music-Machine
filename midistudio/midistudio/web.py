@@ -765,6 +765,45 @@ def create_app(studio):
         studio.note(f"SoundFont subido: {name}")
         return ok(name=name)
 
+    @app.put("/api/soundfonts/subir")
+    def upload_sf_raw():
+        """Subida en flujo (0.29.0): el archivo va directo a la microSD mientras llega, en pedazos de 1 MB, sin
+        pasar por el lector de formularios ni copiarse dos veces."""
+        import shutil
+        name = safe_name(request.args.get("name", ""))
+        if not name.lower().endswith(SF_EXT):
+            return jsonify(ok=False, error="Sube un archivo .sf2 o .sf3"), 400
+        size = request.content_length or 0
+        if size > sf_mb * 1024 * 1024:
+            return jsonify(ok=False, error=f"El SoundFont pesa más de {sf_mb} MB"), 413
+        free = shutil.disk_usage(studio.sf_dir).free
+        if size + 50 * 1024 * 1024 > free:
+            return jsonify(ok=False, error=f"No hay espacio en la microSD (quedan {free // 1048576} MB)"), 507
+        dest = os.path.join(studio.sf_dir, name)
+        tmp = dest + ".subiendo"
+        got = 0
+        try:
+            with open(tmp, "wb") as f:
+                while True:
+                    chunk = request.stream.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    got += len(chunk)
+            if size and got != size:
+                raise OSError(f"llegaron {got // 1048576} de {size // 1048576} MB")
+            os.replace(tmp, dest)
+        except OSError as e:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            return jsonify(ok=False, error=f"La subida se cortó: {e}"), 500
+        studio.synth.inst_cache.pop(dest, None)
+        studio.synth.unload_sf(dest)
+        studio.note(f"SoundFont subido: {name} ({got // 1048576} MB)")
+        return ok(name=name)
+
     @app.delete("/api/soundfonts/<name>")
     def delete_sf(name):
         name = os.path.basename(name)

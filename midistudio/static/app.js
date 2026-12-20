@@ -170,23 +170,45 @@ function renderSoundfonts() {
 }
 
 $("#sf-file").addEventListener("change", (e) => {
+  // 0.29.0: el archivo se manda tal cual (sin formulario) y la RP lo escribe directo en la microSD
   const file = e.target.files[0];
   if (!file) return;
-  const fd = new FormData();
-  fd.append("file", file);
   const xhr = new XMLHttpRequest();
   const bar = $("#upload-progress");
+  const txt = $("#upload-text");
+  const mb = (n) => (n / 1048576).toFixed(1);
+  let last = Date.now();
   bar.classList.remove("hidden");
-  xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) bar.firstElementChild.style.width = (100 * ev.loaded / ev.total) + "%"; };
-  xhr.onload = async () => {
+  bar.firstElementChild.style.width = "0%";
+  if (txt) txt.textContent = `Subiendo ${file.name}: 0 de ${mb(file.size)} MB`;
+  const stall = setInterval(() => {            // 90 s sin avanzar = conexión perdida: se avisa en lugar de quedarse
+    if (Date.now() - last > 90000) { clearInterval(stall); xhr.abort(); }
+  }, 5000);
+  const done = (msg) => {
+    clearInterval(stall);
     bar.classList.add("hidden");
+    if (txt) txt.textContent = "";
     e.target.value = "";
-    if (xhr.status === 200) { toast("SoundFont subido"); await loadConfig(); }
-    else toast("No se pudo subir el archivo");
+    toast(msg);
   };
-  xhr.onerror = () => { bar.classList.add("hidden"); toast("Error de conexión al subir"); };
-  xhr.open("POST", "/api/soundfonts");
-  xhr.send(fd);
+  xhr.upload.onprogress = (ev) => {
+    last = Date.now();
+    const total = ev.lengthComputable ? ev.total : file.size;
+    bar.firstElementChild.style.width = (100 * ev.loaded / total) + "%";
+    if (txt) txt.textContent = `Subiendo ${file.name}: ${mb(ev.loaded)} de ${mb(total)} MB (${Math.floor(100 * ev.loaded / total)} %)`
+      + (ev.loaded >= total ? " · guardando en la microSD…" : "");
+  };
+  xhr.onload = async () => {
+    let r = {};
+    try { r = JSON.parse(xhr.responseText); } catch (_) {}
+    if (xhr.status === 200) { done("SoundFont subido"); await loadConfig(); }
+    else done(r.error || `No se pudo subir el archivo (error ${xhr.status})`);
+  };
+  xhr.onerror = () => done("Se perdió la conexión con la RP al subir");
+  xhr.onabort = () => done("La subida no avanzaba desde hace 90 s: se canceló. Revisa el Wi-Fi y prueba otra vez.");
+  xhr.open("PUT", "/api/soundfonts/subir?name=" + encodeURIComponent(file.name));
+  xhr.setRequestHeader("Content-Type", "application/octet-stream");
+  xhr.send(file);
 });
 
 // ---------- canales ----------

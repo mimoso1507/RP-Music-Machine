@@ -1,4 +1,5 @@
 import os
+import os
 import shutil
 import socket
 import subprocess
@@ -203,6 +204,10 @@ def test_web_api(studio, monkeypatch):
                content_type="multipart/form-data").get_json()
     assert r["name"] == "Mi_Piano_v2.sf2"
     assert c.delete("/api/soundfonts/Mi_Piano_v2.sf2").get_json()["ok"]
+    body = b"RIFF" + b"x" * (3 * 1024 * 1024)                 # subida en flujo (0.29.0)
+    r = c.put("/api/soundfonts/subir?name=Grande.sf2", data=body, content_type="application/octet-stream")
+    assert r.get_json()["ok"] and os.path.getsize(os.path.join(studio.sf_dir, "Grande.sf2")) == len(body)
+    assert c.put("/api/soundfonts/subir?name=x.txt", data=b"1").status_code == 400
     assert c.delete("/api/soundfonts/GeneralUser-GS.sf2").status_code == 400
     assert c.post("/api/settings", json={"wifi": {"password": "corta"}}).status_code == 400
     assert safe_name("../../etc/passwd.sf2") == "passwd.sf2"
