@@ -453,6 +453,7 @@ TOPICS = """
 <tr><td>Inicio</td><td>Los botones del modo que estás usando (Sintetizador, Estilos, Looper, Sampler, Multipistas).</td></tr>
 <tr><td>Volver</td><td>En Efectos, Mezcla, Estilos, Guardar, Cargar, Elegir modo y Sistema, el título de arriba empieza con «‹»: tócalo para volver al inicio.</td></tr>
 <tr><td>Elegir modo</td><td>Lista de 2 columnas con los modos y los módulos encendidos, incluidos Caja de ritmos y Música.</td></tr>
+<tr><td>Mezcla 1–4</td><td>En Elegir modo. Volumen de los canales 1 a 4 del teclado: toca o arrastra la barra; hasta abajo = MUTE. Abajo de cada barra sale su instrumento.</td></tr>
 <tr><td>Estilos (solo acordes)</td><td>El acorde que suena en grande, tempo, compás y los botones de parte (Intro, Main A-D, Fill, Ending).</td></tr>
 <tr><td>Multipistas</td><td>Arriba el proyecto, el tiempo y el BPM; en medio los 9 platos; abajo ▶/❚❚, ■, SOLO, MUTE y «Más ▸». Toque corto en un plato = espera la primera nota (rojo intermitente); otro toque = graba ya; tocar el que graba = para y guarda. <b>Mantener 2 s</b> = opciones del plato (Grabar, Tipo MIDI/Voz, Instrumento ▸ con lista, Batería, Nombre, Deshacer toma, Volumen, MUTE, SOLO, Vaciar, Plato siguiente). «Más ▸»: proyecto anterior/siguiente/nuevo, exportar, BPM, cuenta previa, clic, escuchar la voz, micrófono, deshacer y Stop.</td></tr>
 <tr><td>Sistema → Probar botones</td><td>Muestra en vivo si la RP ve apretados el botón de encendido (GPIO3) y el de brillo (GPIO16), y cuántas veces.</td></tr>

@@ -788,3 +788,20 @@ def test_tocar_el_titulo_vuelve_al_inicio(st):
         assert st.ui.screen == "home", sc
     st.ui.tap(40, 10)                       # en el inicio no hace nada raro
     assert st.ui.screen == "home"
+
+
+def test_pantallita_mezcla_1_a_4_baja_a_mute(st):
+    st.ui.open("mode")
+    assert "menu:mix14" in [w["id"] for w in st.ui.widgets()]
+    st.ui.open("mix14")
+    w = st.ui.widgets()[1]                                   # canal 2
+    cx = (w["r"][0] + w["r"][2]) // 2
+    st.ui.tap(cx, st.ui.STRIP4_TOP)
+    assert st.cfg["channels"][1]["vol"] == 127
+    st.ui.drag(cx, st.ui.STRIP4_BOT + 10)                    # hasta abajo = MUTE
+    assert st.cfg["channels"][1]["vol"] == 0
+    st.ui.move(0, 1)                                         # perilla / joystick arriba sube
+    assert st.cfg["channels"][1]["vol"] == 8
+    st.ui.render()
+    st.ui.tap(10, 10)                                        # título «‹» = volver
+    assert st.ui.screen == "home"
