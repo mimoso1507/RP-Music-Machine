@@ -329,3 +329,42 @@ def register(app, studio, ok, body, num):
         if not studio.panel30.restore(data):
             return bad("El panel de 30 teclas no está conectado", 404)
         return ok()
+
+    # --- 0.31.0: Batocera en la misma microSD (versión cajón) y modo mando Bluetooth -------------------
+    @app.get("/api/batocera")
+    def batocera_estado():
+        st = studio.batocera.view()
+        st["mando_bt"] = bool(getattr(studio.mando, "on", False))
+        return jsonify(st)
+
+    @app.post("/api/batocera/instalar")
+    def batocera_instalar():
+        from . import batocera as batmod
+        origen = (body().get("origen") or "").strip() or None
+        if origen and origen not in batmod.imagenes_usb():
+            return bad("Esa imagen ya no está (¿se quitó la memoria USB?)")
+        try:
+            studio.batocera.start(origen)
+        except RuntimeError as e:
+            return bad(str(e), 409)
+        return ok()
+
+    @app.post("/api/batocera/cancelar")
+    def batocera_cancelar():
+        studio.batocera.stop()
+        return ok()
+
+    @app.post("/api/batocera/arrancar")
+    def batocera_arrancar():
+        from . import batocera as batmod
+        try:
+            cfg.save_now()
+            batmod.arrancar()
+        except RuntimeError as e:
+            return bad(str(e))
+        return ok()
+
+    @app.post("/api/mando_bt")
+    def mando_bt():
+        studio.mando.set(bool(body().get("on")))
+        return ok(on=studio.mando.on)

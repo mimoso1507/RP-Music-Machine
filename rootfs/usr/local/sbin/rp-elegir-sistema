@@ -1,0 +1,24 @@
+#!/bin/bash
+# Versión cajón (0.31.0): si Batocera está instalada y el panel de 30 teclas arrancó en modo mandos (se mantuvo
+# BATOCERA al encender), la Pico 1 se presenta como «RP-PANEL-30 Mandos»: entonces la RP reinicia directo a la
+# partición de Batocera. Si aparece el panel normal (MIDI) o pasan 12 s, sigue el modo musical sin esperar más.
+MARCA=/boot/firmware/rp-batocera.txt
+[ -f "$MARCA" ] || exit 0
+PART=$(sed -n 's/^particion=\([0-9]\+\).*/\1/p' "$MARCA" | head -n1)
+[ -n "$PART" ] || exit 0
+for _ in $(seq 1 48); do
+    for f in /sys/bus/usb/devices/*/product; do
+        [ -r "$f" ] || continue
+        case "$(cat "$f" 2>/dev/null)" in
+            "RP-PANEL-30 Mandos")
+                echo "rp-elegir-sistema: panel en modo mandos, arrancando Batocera (partición $PART)"
+                sync
+                systemctl reboot --reboot-argument="$PART" || reboot "$PART"
+                exit 0 ;;
+            "RP-PANEL-30")
+                exit 0 ;;
+        esac
+    done
+    sleep 0.25
+done
+exit 0

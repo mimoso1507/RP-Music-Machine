@@ -555,7 +555,8 @@ def test_web_hardware_del_cartucho(client, st, monkeypatch, tmp_path):
     r = client.post("/api/panel", json={"dac": True}).get_json()
     assert r["ok"] and r["reboot_needed"] and "dtoverlay=hifiberry-dac" in cfgtxt.read_text()
     client.post("/api/panel", json={"dac": False, "metro4": False})
-    assert "hifiberry" not in cfgtxt.read_text() and "dtoverlay=disable-bt" in cfgtxt.read_text()
+    # 0.31.0: «disable-bt» se quita (el Bluetooth interno sirve para el jugador 2 del modo mando Bluetooth)
+    assert "hifiberry" not in cfgtxt.read_text() and "disable-bt" not in cfgtxt.read_text()
     assert st.cfg["metro4"]["enabled"] is False
 
 
@@ -805,3 +806,80 @@ def test_pantallita_mezcla_1_a_4_baja_a_mute(st):
     st.ui.render()
     st.ui.tap(10, 10)                                        # título «‹» = volver
     assert st.ui.screen == "home"
+
+
+# --- 0.31.0: versión cajón (Batocera en la misma microSD y modo mando Bluetooth) ------------
+def _pt(*parts):
+    return {"sectorsize": 512, "partitions": [{"node": f"/dev/mmcblk0p{n}", "start": a, "size": b}
+                                              for n, a, b in parts]}
+
+
+def test_plan_particiones_batocera():
+    from midistudio import batocera
+    gib = 2 * 1024 * 1024
+    pt = _pt((1, 16384, 1048576), (2, 1064960, 16 * gib))
+    plan = batocera.plan_particiones(pt, 64 * gib, 3 * 1024 ** 3)
+    (n3, s3, c3, t3), (n4, s4, c4, t4) = plan
+    assert (n3, t3, n4, t4) == (3, "c", 4, "83")
+    assert s3 >= 1064960 + 16 * gib and s3 % 2048 == 0 and c3 == 3 * gib
+    assert s4 == s3 + c3 and s4 + c4 <= 64 * gib
+    with pytest.raises(RuntimeError, match="No hay espacio"):     # SD llena por la raíz vieja
+        batocera.plan_particiones(_pt((1, 16384, 1048576), (2, 1064960, 60 * gib)), 64 * gib, 3 * 1024 ** 3)
+    full = _pt((1, 16384, 1048576), (2, 1064960, 16 * gib), (3, 34619392, 6291456), (4, 40910848, gib))
+    with pytest.raises(RuntimeError, match="otras particiones"):
+        batocera.plan_particiones(full, 64 * gib, 3 * 1024 ** 3)
+    assert batocera.plan_particiones(full, 64 * gib, 3 * 1024 ** 3, reinstalar=True) == plan
+
+
+def test_imager_find_batocera_pi3():
+    import io
+    import json
+    from midistudio import batocera
+    listas = {
+        "raiz": {"os_list": [{"name": "Raspberry Pi OS", "url": "x"},
+                             {"name": "Emulation and game OS", "subitems_url": "juegos"}]},
+        "juegos": {"os_list": [{"name": "Batocera (Pi 5)", "url": "b5", "devices": ["pi5-64bit"]},
+                               {"name": "Batocera (Pi 3)", "url": "b3", "devices": ["pi3-64bit"]}]},
+    }
+    opener = lambda u, timeout=0: io.BytesIO(json.dumps(listas[u]).encode())  # noqa: E731
+    assert batocera.imager_find("raiz", opener) == ("Batocera (Pi 3)", "b3")
+
+
+def test_mando_bt_reports_y_botones(st):
+    from midistudio import mandobt
+    assert mandobt.report(0x8001) == bytes([1, 0x80, 8, 0, 0])
+    assert mandobt.parse_line("1 1f") == (1, 0x1F) and mandobt.parse_line("5 1") is None
+    escritos = []
+
+    class Proc:
+        class stdin:
+            write = staticmethod(escritos.append)
+            flush = staticmethod(lambda: None)
+        stdout = iter(())
+        poll = staticmethod(lambda: None)
+
+    c = mandobt.Control(st)
+    c.proc = Proc()
+    c.on = True
+    st.mando = c
+    st.panel30.handle({"type": "note_on", "num": 2, "val": 127, "ch": 15})      # jugador 1, botón 3
+    st.panel30.handle({"type": "note_on", "num": 16 + 14, "val": 127, "ch": 15})  # jugador 2, botón 15
+    st.panel30.handle({"type": "note_off", "num": 2, "val": 0, "ch": 15})
+    assert escritos == ["0 4\n", "1 4000\n", "0 0\n"]
+
+
+def test_panel30_cc104_enciende_el_modo_mando(st):
+    pedidos = []
+    st.mando.set = pedidos.append
+    assert st.panel30.handle({"type": "cc", "num": 104, "val": 1, "ch": 15})
+    assert st.panel30.handle({"type": "cc", "num": 104, "val": 0, "ch": 15})
+    assert pedidos == [True, False]
+
+
+def test_web_batocera(client, st, monkeypatch):
+    from midistudio import batocera
+    monkeypatch.setattr(batocera, "imagenes_usb", lambda: [])
+    j = client.get("/api/batocera").get_json()
+    assert j["instalada"] is False and j["corriendo"] is False and j["mando_bt"] is False
+    assert client.post("/api/batocera/instalar", json={"origen": "/media/x/batocera.img.xz"}).status_code == 400
+    assert client.post("/api/batocera/arrancar", json={}).status_code == 400   # no instalada

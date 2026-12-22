@@ -4,11 +4,15 @@ El panel resuelve solo casi todo (octava, transpose, escalas, acordes, split, la
 el canal 16 del mismo USB MIDI:
 
   Panel -> RP   CC 102 = 65 / 63   volumen general + / −
-                CC 103 = 127       apagado confirmado (Config 10 s + toque)
+                CC 103 = 127       apagado seguro (APAGAR 10 s)
+                CC 104 = 1 / 0     modo mando Bluetooth / modo musical (v9.3; se repite cada 2 s en modo mando)
+                Nota (canal 16)    en modo mando: jugador * 16 + botón (los 2 mandos Bluetooth)
                 Nota (canal 16)    en Estilos: número de tecla 0–29 (la RP pone el acorde de esa tecla)
                 SysEx F0 7D 02 ... respaldo de acordes y memorias (respuesta a una petición)
   RP -> Panel   CC 110 = 127 / 0   Estilos «solo acordes» encendido / apagado
                 CC 111 / 112       tempo (MSB / LSB, en décimas de BPM) para el arpegiador
+                CC 115             progreso de la instalación de Batocera en los 8 LEDs de abajo
+                                   (0–100, 120 = terminó bien, 121 = falló, 127 = nada)
                 SysEx F0 7D 01 F7  pedir respaldo · F0 7D 03 ... F7 restaurar respaldo
 """
 import logging
@@ -20,6 +24,7 @@ log = logging.getLogger("panel30")
 PREFIX = "RP-PANEL"
 CH = 15                       # canal 16
 CC_VOL, CC_OFF, CC_STYLES, CC_TEMPO_MSB, CC_TEMPO_LSB = 102, 103, 110, 111, 112
+CC_MANDO, CC_PROGRESO = 104, 115
 SYSEX_REQ = bytes([0xF0, 0x7D, 0x01, 0xF7])
 
 
@@ -110,6 +115,15 @@ class Panel30:
             self.s.buzzer.play("config_off")
             from . import hardware
             hardware.power("poweroff")
+            return True
+        if t == "cc" and ev["num"] == CC_MANDO:
+            mando = getattr(self.s, "mando", None)
+            if mando:
+                mando.set(ev["val"] >= 1)
+            return True
+        mando = getattr(self.s, "mando", None)
+        if mando and mando.on and t in ("note_on", "note_off"):
+            mando.boton(int(ev["num"]), t == "note_on" and ev.get("val", 1) > 0)
             return True
         if t == "note_on" and ev.get("val", 1) > 0:
             self.s.panel_chord(int(ev["num"]))
