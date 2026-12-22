@@ -883,3 +883,16 @@ def test_web_batocera(client, st, monkeypatch):
     assert j["instalada"] is False and j["corriendo"] is False and j["mando_bt"] is False
     assert client.post("/api/batocera/instalar", json={"origen": "/media/x/batocera.img.xz"}).status_code == 400
     assert client.post("/api/batocera/arrancar", json={}).status_code == 400   # no instalada
+
+
+def test_panel30_avisa_el_modo_para_el_led_musical(st):
+    """0.32.0: CC 116 del canal 16 = modo de la RP (color del LED MUSICAL del panel v9.4)."""
+    enviados = []
+    st.panel30.port = "hw:9,0,0"
+    st.panel30.runner = lambda cmd, **kw: enviados.append(cmd[-1])
+    st.set_panel_mode("looper", quiet=True)
+    st.panel30.sync()
+    assert "BF7402" in enviados                       # canal 16, CC 116 = 2 (Looper)
+    n = len(enviados)
+    st.panel30.sync()
+    assert not any(e.startswith("BF74") for e in enviados[n:])   # sin cambio no se repite
