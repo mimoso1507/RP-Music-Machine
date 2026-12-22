@@ -11,6 +11,8 @@ el canal 16 del mismo USB MIDI:
                 SysEx F0 7D 02 ... respaldo de acordes y memorias (respuesta a una petición)
   RP -> Panel   CC 110 = 127 / 0   Estilos «solo acordes» encendido / apagado
                 CC 111 / 112       tempo (MSB / LSB, en décimas de BPM) para el arpegiador
+                CC 116             modo de la RP para el color del LED MUSICAL (v9.4): 0 Sintetizador,
+                                   1 Estilos, 2 Looper, 3 Sampler, 4 Multipistas
                 CC 115             progreso de la instalación de Batocera en los 8 LEDs de abajo
                                    (0–100, 120 = terminó bien, 121 = falló, 127 = nada)
                 SysEx F0 7D 01 F7  pedir respaldo · F0 7D 03 ... F7 restaurar respaldo
@@ -24,7 +26,8 @@ log = logging.getLogger("panel30")
 PREFIX = "RP-PANEL"
 CH = 15                       # canal 16
 CC_VOL, CC_OFF, CC_STYLES, CC_TEMPO_MSB, CC_TEMPO_LSB = 102, 103, 110, 111, 112
-CC_MANDO, CC_PROGRESO = 104, 115
+CC_MANDO, CC_PROGRESO, CC_MODO = 104, 115, 116
+MODOS_PANEL = ["synth", "styles", "looper", "sampler", "recorder"]   # orden del CC 116
 SYSEX_REQ = bytes([0xF0, 0x7D, 0x01, 0xF7])
 
 
@@ -95,10 +98,15 @@ class Panel30:
                 self.styles_on = on
         for num, val in tempo_cc(self.s.transport.bpm):
             self.cc(num, val)
+        modo = MODOS_PANEL.index(self.s.pmode) if self.s.pmode in MODOS_PANEL else 0
+        if force or modo != getattr(self, "modo_sent", None):
+            if self.cc(CC_MODO, modo):
+                self.modo_sent = modo
 
     def connected(self):
         self.port = None
         self.styles_on = None
+        self.modo_sent = None
         self.sync(force=True)
 
     # --- entrada ------------------------------------------------------------

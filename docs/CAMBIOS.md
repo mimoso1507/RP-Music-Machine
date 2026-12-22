@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.32.0
+**Se instala con Ajustes → Actualizar** (desde la 0.31.0). Va junto con el firmware **v9.4** del panel de 30 teclas (`docs/pico/`, se graba en las Pico con BOOTSEL).
+
+- **LED MUSICAL con un color por modo:** la RP le avisa al panel en qué modo está (CC 116 del canal 16): Sintetizador verde, Estilos naranja, Looper rojo, Sampler amarillo, Multipistas rosa.
+- **Panel v9.4:**
+  - LEDs en el orden físico del cajón: 1-8 los de abajo (el 1 en la esquina de abajo a la izquierda), 9-12 metrónomo, 13 AVISO, 14 BATOCERA, 15 MANDO BT, 16 MUSICAL.
+  - **TEMA + tecla** elige el tema de los LEDs de abajo: teclas 1-10 colores fijos, 11-30 mezclas y animaciones. La 14 es «al tocar»: se encienden los LEDs cerca de la tecla que tocas. TEMA solo pasa al siguiente.
+  - **GIRAR** da vuelta al teclado 90° en sentido antihorario. En vertical, la tira de arriba y la del lado intercambian papeles (metrónomo siempre arriba).
+
 ## 0.31.0
 **Hay que quemar la imagen nueva** (deja espacio en la microSD para Batocera y trae lo del Bluetooth). Va junto con el firmware **v9.3** del panel de 30 teclas (`docs/pico/`).
 
