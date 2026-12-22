@@ -1,5 +1,18 @@
 # Cambios
 
+## 0.31.0
+**Hay que quemar la imagen nueva** (deja espacio en la microSD para Batocera y trae lo del Bluetooth). Va junto con el firmware **v9.3** del panel de 30 teclas (`docs/pico/`).
+
+- **Versión cajón:** la RP va dentro del cajón del panel de 30 teclas, sin pantallita y sin nada soldado a la RP. Se maneja desde la web o la app; Batocera sale por HDMI.
+- **Batocera en la misma microSD:** web → Inicio → «Batocera (juegos)» → Instalar. La baja de internet (lista oficial de Raspberry Pi Imager) o la toma de una memoria USB, y la pone en el espacio libre (particiones BATOCERA y SHARE). RP MIDI Studio sigue funcionando mientras tanto.
+  - **Monitor en tiempo real:** barra con %, paso, registro en vivo y aviso si lleva 3 min sin avanzar o si falló. En el panel, los 8 LEDs de abajo hacen de barra (amarillo, verde = lista, rojo parpadeando = falló).
+  - **Arranque:** el modo musical es el de siempre. Batocera solo si enciendes con **BATOCERA** apretado en el panel (la Pico se presenta como mandos y la RP salta a Batocera). Dentro de Batocera, **BATOCERA** reinicia en modo musical y **APAGAR 10 s** apaga bien.
+  - Microsd de 30 GB o más: la raíz de RP MIDI Studio ocupa 1/4 (mínimo 12 GB) y el resto queda para Batocera. En tarjetas más chicas no cabe Batocera.
+  - No actualices Batocera desde su propio menú (reinstálala desde la web si hace falta).
+- **Modo mando Bluetooth:** **CONFIG + BATOCERA** en el panel convierte la RP en 2 mandos Bluetooth («RP-PANEL Jugador 1» por el dongle y «Jugador 2» por el Bluetooth interno) para celular, PC o tele, sin reiniciar. El Wi-Fi se apaga mientras tanto; al volver al modo musical, Wi-Fi y Bluetooth quedan como siempre.
+- El Bluetooth interno ya no se apaga en `config.txt` (hace falta para el jugador 2). Con el dongle puesto se sigue usando el dongle para todo lo demás.
+- **Sin probar en hardware todavía:** el salto a Batocera por partición, Batocera desde la partición 3 y los 2 mandos Bluetooth a la vez.
+
 ## 0.30.0
 **Se instala con Ajustes → Actualizar.**
 

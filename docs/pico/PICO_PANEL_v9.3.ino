@@ -1,0 +1,1384 @@
+// ============================================================================
+// Panel de 30 teclas v9.2: UN solo .ino para las dos Pico. Panel independiente (sin cartucho).
+// v9.3 (versión cajón: la RP va dentro del panel, sin pantallita):
+//       - Barra de 5 botones en la Pico 2: TEMA GP15, BATOCERA GP16, CONFIG GP17, METRÓNOMO GP18, APAGAR GP19.
+//         El CONFIG de la Pico 1 (GP19) se quitó.
+//       - BATOCERA apretado al encender: la Pico 1 se presenta como «RP-PANEL-30 Mandos» (2 mandos USB: jugador 1
+//         = columnas 1-3, jugador 2 = columnas 4-6, 15 botones cada uno) y la RP, al verlo, salta a Batocera.
+//         Nada va soldado a la RP: todo pasa por el USB del panel.
+//       - CONFIG + BATOCERA: modo musical <-> modo mando Bluetooth (la RP manda los botones como 2 mandos BT).
+//       - BATOCERA dentro de Batocera = reinicia la RP en el modo musical.
+//       - APAGAR 10 s = apagado seguro en los 3 modos (pita cada segundo; soltar antes cancela). En Batocera las
+//         órdenes van como botones 30 y 31 del mando 1 (las atiende rp-ordenes.py dentro de Batocera).
+//       - 16 LEDs: AVISO, Beat 1-4, MUSICAL, MANDO BT, BATOCERA y 8 abajo con temas de color (botón TEMA).
+//       - METRÓNOMO prende / apaga los LEDs Beat. Canal 10 de fábrica. La RP muestra en los 8 LEDs de abajo
+//         el progreso de la instalación de Batocera (CC 115 del canal 16).
+// v9.2: ESP32-S3 + DAC (por ahora sin uso en la versión cajón), botón GIRAR, modo 2 jugadores.
+// Arduino IDE: placa "Raspberry Pi Pico" (arduino-pico de Earle Philhower), Tools > USB Stack = "Adafruit TinyUSB".
+// Librerías: Adafruit TinyUSB, EEPROM (vienen con la placa) y Adafruit NeoPixel (Administrador de bibliotecas).
+//
+// ANTES DE SUBIRLO elige el papel de esta Pico:
+//   ROL_PICO 1 -> Pico de ABAJO (teclas 1 a 15). Su USB va al hub de la RP: MIDI USB («RP-PANEL-30») o los
+//                 2 mandos en Batocera, y la corriente de todo el panel. Lleva GIRAR, los 3 pedales, los 16 LEDs,
+//                 el zumbador y el enlace al ESP32.
+//   ROL_PICO 2 -> Pico de ARRIBA (teclas 16 a 30) + la barra de 5 botones.
+//                 Se alimenta de la Pico 1 (VSYS con VSYS y GND con GND); su USB queda libre.
+//
+// Panel de 6 columnas × 5 filas: la tecla física 0 es la de abajo a la izquierda y se sube por filas de 6.
+// Config sostenido + tecla = función (ver NOTAS_PANEL_v9.0.md). Las funciones se quedan en su botón físico aunque
+// gires el teclado; las notas sí giran (la primera nota queda siempre abajo a la izquierda).
+// ============================================================================
+#define ROL_PICO 1
+
+#include <Arduino.h>
+#include <SerialPIO.h>
+
+// ---------------------------------------------------------------- enlace entre las dos Pico
+// Cruce (igual que en la v8.1): Pico 2 GP26 (TX) -> Pico 1 GP28 (RX); Pico 1 GP27 (TX) -> Pico 2 GP27 (RX).
+const unsigned long BAUDIOS = 230400;
+const int N_LOCAL = 15;                     // teclas de cada Pico: GP0 a GP14
+const unsigned long DEBOUNCE_MS = 5;
+
+#if ROL_PICO == 2
+// ============================================================================ PICO 2: teclas 16-30 + barra de 5
+SerialPIO enlace(26, 27, 32);
+const int N_EXTRA = 5;
+const int PIN_EXTRA[N_EXTRA] = {15, 16, 17, 18, 19};   // TEMA, BATOCERA, CONFIG, METRÓNOMO, APAGAR (a GND)
+// GP20, GP21, GP22 y GP28 quedan libres.
+bool estable[N_LOCAL + N_EXTRA], crudo[N_LOCAL + N_EXTRA];
+unsigned long t_cambio[N_LOCAL + N_EXTRA];
+unsigned long ultimo_latido = 0;
+bool batocera = false;
+uint8_t rx_cmd = 0;
+
+int pin_de(int i) { return i < N_LOCAL ? i : PIN_EXTRA[i - N_LOCAL]; }
+
+void latido() {                                         // 0xFE + 1 si se arrancó en Batocera
+    uint8_t m[2] = {0xFE, (uint8_t)(batocera ? 1 : 0)};
+    enlace.write(m, 2);
+}
+
+void setup() {
+    for (int i = 0; i < N_LOCAL + N_EXTRA; i++) { pinMode(pin_de(i), INPUT_PULLUP); estable[i] = false; crudo[i] = true; t_cambio[i] = 0; }
+    delay(15);
+    batocera = !digitalRead(PIN_EXTRA[1]);              // BATOCERA apretado al encender
+    enlace.begin(BAUDIOS);
+    pinMode(LED_BUILTIN, OUTPUT);
+    if (batocera) estable[N_LOCAL + 1] = true;          // ese toque de encender no cuenta como botón
+    latido();
+}
+
+void loop() {
+    unsigned long now = millis();
+    for (int i = 0; i < N_LOCAL + N_EXTRA; i++) {
+        bool r = digitalRead(pin_de(i));
+        if (r != crudo[i]) { crudo[i] = r; t_cambio[i] = now; }
+        unsigned long rebote = i < N_LOCAL ? DEBOUNCE_MS : 20;
+        if (now - t_cambio[i] > rebote && (!r) != estable[i]) {
+            estable[i] = !r;
+            uint8_t m[2] = {(uint8_t)(estable[i] ? 0xF1 : 0xF0), (uint8_t)i};   // 0..14 teclas, 15..19 barra
+            enlace.write(m, 2);
+        }
+    }
+    // Órdenes de la Pico 1: 0xE2 0 = volver al modo musical (Batocera -> musical)
+    while (enlace.available()) {
+        uint8_t b = enlace.read();
+        if (b >= 0xE0) { rx_cmd = b; continue; }
+        if (rx_cmd == 0xE2) batocera = false;
+        rx_cmd = 0;
+    }
+    if (now - ultimo_latido > 250) {                    // latido: la Pico 1 sabe que la Pico 2 está viva
+        latido();
+        ultimo_latido = now;
+        digitalWrite(LED_BUILTIN, !digitalRead(LED_BUILTIN));
+    }
+}
+
+#else
+// ============================================================================ PICO 1: todo el panel
+#include <Adafruit_TinyUSB.h>
+#include <Adafruit_NeoPixel.h>
+#include <EEPROM.h>
+
+#define NOMBRE_DISPOSITIVO "RP-PANEL-30"
+Adafruit_USBD_MIDI usb_midi;
+SerialPIO enlace(27, 28, 64);               // TX=GP27 -> GP27 de la Pico 2, RX=GP28 <- GP26 de la Pico 2
+
+// ---------------------------------------------------------------- pines de la Pico 1
+const int PIN_PEDAL[3] = {18, 20, 21};
+const int PIN_GIRAR = 15;                   // v9.2: botón GIRAR a GND
+const int PIN_WS2812 = 16;                  // cadena de 16 WS2812: DIN al GP16 (330 ohm), 5 V a VBUS, GND
+const int PIN_ZUMBADOR = 17;                // zumbador activo de 2 patas: roja al GP17, negra a GND
+const int PIN_ESP_TX = 22;                  // v9.2: GP22 -> GPIO16 (RX) del ESP32-S3
+const int PIN_ESP_RX = 26;                  // v9.2: GP26 <- GPIO17 (TX) del ESP32-S3
+const unsigned long BAUDIOS_ESP = 115200;
+
+// Cadena de LEDs: 0 = AVISO, 1..4 = Beat 1-4, 5 = MUSICAL, 6 = MANDO BT, 7 = BATOCERA, 8..15 = abajo
+const int N_LEDS = 16, LED_AVISO = 0, LED_BEAT = 1, LED_MUSICAL = 5, LED_MANDO = 6, LED_BATOCERA = 7;
+const int LED_ABAJO = 8, N_ABAJO = 8;
+Adafruit_NeoPixel led(N_LEDS, PIN_WS2812, NEO_GRB + NEO_KHZ800);
+SerialPIO esp(PIN_ESP_TX, PIN_ESP_RX, 256);
+
+enum Modo : uint8_t { MODO_DAC = 0, MODO_BLE = 1, MODO_USB = 2 };
+// v9.3: qué hace el panel. Batocera se decide al encender (botón BATOCERA en la Pico 2).
+enum Sistema : uint8_t { SIS_MUSICAL = 0, SIS_MANDO = 1, SIS_BATOCERA = 2 };
+uint8_t sistema = SIS_MUSICAL;
+const int N_TEMAS = 9;                      // 0 arcoíris, 1 respiración, 2 persecución, 3-7 fijos, 8 apagado
+
+// v9.3: 2 mandos USB para Batocera (32 botones + cruceta; se usan 15 por jugador)
+uint8_t const desc_mando[] = {TUD_HID_REPORT_DESC_GAMEPAD()};
+Adafruit_USBD_HID mando_usb[2];
+uint32_t botones[2] = {0, 0};
+bool mando_sucio[2] = {false, false};
+
+const int N_KEYS = 30;
+const int N_PED = 3;
+const int MAX_NOTAS = 4;
+const uint8_t CANAL_RP = 16;                // canal para hablar con la RP (no suena)
+
+// ---------------------------------------------------------------- funciones (Config + tecla física)
+enum Fun : uint8_t {
+    F_NADA, F_OCT_I_M, F_OCT_I_P, F_ARP, F_OCT_D_M, F_OCT_D_P, F_MODO,
+    F_TR_I_M, F_TR_I_P, F_RASGUEO, F_TR_D_M, F_TR_D_P, F_LAYER,
+    F_VOL_M, F_VOL_P, F_SUS_M, F_SUS_P, F_CANAL, F_ESCALA,
+    F_SPLIT, F_ACORDE, F_GRABAR, F_GIRAR, F_GUARDAR, F_CARGAR,
+    F_LED, F_ZUMB, F_FUERZA_M, F_FUERZA_P, F_HUMANIZAR, F_BLOQUEO,
+    F_PEDAL_SUSTAIN, F_TOTAL
+};
+// Fila de abajo primero (tecla física 0 = abajo a la izquierda).
+const uint8_t FUN_TECLA[N_KEYS] = {
+    F_OCT_I_M, F_OCT_I_P, F_ARP,     F_OCT_D_M, F_OCT_D_P, F_MODO,
+    F_TR_I_M,  F_TR_I_P,  F_RASGUEO, F_TR_D_M,  F_TR_D_P,  F_LAYER,
+    F_VOL_M,   F_VOL_P,   F_SUS_M,   F_SUS_P,   F_CANAL,   F_ESCALA,
+    F_SPLIT,   F_ACORDE,  F_GRABAR,  F_GIRAR,   F_GUARDAR, F_CARGAR,
+    F_LED,     F_ZUMB,    F_FUERZA_M, F_FUERZA_P, F_HUMANIZAR, F_BLOQUEO};
+
+// ---------------------------------------------------------------- 30 escalas (Config + Escala, tecla 1 a 30)
+struct Escala { uint8_t n; uint8_t g[12]; };
+const Escala ESCALAS[30] = {
+    {12, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}},  // 1 Cromática
+    {7, {0, 2, 4, 5, 7, 9, 11}},                    // 2 Mayor
+    {7, {0, 2, 3, 5, 7, 8, 10}},                    // 3 Menor natural
+    {7, {0, 2, 3, 5, 7, 8, 11}},                    // 4 Menor armónica
+    {7, {0, 2, 3, 5, 7, 9, 11}},                    // 5 Menor melódica
+    {5, {0, 2, 4, 7, 9}},                           // 6 Pentatónica mayor
+    {5, {0, 3, 5, 7, 10}},                          // 7 Pentatónica menor
+    {6, {0, 3, 5, 6, 7, 10}},                       // 8 Blues menor
+    {6, {0, 2, 3, 4, 7, 9}},                        // 9 Blues mayor
+    {7, {0, 2, 3, 5, 7, 9, 10}},                    // 10 Dórica
+    {7, {0, 1, 3, 5, 7, 8, 10}},                    // 11 Frigia
+    {7, {0, 2, 4, 6, 7, 9, 11}},                    // 12 Lidia
+    {7, {0, 2, 4, 5, 7, 9, 10}},                    // 13 Mixolidia
+    {7, {0, 1, 3, 5, 6, 8, 10}},                    // 14 Locria
+    {7, {0, 1, 4, 5, 7, 8, 10}},                    // 15 Frigia dominante (flamenca)
+    {7, {0, 1, 4, 5, 7, 8, 11}},                    // 16 Doble armónica (árabe)
+    {7, {0, 2, 3, 6, 7, 8, 11}},                    // 17 Húngara menor
+    {7, {0, 1, 4, 5, 6, 8, 11}},                    // 18 Persa
+    {5, {0, 1, 5, 7, 8}},                           // 19 Japonesa (In)
+    {5, {0, 2, 3, 7, 8}},                           // 20 Hirajoshi
+    {5, {0, 2, 4, 7, 9}},                           // 21 China (gong)
+    {5, {0, 1, 3, 7, 8}},                           // 22 Pelog
+    {6, {0, 2, 4, 6, 8, 10}},                       // 23 Tonos enteros
+    {8, {0, 2, 3, 5, 6, 8, 9, 11}},                 // 24 Disminuida (tono-semitono)
+    {8, {0, 1, 3, 4, 6, 7, 9, 10}},                 // 25 Disminuida (semitono-tono)
+    {8, {0, 2, 4, 5, 7, 8, 9, 11}},                 // 26 Bebop mayor
+    {8, {0, 2, 4, 5, 7, 9, 10, 11}},                // 27 Bebop dominante
+    {7, {0, 2, 4, 6, 7, 9, 10}},                    // 28 Lidia dominante
+    {7, {0, 1, 3, 4, 6, 8, 10}},                    // 29 Alterada
+    {6, {0, 3, 4, 7, 9, 10}},                       // 30 Hexatónica de blues/country
+};
+
+// ---------------------------------------------------------------- batería (canal 10)
+// 30 percusiones en todo el panel (orden de las notas: la 1 abajo a la izquierda, filas de 6).
+const uint8_t BATERIA_30[N_KEYS] = {
+    36, 38, 37, 42, 44, 46,      // bombo, tarola, aro, hi-hat cerrado, hi-hat pedal, hi-hat abierto
+    40, 43, 45, 47, 48, 50,      // tarola 2, tom piso 2, tom grave, tom medio, tom medio 2, tom agudo
+    62, 63, 64, 60, 61, 75,      // conga muda, conga abierta, tumba, bongó agudo, bongó grave, claves
+    65, 66, 56, 73, 74, 69,      // timbal agudo, timbal grave, cencerro, güiro corto, güiro largo, güira
+    49, 57, 51, 53, 55, 71};     // crash 1, crash 2, ride, campana ride, splash, pito
+// 15 percusiones en una mitad del split (filas de 3, la 1 abajo a la izquierda de esa mitad).
+const uint8_t BATERIA_15[15] = {
+    36, 38, 42,                  // bombo, tarola, hi-hat cerrado
+    37, 40, 35,                  // aro, tarola 2, bombo 2
+    43, 47, 48,                  // tom grave, tom medio, tom agudo
+    44, 46, 59,                  // hi-hat pedal, hi-hat abierto, ride 2
+    49, 51, 57};                 // crash, ride, crash 2
+
+// ---------------------------------------------------------------- ajustes que se guardan
+struct Ajustes {
+    uint8_t canal = 10;          // 1..16 (v9.3: canal 10 de fábrica)
+    uint8_t escala = 0;          // 0..29
+    int8_t oct[2] = {0, 0};      // por mitad (izquierda, derecha); sin split se mueven juntas
+    int8_t tr[2] = {0, 0};
+    uint8_t sustain = 0;         // pasos de 0,4 s (0 = apagado, máx. 25 = 10 s)
+    uint8_t giro = 0;            // v9.2: 0 = horizontal (6 col x 5 filas), 1 = vertical (girado 90º horario)
+    uint8_t acorde = 1;          // modo acorde encendido
+    uint8_t split = 0;           // 0 = sin split, 1..10 = tecla elegida
+    uint8_t split_canal = 2;     // canal elegido para las opciones 9 y 10 (batería + canal)
+    uint8_t layer = 0;           // 0 = sin layer, si no el canal 1..16
+    uint8_t fuerza = 100;        // velocidad de las notas
+    uint8_t humanizar = 0;
+    uint8_t rasgueo = 0;         // 0..4
+    uint8_t arp = 0;             // 0..5
+    uint8_t led_on = 1;
+    uint8_t zumb_on = 1;
+    uint8_t pedal_fun[N_PED] = {F_PEDAL_SUSTAIN, F_NADA, F_NADA};
+    // v9.2 (al final para que los respaldos v9.1 sigan sirviendo)
+    uint8_t dos = 0;             // modo 2 jugadores
+    uint8_t canal2 = 2;          // canal del jugador 2
+    uint8_t modo = MODO_DAC;     // DAC, BLE o solo USB
+    // v9.3
+    uint8_t marca93 = 0x93;      // si no está, es una EEPROM de antes: canal 10 una vez y valores nuevos
+    uint8_t tema = 0;            // tema de los 8 LEDs de abajo
+    uint8_t metro_on = 1;        // LEDs Beat encendidos
+};
+Ajustes aj;
+
+struct Acorde { uint8_t n; uint8_t notas[MAX_NOTAS]; };
+const int N_DEST = N_KEYS + N_PED;          // teclas + pedales que pueden llevar un acorde
+
+// Distribución de la EEPROM (4 KB)
+const uint16_t MAGIA = 0x9A30;
+const int EE_MAGIA = 0, EE_AJUSTES = 4, EE_MEMORIAS = 64, MEM_TAM = 40, N_MEM = 16;
+const int EE_ACORDES = EE_MEMORIAS + N_MEM * MEM_TAM;                     // 704
+const int EE_FIN = EE_ACORDES + 16 * N_DEST * (int)sizeof(Acorde);         // 704 + 16*33*5 = 3344
+static_assert(sizeof(Ajustes) <= EE_MEMORIAS - EE_AJUSTES, "Ajustes no caben");
+static_assert(sizeof(Ajustes) <= MEM_TAM - 2, "Memoria no cabe");
+static_assert(EE_FIN <= 4096, "La EEPROM no alcanza");
+
+Acorde acordes[16][N_DEST];                 // todos los canales en RAM (2,6 KB)
+
+// ---------------------------------------------------------------- estado
+bool tecla[N_KEYS + N_PED];                 // apretada ahora (teclas físicas 0..29, pedales 30..32)
+bool pico2_viva = false;
+unsigned long pico2_t = 0;
+
+bool config_abajo = false, config_uso = false;  // config_uso = se usó con otra tecla (no cuenta como toque)
+unsigned long config_t = 0, config_ultimo_toque = 0;
+bool config_ignorar = false;                // v9.2: Config apretado al encender (Wi-Fi): no cuenta hasta soltarlo
+bool wifi = false;                          // v9.2: se pidió el Wi-Fi del ESP al encender
+bool ble_conectado = false;                 // v9.2: el ESP avisa si hay un equipo conectado por BLE
+unsigned long esp_t = 0;                    // última vez que el ESP habló
+uint8_t beat = 0;                           // v9.2: tiempo actual 1..4 (0 = sin metrónomo)
+unsigned long beat_t = 0;                   // cuándo llegó ese tiempo
+int reloj_pulsos = -1;                      // reloj MIDI (24 por negra); -1 = parado
+bool estilos = false;                       // la RP está en Estilos «solo acordes»: las teclas mandan su número
+float tempo = 120.0;
+
+uint8_t espera = F_NADA;                    // función de dos tiempos esperando la tecla (Canal, Escala, Split…)
+unsigned long espera_t = 0;
+uint8_t espera_pedal = 255;                 // Config + pedal: la siguiente tecla de función se asigna al pedal
+
+bool grabando = false;
+int graba_dest = -1;
+Acorde graba;
+unsigned long grabar_abajo_t = 0;
+bool grabar_borrado = false;
+
+bool bloqueo = false;
+
+// Notas que suenan por tecla, para soltarlas igual aunque cambie algo mientras tanto
+struct Sonando { uint8_t n; uint8_t nota[MAX_NOTAS * 2]; uint8_t canal[MAX_NOTAS * 2]; };
+Sonando sonando[N_KEYS + N_PED];
+
+// Sustain propio: notas que siguen después de soltar y se desvanecen
+const int MAX_SUS = 48;
+uint8_t sus_nota[MAX_SUS], sus_canal[MAX_SUS];
+int sus_n = 0;
+unsigned long sus_inicio = 0;
+bool sus_corriendo = false;
+uint16_t canales_usados = 0;
+uint8_t ultimo_expr = 127;
+bool pedal_sustain = false;
+
+// Rasgueo: notas pendientes con su hora
+struct Pendiente { unsigned long t; uint8_t nota, canal, vel; };
+const int MAX_PEND = 32;
+Pendiente pend[MAX_PEND];
+int pend_n = 0;
+
+// Arpegiador
+uint8_t arp_nota[24], arp_canal[24];
+int arp_n = 0, arp_pos = 0;
+unsigned long arp_t = 0;
+int arp_sonando = -1;
+uint8_t arp_sonando_canal = 0;
+
+// Orden de las notas según el giro (se recalcula al girar)
+uint8_t orden[N_KEYS];                      // tecla física -> número de nota 0..29 (0 = abajo a la izquierda)
+uint8_t orden_mitad[N_KEYS];                // tecla física -> número de nota dentro de su mitad 0..14
+uint8_t mitad_de[N_KEYS];                   // 0 = izquierda (columnas 1-3), 1 = derecha (columnas 4-6)
+uint8_t jugador_de[N_KEYS];                 // v9.2: 0 = jugador 1 (abajo), 1 = jugador 2 (arriba, de frente)
+uint8_t orden_jug[N_KEYS];                  // v9.2: número de nota dentro del área de su jugador
+
+bool ee_sucio = false;
+unsigned long ee_t = 0;
+void guardar_pronto() { ee_sucio = true; ee_t = millis(); }
+
+// v9.3: estado nuevo
+bool extra[5];                              // barra de 5 botones de la Pico 2 (0 TEMA, 1 BATOCERA, 2 CONFIG, 3 METRO, 4 APAGAR)
+unsigned long apagar_t = 0;                 // cuándo se apretó APAGAR (0 = suelto)
+int apagar_seg = 0;
+bool apagado_pedido = false;
+unsigned long rp_dormida_t = 0;             // desde cuándo la RP no atiende el USB (0 = atiende)
+bool reiniciando = false;                   // Batocera -> musical en curso
+unsigned long reinicio_t = 0;
+int progreso = -1;                          // instalación de Batocera: 0..100, 120 = bien, 121 = falló, -1 = nada
+unsigned long progreso_t = 0;
+unsigned long aviso_t = 0;                  // destello del AVISO al cambiar de modo
+uint32_t aviso_color = 0;
+unsigned long arranque_t = 0;
+
+// ---------------------------------------------------------------- avisos: LED y zumbador
+unsigned long beep_fin = 0;
+int beep_rep = 0;
+unsigned long beep_sig = 0;
+void pitido(int veces = 1, int ms = 60) {
+    if (!aj.zumb_on) return;
+    beep_rep = veces;
+    beep_sig = millis();
+    beep_fin = 0;
+    (void)ms;
+}
+void atender_pitido(unsigned long now) {
+    if (beep_fin && now >= beep_fin) { digitalWrite(PIN_ZUMBADOR, LOW); beep_fin = 0; beep_sig = now + 80; }
+    if (!beep_fin && beep_rep > 0 && now >= beep_sig) {
+        digitalWrite(PIN_ZUMBADOR, HIGH);
+        beep_fin = now + 60;
+        beep_rep--;
+    }
+}
+void pitido_largo() {
+    if (!aj.zumb_on) return;
+    digitalWrite(PIN_ZUMBADOR, HIGH);
+    beep_fin = millis() + 600;
+    beep_rep = 0;
+}
+
+// v9.3: los 8 LEDs de abajo. Con una instalación en curso hacen de barra de progreso.
+void pintar_abajo(unsigned long now) {
+    if (progreso >= 0 && now - progreso_t > 120000UL && progreso <= 100) progreso = -1;   // la RP se calló
+    if (progreso >= 0 && aj.led_on) {
+        for (int i = 0; i < N_ABAJO; i++) {
+            uint32_t c = 0;
+            if (progreso == 120) c = led.Color(0, 200, 0);                               // terminó bien
+            else if (progreso == 121) c = ((now / 300) % 2) ? led.Color(255, 0, 0) : 0;  // falló
+            else {
+                int lleno = progreso * N_ABAJO;                                         // 0..800
+                if (lleno >= (i + 1) * 100) c = led.Color(255, 170, 0);
+                else if (lleno > i * 100) c = ((now / 400) % 2) ? led.Color(255, 170, 0) : led.Color(40, 25, 0);
+            }
+            led.setPixelColor(LED_ABAJO + i, c);
+        }
+        return;
+    }
+    for (int i = 0; i < N_ABAJO; i++) {
+        uint32_t c = 0;
+        if (aj.led_on) switch (aj.tema) {
+            case 0: c = led.ColorHSV((uint16_t)(now * 20 + i * 8192)); break;                       // arcoíris que gira
+            case 1: {                                                                                // respiración
+                uint16_t h = (uint16_t)(now * 3);
+                uint8_t v = (uint8_t)((sin(now / 600.0) + 1) * 127);
+                c = led.ColorHSV(h, 255, v);
+                break;
+            }
+            case 2: {                                                                                // persecución
+                int p = (now / 90) % (N_ABAJO * 2);
+                int d = abs((p < N_ABAJO ? p : N_ABAJO * 2 - 1 - p) - i);
+                c = d == 0 ? led.ColorHSV((uint16_t)(now * 8)) : d == 1 ? led.ColorHSV((uint16_t)(now * 8), 255, 60) : 0;
+                break;
+            }
+            case 3: c = led.Color(255, 0, 0); break;
+            case 4: c = led.Color(0, 255, 0); break;
+            case 5: c = led.Color(0, 0, 255); break;
+            case 6: c = led.Color(170, 0, 255); break;
+            case 7: c = led.Color(255, 180, 90); break;
+            default: c = 0;
+        }
+        led.setPixelColor(LED_ABAJO + i, led.gamma32(c));
+    }
+}
+
+void pintar_led(unsigned long now) {
+    static unsigned long ultimo = 0;
+    if (now - ultimo < 40) return;
+    ultimo = now;
+    uint32_t c;
+    bool parpadeo = (now / 250) % 2;
+    if (!aj.led_on) c = 0;
+    else if (wifi && now < 4000) c = parpadeo ? led.Color(255, 255, 255) : 0;   // Wi-Fi pedido al encender
+    else if (grabando) c = parpadeo ? led.Color(255, 0, 0) : led.Color(40, 0, 0);
+    else if (espera != F_NADA || espera_pedal != 255) c = led.Color(255, 160, 0);
+    else if (config_abajo) c = led.Color(0, 80, 255);
+    else if (bloqueo) c = led.Color(120, 0, 160);
+    else if (!pico2_viva) c = parpadeo ? led.Color(255, 60, 0) : 0;
+    else if (estilos) c = led.Color(0, 160, 160);
+    else if (aj.canal == 10) c = led.Color(160, 80, 0);
+    else if (aj.dos) c = led.Color(60, 60, 0);
+    else c = led.Color(0, 60, 0);
+    // v9.3: apagando (rojo que parpadea más rápido al final), reiniciando, destello al cambiar de modo
+    if (apagar_t) c = ((now / (apagar_seg >= 7 ? 100 : 250)) % 2) ? led.Color(255, 0, 0) : 0;
+    else if (reiniciando) c = parpadeo ? led.Color(160, 0, 255) : 0;
+    else if (aviso_t && now - aviso_t < 1500) c = aviso_color;
+    if (!aj.led_on) c = 0;
+    led.setPixelColor(LED_AVISO, c);
+
+    // Beat 1-4: el tiempo actual se enciende y se apaga en 200 ms (el 1 en rojo, los demás en verde)
+    unsigned long dt = now - beat_t;
+    for (int i = 0; i < 4; i++) {
+        uint32_t b = 0;
+        if (aj.led_on && aj.metro_on && beat == i + 1 && dt < 200) {
+            uint8_t v = (uint8_t)(255 - dt * 255 / 200);
+            b = (i == 0) ? led.Color(v, 0, 0) : led.Color(0, v, 0);
+        }
+        led.setPixelColor(LED_BEAT + i, b);
+    }
+    // Modo: MUSICAL verde, MANDO BT azul, BATOCERA morado
+    led.setPixelColor(LED_MUSICAL, (aj.led_on && sistema == SIS_MUSICAL) ? led.Color(0, 140, 0) : 0);
+    led.setPixelColor(LED_MANDO, (aj.led_on && sistema == SIS_MANDO) ? led.Color(0, 60, 255) : 0);
+    led.setPixelColor(LED_BATOCERA, (aj.led_on && sistema == SIS_BATOCERA) ? led.Color(170, 0, 255) : 0);
+    pintar_abajo(now);
+    led.show();
+}
+
+// ---------------------------------------------------------------- MIDI
+void midi3(uint8_t st, uint8_t d1, uint8_t d2) {
+    uint8_t m[3] = {st, d1, d2};
+    if (sistema != SIS_BATOCERA) usb_midi.write(m, 3);
+    if (aj.modo != MODO_USB && (st & 0x0F) != CANAL_RP - 1) esp.write(m, 3);   // v9.2: el ESP no oye el canal 16
+}
+
+// v9.2: mensajes al ESP (SysEx 7D): 10 = modo y Wi-Fi
+void esp_sysex(const uint8_t *d, int n) {
+    uint8_t f0 = 0xF0, f7 = 0xF7;
+    esp.write(&f0, 1);
+    esp.write(d, n);
+    esp.write(&f7, 1);
+}
+void esp_estado() {
+    uint8_t d[4] = {0x7D, 0x10, aj.modo, (uint8_t)(wifi ? 1 : 0)};
+    esp_sysex(d, 4);
+}
+void nota_on(uint8_t canal, uint8_t nota, uint8_t vel) {
+    midi3(0x90 | (canal - 1), nota, vel);
+    canales_usados |= (1 << (canal - 1));
+}
+void nota_off(uint8_t canal, uint8_t nota) { midi3(0x80 | (canal - 1), nota, 0); }
+void cc(uint8_t canal, uint8_t num, uint8_t val) { midi3(0xB0 | (canal - 1), num, val); }
+
+void a_rp_cc(uint8_t num, uint8_t val) { cc(CANAL_RP, num, val); }
+
+void expresion(uint8_t v) {
+    if (v == ultimo_expr) return;
+    ultimo_expr = v;
+    for (int c = 0; c < 16; c++) if (canales_usados & (1 << c)) cc(c + 1, 11, v);
+}
+
+void sus_soltar_todo() {
+    for (int i = 0; i < sus_n; i++) nota_off(sus_canal[i], sus_nota[i]);
+    sus_n = 0;
+    sus_corriendo = false;
+    expresion(127);
+}
+
+void panico() {
+    sus_n = 0;
+    sus_corriendo = false;
+    pend_n = 0;
+    arp_n = 0;
+    if (arp_sonando >= 0) { nota_off(arp_sonando_canal, arp_sonando); arp_sonando = -1; }
+    for (int c = 1; c <= 15; c++) { cc(c, 64, 0); cc(c, 123, 0); cc(c, 120, 0); cc(c, 11, 127); }
+    for (int c = 1; c <= 15; c++) { uint8_t m[3] = {(uint8_t)(0xB0 | (c - 1)), 123, 0}; esp.write(m, 3); }  // aunque esté en USB
+    ultimo_expr = 127;
+    for (int i = 0; i < N_KEYS + N_PED; i++) sonando[i].n = 0;
+    grabando = false;
+    espera = F_NADA;
+    espera_pedal = 255;
+    pitido(3);
+}
+
+// ---------------------------------------------------------------- EEPROM
+
+void ee_escribir(int dir, const void *p, int n) {
+    const uint8_t *b = (const uint8_t *)p;
+    for (int i = 0; i < n; i++) EEPROM.write(dir + i, b[i]);
+}
+void ee_leer(int dir, void *p, int n) {
+    uint8_t *b = (uint8_t *)p;
+    for (int i = 0; i < n; i++) b[i] = EEPROM.read(dir + i);
+}
+// Corrige valores fuera de rango (EEPROM vieja, respaldo v9.1 o memoria de otra versión)
+void validar() {
+    if (aj.marca93 != 0x93) { aj.marca93 = 0x93; aj.canal = 10; aj.tema = 0; aj.metro_on = 1; guardar_pronto(); }
+    if (aj.canal < 1 || aj.canal > 16) aj.canal = 10;
+    if (aj.tema >= N_TEMAS) aj.tema = 0;
+    if (aj.metro_on > 1) aj.metro_on = 1;
+    if (aj.canal2 < 1 || aj.canal2 > 16) aj.canal2 = (aj.canal % 16) + 1;
+    if (aj.escala > 29) aj.escala = 0;
+    if (aj.giro > 1) aj.giro = 0;                      // v9.1 tenía 4 giros; ahora solo horizontal o vertical
+    if (aj.dos > 1) aj.dos = 0;
+    if (aj.modo > MODO_USB) aj.modo = MODO_DAC;
+    if (aj.split > 10) aj.split = 0;
+    if (aj.layer > 16) aj.layer = 0;
+    if (aj.rasgueo > 4) aj.rasgueo = 0;
+    if (aj.arp > 5) aj.arp = 0;
+    if (aj.sustain > 25) aj.sustain = 0;
+    if (aj.fuerza < 1 || aj.fuerza > 127) aj.fuerza = 100;
+}
+
+void ee_guardar_todo() {
+    uint16_t m = MAGIA;
+    ee_escribir(EE_MAGIA, &m, 2);
+    ee_escribir(EE_AJUSTES, &aj, sizeof(aj));
+    ee_escribir(EE_ACORDES, acordes, sizeof(acordes));
+    EEPROM.commit();
+    ee_sucio = false;
+}
+void ee_cargar() {
+    uint16_t m = 0;
+    ee_leer(EE_MAGIA, &m, 2);
+    if (m != MAGIA) {
+        aj = Ajustes();
+        memset(acordes, 0, sizeof(acordes));
+        for (int i = EE_MEMORIAS; i < EE_ACORDES; i++) EEPROM.write(i, 0);
+        ee_guardar_todo();
+        return;
+    }
+    ee_leer(EE_AJUSTES, &aj, sizeof(aj));
+    ee_leer(EE_ACORDES, acordes, sizeof(acordes));
+    validar();
+    for (int c = 0; c < 16; c++)
+        for (int d = 0; d < N_DEST; d++) if (acordes[c][d].n > MAX_NOTAS) acordes[c][d].n = 0;
+}
+
+// Memorias (Config + Guardar / Cargar, luego tecla 1 a 16): todo menos los acordes.
+void memoria_guardar(int m) {
+    uint8_t marca = 0xA5;
+    ee_escribir(EE_MEMORIAS + m * MEM_TAM, &marca, 1);
+    ee_escribir(EE_MEMORIAS + m * MEM_TAM + 1, &aj, sizeof(aj));
+    EEPROM.commit();
+    pitido(2);
+}
+bool memoria_cargar(int m) {
+    if (EEPROM.read(EE_MEMORIAS + m * MEM_TAM) != 0xA5) { pitido(4); return false; }
+    uint8_t led_on = aj.led_on, zumb_on = aj.zumb_on, modo = aj.modo, tema = aj.tema, metro = aj.metro_on;
+    ee_leer(EE_MEMORIAS + m * MEM_TAM + 1, &aj, sizeof(aj));
+    aj.led_on = led_on;
+    aj.zumb_on = zumb_on;
+    aj.modo = modo;                                    // el modo DAC/BLE/USB no viaja en las memorias
+    aj.tema = tema;                                    // v9.3: tampoco el tema de LEDs ni el metrónomo
+    aj.metro_on = metro;
+    aj.marca93 = 0x93;
+    validar();
+    guardar_pronto();
+    pitido(1);
+    return true;
+}
+
+// ---------------------------------------------------------------- orden de las notas según el giro
+void calcular_orden() {
+    // Coordenadas que ve el músico con el panel girado: x a la derecha, y hacia arriba.
+    // v9.2: solo dos posiciones. Horizontal = 6 columnas x 5 filas; vertical = 5 columnas x 6 filas.
+    int ancho = aj.giro ? 5 : 6, alto = aj.giro ? 6 : 5;
+    for (int k = 0; k < N_KEYS; k++) {
+        int c = k % 6, r = k / 6, x, y;
+        if (aj.giro) { x = r; y = 5 - c; }             // 90º horario
+        else { x = c; y = r; }
+        orden[k] = y * ancho + x;
+        mitad_de[k] = (c < 3) ? 0 : 1;                 // el corte del split es físico: 3 + 3 columnas
+        // 2 jugadores: el 1 tiene las 3 filas de abajo (18 en horizontal, 15 en vertical); el 2 las de arriba,
+        // sentado de frente: su primera nota queda abajo a la izquierda vista desde su lado.
+        if (y < 3) { jugador_de[k] = 0; orden_jug[k] = y * ancho + x; }
+        else { jugador_de[k] = 1; orden_jug[k] = (alto - 1 - y) * ancho + (ancho - 1 - x); }
+    }
+    for (int k = 0; k < N_KEYS; k++) {                 // número dentro de su mitad, en el mismo orden de lectura
+        int n = 0;
+        for (int j = 0; j < N_KEYS; j++)
+            if (mitad_de[j] == mitad_de[k] && orden[j] < orden[k]) n++;
+        orden_mitad[k] = n;
+    }
+}
+
+// Número que ve el músico (1 = abajo a la izquierda) de una tecla física, para elegir opciones
+int numero_tecla(int k) { return orden[k] + 1; }
+// En 2 jugadores, el número dentro del área de su jugador
+int numero_jug(int k) { return orden_jug[k] + 1; }
+
+// ---------------------------------------------------------------- de tecla a nota
+int nota_escala(int indice, int base) {
+    const Escala &e = ESCALAS[aj.escala];
+    int n = base + 12 * (indice / e.n) + e.g[indice % e.n];
+    while (n > 127) n -= 72;                           // fuera de rango: vuelve a empezar cerca del centro
+    while (n < 0) n += 72;
+    return n;
+}
+
+// Qué canal y qué nota da una tecla física (sin acordes). Devuelve false si no suena.
+bool tecla_a_nota(int k, uint8_t &canal, uint8_t &nota) {
+    int lado = mitad_de[k];
+    int ci, cd;                                        // canal de cada mitad
+    if (aj.dos) {                                      // v9.2: cada jugador su canal, octava y transposición
+        int j = jugador_de[k];
+        canal = j ? aj.canal2 : aj.canal;
+        if (canal == 10) { nota = BATERIA_30[orden_jug[k]]; return true; }
+        nota = nota_escala(orden_jug[k], 60 + 12 * aj.oct[j] + aj.tr[j]);
+        return true;
+    }
+    if (aj.split == 0) {
+        canal = aj.canal;
+        if (canal == 10) { nota = BATERIA_30[orden[k]]; return true; }
+        nota = nota_escala(orden[k], 60 + 12 * aj.oct[0] + aj.tr[0]);
+        return true;
+    }
+    if (aj.split <= 8) {
+        if (aj.split == 5) { ci = 9; cd = 1; }
+        else { ci = aj.split * 2 - 1; cd = aj.split * 2; }
+    } else if (aj.split == 9) { ci = 10; cd = aj.split_canal; }
+    else { ci = aj.split_canal; cd = 10; }
+    canal = lado ? cd : ci;
+    if (canal == 10) { nota = BATERIA_15[orden_mitad[k]]; return true; }
+    int base = (lado ? 60 : 48) + 12 * aj.oct[lado] + aj.tr[lado];
+    nota = nota_escala(orden_mitad[k], base);
+    return true;
+}
+
+uint8_t velocidad() {
+    int v = aj.fuerza;
+    if (aj.humanizar) v += random(-12, 13);
+    return (uint8_t)constrain(v, 1, 127);
+}
+
+const uint8_t RASGUEO_MS[5] = {0, 10, 20, 40, 80};
+
+void sonar(int dest, uint8_t canal, uint8_t nota, uint8_t vel, int orden_en_acorde) {
+    Sonando &s = sonando[dest];
+    if (s.n < MAX_NOTAS * 2) { s.nota[s.n] = nota; s.canal[s.n] = canal; s.n++; }
+    if (aj.arp) {                                       // el arpegiador las toca a tempo
+        if (arp_n < 24) { arp_nota[arp_n] = nota; arp_canal[arp_n] = canal; arp_n++; }
+        return;
+    }
+    unsigned long espera_ms = (unsigned long)RASGUEO_MS[aj.rasgueo] * orden_en_acorde;
+    if (espera_ms == 0 || pend_n >= MAX_PEND) nota_on(canal, nota, vel);
+    else pend[pend_n++] = {millis() + espera_ms, nota, canal, vel};
+}
+
+void quitar_arp(uint8_t nota, uint8_t canal) {
+    for (int i = 0; i < arp_n; i++)
+        if (arp_nota[i] == nota && arp_canal[i] == canal) {
+            for (int j = i; j < arp_n - 1; j++) { arp_nota[j] = arp_nota[j + 1]; arp_canal[j] = arp_canal[j + 1]; }
+            arp_n--;
+            return;
+        }
+}
+
+int teclas_apretadas() {
+    int n = 0;
+    for (int i = 0; i < N_KEYS + N_PED; i++) if (sonando[i].n) n++;
+    return n;
+}
+
+void callar(int dest) {
+    Sonando &s = sonando[dest];
+    for (int i = 0; i < s.n; i++) {
+        for (int p = 0; p < pend_n; p++)                // si todavía no sonaba por el rasgueo, se cancela
+            if (pend[p].nota == s.nota[i] && pend[p].canal == s.canal[i]) { pend[p] = pend[--pend_n]; break; }
+        if (aj.arp) { quitar_arp(s.nota[i], s.canal[i]); continue; }
+        bool con_sustain = (aj.sustain > 0 || pedal_sustain) && s.canal[i] != 10;
+        if (con_sustain && sus_n < MAX_SUS) { sus_nota[sus_n] = s.nota[i]; sus_canal[sus_n] = s.canal[i]; sus_n++; }
+        else nota_off(s.canal[i], s.nota[i]);
+    }
+    s.n = 0;
+    if (sus_n && teclas_apretadas() == 0 && !pedal_sustain && aj.sustain) {   // el desvanecido cuenta desde la última
+        sus_inicio = millis();
+        sus_corriendo = true;
+    }
+}
+
+// Toca una tecla (o pedal) como nota o como acorde
+void tocar(int dest) {
+    if (sus_n && (sus_corriendo || !pedal_sustain)) sus_soltar_todo();   // tocar de nuevo corta lo sostenido
+    uint8_t canal, nota;
+    int k = dest < N_KEYS ? dest : -1;
+    if (k >= 0 && !tecla_a_nota(k, canal, nota)) return;
+    if (k < 0) canal = aj.canal;
+    uint8_t vel = velocidad();
+    Acorde &a = acordes[canal - 1][dest];
+    if (aj.acorde && a.n) {
+        for (int i = 0; i < a.n; i++) sonar(dest, canal, a.notas[i], velocidad(), i);
+    } else if (k >= 0) {
+        sonar(dest, canal, nota, vel, 0);
+    } else return;
+    if (aj.layer && aj.layer != canal) {
+        if (aj.acorde && a.n) for (int i = 0; i < a.n; i++) sonar(dest, aj.layer, a.notas[i], vel, i);
+        else if (k >= 0) sonar(dest, aj.layer, nota, vel, 0);
+    }
+}
+
+// Canal en el que suena una tecla o pedal (los pedales usan el canal del jugador 1)
+uint8_t canal_de(int dest) {
+    uint8_t canal = aj.canal, nota;
+    if (dest < N_KEYS) tecla_a_nota(dest, canal, nota);
+    return canal;
+}
+
+// ---------------------------------------------------------------- grabar acordes
+void grabar_tecla(int dest) {
+    // Primer toque = destino. Luego hasta 4 notas. Se guarda al llegar a 4 o al tocar otra vez el destino.
+    if (graba_dest < 0) {
+        graba_dest = dest;
+        graba.n = 0;
+        pitido(1);
+        return;
+    }
+    uint8_t canal = canal_de(graba_dest), nota;     // v9.2: el canal de la tecla destino (split / 2 jugadores)
+    uint8_t canal_dest = canal;
+    if (dest == graba_dest) {
+        if (graba.n == 0) {                            // destino dos veces sin notas = borrar ese acorde
+            acordes[canal - 1][dest].n = 0;
+            pitido(3);
+        } else {
+            acordes[canal - 1][dest] = graba;
+            pitido(2);
+        }
+        graba_dest = -1;
+        guardar_pronto();
+        return;
+    }
+    if (dest >= N_KEYS) return;                        // los pedales no son notas
+    if (!tecla_a_nota(dest, canal, nota)) return;
+    canal = canal_dest;                                // se graba y se oye en el canal del destino
+    nota_on(canal, nota, velocidad());                 // se oye lo que grabas
+    nota_off(canal, nota);
+    if (graba.n < MAX_NOTAS) graba.notas[graba.n++] = nota;
+    if (graba.n == MAX_NOTAS) {
+        acordes[canal_dest - 1][graba_dest] = graba;
+        graba_dest = -1;
+        pitido(2);
+        guardar_pronto();
+    }
+}
+
+// ---------------------------------------------------------------- funciones
+void cambiar_oct(int lado, int d) {
+    if (aj.split == 0 && !aj.dos) { aj.oct[0] = aj.oct[1] = constrain(aj.oct[0] + d, -4, 4); }
+    else aj.oct[lado] = constrain(aj.oct[lado] + d, -4, 4);
+    pitido(1);
+}
+void cambiar_tr(int lado, int d) {
+    if (aj.split == 0 && !aj.dos) { aj.tr[0] = aj.tr[1] = constrain(aj.tr[0] + d, -12, 12); }
+    else aj.tr[lado] = constrain(aj.tr[lado] + d, -12, 12);
+    pitido(1);
+}
+
+void callar_todo() { for (int i = 0; i < N_KEYS + N_PED; i++) if (sonando[i].n) callar(i); }
+
+// v9.2: GIRAR = horizontal <-> vertical
+void girar() {
+    callar_todo();
+    aj.giro = !aj.giro;
+    calcular_orden();
+    pitido(aj.giro + 1);
+    guardar_pronto();
+}
+// v9.2: Config + GIRAR = 2 jugadores on/off
+void dos_jugadores() {
+    callar_todo();
+    aj.dos = !aj.dos;
+    if (aj.dos) aj.split = 0;                          // el split no se usa con 2 jugadores
+    if (aj.canal2 == aj.canal) aj.canal2 = (aj.canal % 16) + 1;
+    calcular_orden();
+    pitido(aj.dos ? 2 : 1);
+    guardar_pronto();
+}
+// v9.2: DAC -> BLE -> solo USB, sin reiniciar
+void cambiar_modo_a(uint8_t m) {
+    panico();                                          // todas las notas fuera antes de cambiar
+    aj.modo = m % 3;
+    esp_estado();
+    beep_rep = 0;
+    pitido(aj.modo + 1);                               // 1 = DAC, 2 = BLE, 3 = solo USB
+    guardar_pronto();
+}
+void cambiar_modo() { cambiar_modo_a(aj.modo + 1); }
+
+void funcion(uint8_t f) {
+    if (bloqueo && f != F_BLOQUEO) { pitido(4); return; }
+    switch (f) {
+        case F_OCT_I_M: cambiar_oct(0, -1); break;
+        case F_OCT_I_P: cambiar_oct(0, +1); break;
+        case F_OCT_D_M: cambiar_oct(1, -1); break;
+        case F_OCT_D_P: cambiar_oct(1, +1); break;
+        case F_TR_I_M: cambiar_tr(0, -1); break;
+        case F_TR_I_P: cambiar_tr(0, +1); break;
+        case F_TR_D_M: cambiar_tr(1, -1); break;
+        case F_TR_D_P: cambiar_tr(1, +1); break;
+        case F_VOL_M: a_rp_cc(102, 63); break;
+        case F_VOL_P: a_rp_cc(102, 65); break;
+        case F_SUS_M: if (aj.sustain) aj.sustain--; pitido(aj.sustain ? 1 : 2); break;
+        case F_SUS_P: if (aj.sustain < 25) aj.sustain++; pitido(aj.sustain == 25 ? 3 : 1); break;
+        case F_ACORDE: aj.acorde = !aj.acorde; pitido(aj.acorde ? 1 : 2); break;
+        case F_GRABAR: grabando = !grabando; graba_dest = -1; pitido(grabando ? 1 : 2); break;
+        case F_GIRAR: girar(); return;
+        case F_MODO: cambiar_modo(); break;
+        case F_LED: aj.led_on = !aj.led_on; break;
+        case F_ZUMB: aj.zumb_on = !aj.zumb_on; if (aj.zumb_on) pitido(1); break;
+        case F_FUERZA_M: aj.fuerza = max(10, aj.fuerza - 15); pitido(1); break;
+        case F_FUERZA_P: aj.fuerza = min(127, aj.fuerza + 15); pitido(aj.fuerza == 127 ? 3 : 1); break;
+        case F_HUMANIZAR: aj.humanizar = !aj.humanizar; pitido(aj.humanizar ? 1 : 2); break;
+        case F_BLOQUEO: bloqueo = !bloqueo; pitido(bloqueo ? 3 : 1); break;
+        case F_CANAL: case F_ESCALA: case F_SPLIT: case F_GUARDAR: case F_CARGAR:
+        case F_RASGUEO: case F_ARP: case F_LAYER:
+            espera = f; espera_t = millis(); pitido(1); return;   // la siguiente tecla elige
+        default: pitido(4); return;
+    }
+    guardar_pronto();
+}
+
+// Segunda parte de las funciones de dos tiempos: n = número de la tecla (1 = abajo a la izquierda)
+bool jugador_elige = false;                            // v9.2: la tecla elegida es del jugador 2
+void elegir(uint8_t f, int n) {
+    switch (f) {
+        case F_CANAL:
+            if (n > 16) { pitido(4); return; }
+            callar_todo();
+            if (aj.dos && jugador_elige) aj.canal2 = n;   // 2 jugadores: el canal es del jugador de esa tecla
+            else aj.canal = n;
+            break;
+        case F_ESCALA: aj.escala = n - 1; break;
+        case F_SPLIT:
+            if (n > 10 || aj.dos) { pitido(4); return; }
+            if (aj.split == n) aj.split = 0;            // la misma tecla otra vez quita el split
+            else {
+                aj.split = n;
+                if (n >= 9) aj.split_canal = (aj.canal == 10) ? 1 : aj.canal;
+            }
+            break;
+        case F_GUARDAR: if (n > N_MEM) { pitido(4); return; } memoria_guardar(n - 1); espera = F_NADA; return;
+        case F_CARGAR: if (n > N_MEM) { pitido(4); return; } memoria_cargar(n - 1); calcular_orden(); espera = F_NADA; return;
+        case F_RASGUEO: if (n > 5) { pitido(4); return; } aj.rasgueo = n - 1; break;
+        case F_ARP:
+            if (n > 6) { pitido(4); return; }
+            aj.arp = n - 1;
+            arp_n = 0;
+            if (arp_sonando >= 0) { nota_off(arp_sonando_canal, arp_sonando); arp_sonando = -1; }
+            break;
+        case F_LAYER: if (n > 16) { pitido(4); return; } aj.layer = (aj.layer == n) ? 0 : n; break;
+    }
+    espera = F_NADA;
+    pitido(2);
+    guardar_pronto();
+}
+
+// ---------------------------------------------------------------- arpegiador
+const float ARP_DIV[6] = {0, 1.0, 0.5, 0.25, 1.0 / 3, 1.0 / 6};   // fracción de negra
+void atender_arp(unsigned long now) {
+    if (!aj.arp || arp_n == 0) {
+        if (arp_sonando >= 0) { nota_off(arp_sonando_canal, arp_sonando); arp_sonando = -1; }
+        return;
+    }
+    unsigned long paso = (unsigned long)(60000.0 / tempo * ARP_DIV[aj.arp]);
+    if (now - arp_t < paso) return;
+    arp_t = now;
+    if (arp_sonando >= 0) nota_off(arp_sonando_canal, arp_sonando);
+    // sube por las notas apretadas de grave a agudo
+    int idx[24];
+    for (int i = 0; i < arp_n; i++) idx[i] = i;
+    for (int i = 1; i < arp_n; i++)
+        for (int j = i; j > 0 && arp_nota[idx[j]] < arp_nota[idx[j - 1]]; j--) { int t = idx[j]; idx[j] = idx[j - 1]; idx[j - 1] = t; }
+    arp_pos = (arp_pos + 1) % arp_n;
+    int e = idx[arp_pos];
+    arp_sonando = arp_nota[e];
+    arp_sonando_canal = arp_canal[e];
+    nota_on(arp_sonando_canal, arp_sonando, velocidad());
+}
+
+// ---------------------------------------------------------------- teclas
+void tecla_abajo(int dest) {
+    bool es_pedal = dest >= N_KEYS;
+    if (config_abajo) {
+        config_uso = true;
+        if (es_pedal) { espera_pedal = dest - N_KEYS; pitido(1); return; }     // Config + pedal + tecla de función
+        if (espera_pedal != 255) {
+            aj.pedal_fun[espera_pedal] = FUN_TECLA[dest];
+            espera_pedal = 255;
+            pitido(2);
+            guardar_pronto();
+            return;
+        }
+        if (FUN_TECLA[dest] == F_GRABAR) { grabar_abajo_t = millis(); grabar_borrado = false; }
+        funcion(FUN_TECLA[dest]);
+        return;
+    }
+    if (espera != F_NADA) {
+        if (es_pedal) return;
+        jugador_elige = aj.dos && jugador_de[dest] == 1;
+        elegir(espera, (aj.dos && espera == F_CANAL) ? numero_jug(dest) : numero_tecla(dest));
+        return;
+    }
+    if (grabando) { grabar_tecla(dest); return; }
+    if (es_pedal) {
+        uint8_t f = aj.pedal_fun[dest - N_KEYS];
+        if (acordes[aj.canal - 1][dest].n) { tocar(dest); return; }        // un pedal con acorde lo toca
+        if (f == F_PEDAL_SUSTAIN) { pedal_sustain = true; return; }
+        if (f != F_NADA) funcion(f);
+        return;
+    }
+    if (estilos) {                                       // Estilos de la RP: solo acordes, la tecla no suena
+        midi3(0x90 | (CANAL_RP - 1), orden[dest], 100);
+        return;
+    }
+    tocar(dest);
+}
+
+void tecla_arriba(int dest) {
+    if (dest >= N_KEYS && aj.pedal_fun[dest - N_KEYS] == F_PEDAL_SUSTAIN && !acordes[aj.canal - 1][dest].n) {
+        pedal_sustain = false;
+        if (sus_n && teclas_apretadas() == 0) {
+            if (aj.sustain) { sus_inicio = millis(); sus_corriendo = true; }
+            else sus_soltar_todo();
+        }
+        return;
+    }
+    if (estilos && dest < N_KEYS) { midi3(0x80 | (CANAL_RP - 1), orden[dest], 0); return; }
+    if (sonando[dest].n) callar(dest);
+}
+
+// v9.3: teclas como mandos. Jugador 1 = columnas 1-3, jugador 2 = columnas 4-6; botón = número dentro de su mitad.
+void mando_tecla(int k, bool abajo) {
+    int j = mitad_de[k], b = orden_mitad[k];
+    if (sistema == SIS_BATOCERA) {
+        uint32_t bit = 1UL << b;
+        botones[j] = abajo ? (botones[j] | bit) : (botones[j] & ~bit);
+        mando_sucio[j] = true;
+    } else {                                           // mando Bluetooth: la RP recibe nota j*16 + b en el canal 16
+        uint8_t m[3] = {(uint8_t)((abajo ? 0x90 : 0x80) | (CANAL_RP - 1)), (uint8_t)(j * 16 + b), (uint8_t)(abajo ? 127 : 0)};
+        usb_midi.write(m, 3);
+    }
+}
+void enviar_mandos() {
+    if (sistema != SIS_BATOCERA) return;
+    for (int j = 0; j < 2; j++) {
+        if (!mando_sucio[j] || !mando_usb[j].ready()) continue;
+        hid_gamepad_report_t r = {};
+        r.hat = GAMEPAD_HAT_CENTERED;
+        r.buttons = botones[j];
+        if (mando_usb[j].sendReport(0, &r, sizeof(r))) mando_sucio[j] = false;
+    }
+}
+
+void cambio_tecla(int dest, bool abajo) {
+    if (tecla[dest] == abajo) return;
+    tecla[dest] = abajo;
+    if (sistema != SIS_MUSICAL) {                      // v9.3: mando USB o Bluetooth (los pedales no cuentan)
+        if (dest < N_KEYS) mando_tecla(dest, abajo);
+        return;
+    }
+    if (abajo) tecla_abajo(dest);
+    else tecla_arriba(dest);
+}
+
+// ---------------------------------------------------------------- MIDI que llega (USB de la RP/PC y del ESP32)
+// v9.2: cada origen tiene su propio lector, así un SysEx del ESP no se mezcla con lo que llega por USB.
+struct Lector {
+    uint8_t st = 0, d[2];
+    int n = 0;
+    bool sysex = false;
+    uint8_t sx[8200];
+    int sx_n = 0;
+};
+Lector rx_usb, rx_esp;
+
+// F0 7D 02 <EEPROM en nibbles> F7 (mismo formato que la v9.1: los respaldos viejos sirven)
+void mandar_respaldo(Stream &dst) {
+    uint8_t cab[3] = {0xF0, 0x7D, 0x02};
+    dst.write(cab, 3);
+    for (int i = 0; i < EE_FIN; i++) {
+        uint8_t b = EEPROM.read(i);
+        uint8_t m[2] = {(uint8_t)(b >> 4), (uint8_t)(b & 15)};
+        while (dst.write(m, 2) == 0) delay(1);
+        if ((i & 31) == 31) delay(1);
+    }
+    uint8_t fin = 0xF7;
+    dst.write(&fin, 1);
+}
+
+void recibir_respaldo(Lector &L) {
+    // sx = 7D 03 <nibbles>
+    int n = (L.sx_n - 2) / 2;
+    if (n < EE_FIN) { pitido(4); return; }
+    callar_todo();
+    uint8_t modo = aj.modo;
+    for (int i = 0; i < EE_FIN; i++) EEPROM.write(i, (uint8_t)(((L.sx[2 + 2 * i] & 15) << 4) | (L.sx[3 + 2 * i] & 15)));
+    EEPROM.commit();
+    ee_cargar();
+    aj.modo = modo;                                    // restaurar no cambia el modo DAC/BLE/USB
+    calcular_orden();
+    pitido(2);
+}
+
+// v9.2: el ESP pide los ajustes para mostrarlos en su web: F0 7D 05 <10 valores> F7
+const int N_AJ_WEB = 10;
+uint8_t *ajuste_web(int i) {
+    switch (i) {
+        case 0: return &aj.canal;   case 1: return &aj.escala; case 2: return &aj.giro;
+        case 3: return &aj.dos;     case 4: return &aj.canal2; case 5: return &aj.modo;
+        case 6: return &aj.split;   case 7: return &aj.layer;  case 8: return &aj.fuerza;
+        case 9: return &aj.sustain;
+    }
+    return nullptr;
+}
+void mandar_ajustes() {
+    uint8_t d[2 + N_AJ_WEB] = {0x7D, 0x05};
+    for (int i = 0; i < N_AJ_WEB; i++) d[2 + i] = *ajuste_web(i) & 0x7F;
+    esp_sysex(d, sizeof(d));
+}
+// F0 7D 06 <número> <valor> F7: cambia un ajuste desde la web del ESP
+void cambiar_ajuste(int i, uint8_t v) {
+    uint8_t *p = ajuste_web(i);
+    if (!p) return;
+    callar_todo();
+    uint8_t modo = aj.modo;
+    *p = v;
+    validar();
+    if (aj.dos) aj.split = 0;
+    calcular_orden();
+    if (aj.modo != modo) { aj.modo = modo; cambiar_modo_a(v); }
+    guardar_pronto();
+    pitido(1);
+    mandar_ajustes();
+}
+
+void fin_sysex(Lector &L, bool de_esp) {
+    if (L.sx_n < 2 || L.sx[0] != 0x7D) return;
+    uint8_t t = L.sx[1];
+    if (t == 0x01) { if (de_esp) mandar_respaldo(esp); else mandar_respaldo(usb_midi); }
+    else if (t == 0x03) recibir_respaldo(L);
+    else if (de_esp && t == 0x04) mandar_ajustes();
+    else if (de_esp && t == 0x06 && L.sx_n >= 4) cambiar_ajuste(L.sx[2], L.sx[3]);
+    else if (de_esp && t == 0x20 && L.sx_n >= 3) ble_conectado = L.sx[2] & 1;
+}
+
+// Reloj MIDI (24 pulsos por negra) para los 4 LEDs del metrónomo: sirve con la RP, una PC o un celular por BLE
+void reloj(uint8_t b) {
+    unsigned long now = millis();
+    if (b == 0xFA) { reloj_pulsos = 0; beat = 0; }
+    else if (b == 0xFB) { if (reloj_pulsos < 0) reloj_pulsos = 0; }
+    else if (b == 0xFC) { reloj_pulsos = -1; beat = 0; }
+    else if (b == 0xF8 && reloj_pulsos >= 0) {
+        if (reloj_pulsos % 24 == 0) { beat = beat % 4 + 1; beat_t = now; }
+        reloj_pulsos = (reloj_pulsos + 1) % 96;
+    }
+}
+
+void midi_entrante(Lector &L, uint8_t b, bool de_esp) {
+    if (b >= 0xF8) { reloj(b); return; }                // tiempo real: puede llegar en medio de otro mensaje
+    if (de_esp) esp_t = millis();
+    if (b == 0xF0) { L.sysex = true; L.sx_n = 0; return; }
+    if (L.sysex) {
+        if (b == 0xF7) { L.sysex = false; fin_sysex(L, de_esp); return; }
+        if (b & 0x80) { L.sysex = false; }
+        else { if (L.sx_n < (int)sizeof(L.sx)) L.sx[L.sx_n++] = b; return; }
+    }
+    if (b & 0x80) { L.st = b; L.n = 0; return; }
+    if (!L.st) return;
+    L.d[L.n++] = b;
+    uint8_t tipo = L.st & 0xF0;
+    int largo = (tipo == 0xC0 || tipo == 0xD0) ? 1 : 2;
+    if (L.n < largo) return;
+    L.n = 0;
+    if (tipo == 0xB0 && (L.st & 0x0F) == CANAL_RP - 1) {
+        static uint8_t msb = 12;
+        if (L.d[0] == 110) {
+            bool nuevo = L.d[1] >= 64;
+            if (nuevo != estilos) callar_todo();
+            estilos = nuevo;
+        } else if (L.d[0] == 111) msb = L.d[1];
+        else if (L.d[0] == 112) {
+            float t = ((msb << 7) | L.d[1]) / 10.0;
+            if (t >= 20 && t <= 400) tempo = t;
+        } else if (L.d[0] == 115) {                     // v9.3: progreso de la instalación (0-100, 120 bien, 121 falló, 127 nada)
+            progreso = (L.d[1] == 127) ? -1 : L.d[1];
+            progreso_t = millis();
+        } else if (L.d[0] == 114) {                     // v9.2: tiempo del compás 1-4 (0 = parar) para los LEDs
+            beat = (L.d[1] <= 4) ? L.d[1] : 0;
+            beat_t = millis();
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Config y pedales (con antirrebote)
+struct Boton { int pin; bool crudo, estable; unsigned long t; };
+Boton b_pedal[N_PED] = {{18, false, false, 0}, {20, false, false, 0}, {21, false, false, 0}};
+
+bool leer_boton(Boton &b, unsigned long now, bool &cambio) {
+    bool v = !digitalRead(b.pin);
+    cambio = false;
+    if (v != b.crudo) { b.crudo = v; b.t = now; }
+    if (now - b.t > 20 && b.crudo != b.estable) { b.estable = b.crudo; cambio = true; }
+    return b.estable;
+}
+
+Boton b_girar = {PIN_GIRAR, false, false, 0};
+
+// v9.3: CONFIG está en la barra de la Pico 2 (llega por el enlace ya sin rebotes)
+bool config_estado = false, config_cambio = false;
+void atender_config(unsigned long now) {
+    bool cambio = config_cambio, abajo = config_estado;
+    config_cambio = false;
+    if (config_ignorar) {                              // el toque de encender (Wi-Fi del ESP) no cuenta
+        if (!abajo) config_ignorar = false;
+        return;
+    }
+    if (cambio && abajo) {
+        config_abajo = true;
+        config_uso = false;
+        config_t = now;
+    } else if (cambio && !abajo) {
+        config_abajo = false;
+        espera_pedal = 255;
+        if (!config_uso && now - config_t < 400) {      // toque corto de Config
+            if (now - config_ultimo_toque < 350) { panico(); config_ultimo_toque = 0; }
+            else {
+                config_ultimo_toque = now;
+                if (espera != F_NADA) { espera = F_NADA; pitido(2); }   // un toque cancela una espera
+            }
+        }
+    }
+    // Config + Grabar mantenidas 5 s: borra los acordes del canal
+    if (config_abajo && tecla[20] && grabar_abajo_t && !grabar_borrado && now - grabar_abajo_t > 5000) {
+        for (int d = 0; d < N_DEST; d++) acordes[aj.canal - 1][d].n = 0;
+        grabar_borrado = true;
+        grabando = false;
+        pitido_largo();
+        guardar_pronto();
+    }
+    if (!tecla[20]) grabar_abajo_t = 0;
+}
+
+// ---------------------------------------------------------------- v9.3: modos, apagado y la barra de 5 botones
+void a_pico2(uint8_t cmd, uint8_t v) { uint8_t m[2] = {cmd, v}; enlace.write(m, 2); }
+// En Batocera, las órdenes van como botones 30 y 31 del mando 1; las lee rp-ordenes.py dentro de Batocera.
+const int BOTON_APAGAR = 29, BOTON_REINICIAR = 30;   // bits (botón 30 y 31 de Linux: BTN_TRIGGER_HAPPY14 y 15)
+unsigned long orden_t = 0;
+void orden_batocera(int bit) { botones[0] |= (1UL << bit); mando_sucio[0] = true; orden_t = millis(); }
+void avisar(uint32_t color, int veces) { aviso_t = millis(); aviso_color = color; beep_rep = 0; pitido(veces); }
+
+void avisar_modo_rp() { if (sistema != SIS_BATOCERA) a_rp_cc(104, sistema == SIS_MANDO ? 1 : 0); }
+
+void cambiar_sistema(uint8_t nuevo) {
+    callar_todo();
+    panico();
+    botones[0] = botones[1] = 0;
+    sistema = nuevo;
+    avisar_modo_rp();
+    if (sistema == SIS_MANDO) avisar(led.Color(0, 60, 255), 2);
+    else avisar(led.Color(0, 160, 0), 1);
+}
+
+void extra_cambio(int i, bool abajo) {
+    unsigned long now = millis();
+    extra[i] = abajo;
+    if (i == 2) {                                      // CONFIG
+        if (abajo && now - arranque_t < 1500 && sistema == SIS_MUSICAL) {   // apretado al encender: Wi-Fi del ESP
+            wifi = true; config_ignorar = true; pitido(3); esp_estado();
+        }
+        config_estado = abajo; config_cambio = true;
+        return;
+    }
+    if (i == 4) {                                      // APAGAR: mantener 10 s (o un toque si la RP está apagada)
+        if (abajo) {
+            apagar_t = now; apagar_seg = 0; apagado_pedido = false; pitido(1);
+        } else {
+            if (apagar_t && !apagado_pedido) { beep_rep = 0; pitido(2); }   // soltó antes: cancelado
+            apagar_t = 0;
+        }
+        return;
+    }
+    if (!abajo) return;
+    if (bloqueo && sistema == SIS_MUSICAL) { pitido(4); return; }
+    switch (i) {
+        case 0: aj.tema = (aj.tema + 1) % N_TEMAS; progreso = (progreso >= 120) ? -1 : progreso; pitido(1); guardar_pronto(); break;
+        case 3: aj.metro_on = !aj.metro_on; pitido(aj.metro_on ? 1 : 2); guardar_pronto(); break;
+        case 1:                                        // BATOCERA
+            if (sistema == SIS_BATOCERA) {             // reiniciar la RP en el modo musical
+                if (reiniciando) return;
+                reiniciando = true; reinicio_t = now;
+                a_pico2(0xE2, 0);                      // la Pico 2 olvida el BATOCERA del encendido
+                orden_batocera(BOTON_REINICIAR);       // Batocera se reinicia (y vuelve a RP MIDI Studio)
+                avisar(led.Color(170, 0, 255), 3);
+            } else if (config_abajo) {
+                config_uso = true;
+                cambiar_sistema(sistema == SIS_MUSICAL ? SIS_MANDO : SIS_MUSICAL);
+            } else pitido(4);                          // Batocera solo se elige al encender
+            break;
+    }
+}
+
+void atender_sistema(unsigned long now) {
+    // APAGAR mantenido: un pitido por segundo; a los 10 s, apagado seguro
+    if (apagar_t && !apagado_pedido) {
+        int seg = (now - apagar_t) / 1000;
+        if (seg != apagar_seg) { apagar_seg = seg; if (seg < 10) pitido(1); }
+        if (seg >= 10) {
+            apagado_pedido = true;
+            pitido_largo();
+            callar_todo();
+            if (sistema == SIS_BATOCERA) orden_batocera(BOTON_APAGAR);
+            else a_rp_cc(103, 127);
+        }
+    }
+    // Batocera -> musical: la Pico 1 vuelve a empezar enseguida para presentarse otra vez como MIDI antes de que
+    // la RP termine de reiniciar (así la RP ya no salta a Batocera)
+    if (reiniciando && now - reinicio_t > 1500) rp2040.reboot();
+    if (orden_t && now - orden_t > 600) {              // suelta el botón de orden
+        botones[0] &= ~((1UL << BOTON_APAGAR) | (1UL << BOTON_REINICIAR));
+        mando_sucio[0] = true;
+        orden_t = 0;
+    }
+    // En modo mando, recordarle a la RP cada 2 s (por si se reinició)
+    static unsigned long ult = 0;
+    if (sistema == SIS_MANDO && now - ult > 2000) { ult = now; avisar_modo_rp(); }
+    enviar_mandos();
+}
+
+// ---------------------------------------------------------------- arranque y ciclo
+void setup() {
+    EEPROM.begin(4096);
+    enlace.begin(BAUDIOS);
+    esp.begin(BAUDIOS_ESP);
+    for (int i = 0; i < N_LOCAL; i++) pinMode(i, INPUT_PULLUP);
+    pinMode(PIN_GIRAR, INPUT_PULLUP);
+    for (int i = 0; i < N_PED; i++) pinMode(PIN_PEDAL[i], INPUT_PULLUP);
+    pinMode(PIN_ZUMBADOR, OUTPUT);
+    digitalWrite(PIN_ZUMBADOR, LOW);
+    led.begin();
+    led.setBrightness(60);
+    led.clear();
+    led.show();
+    memset(tecla, 0, sizeof(tecla));
+    memset(sonando, 0, sizeof(sonando));
+    memset(extra, 0, sizeof(extra));
+    ee_cargar();
+    calcular_orden();
+    randomSeed(rp2040.hwrand32() ^ micros());
+
+    // v9.3: la Pico 2 dice en su latido si se encendió con BATOCERA apretado (espera hasta 0,8 s)
+    unsigned long t0 = millis();
+    uint8_t prev = 0;
+    while (millis() - t0 < 800) {
+        if (!enlace.available()) continue;
+        uint8_t b = enlace.read();
+        if (prev == 0xFE) { pico2_viva = true; pico2_t = millis(); if (b == 1) sistema = SIS_BATOCERA; break; }
+        prev = b;
+    }
+
+    TinyUSBDevice.setManufacturerDescriptor("RP MIDI Studio");
+    if (sistema == SIS_BATOCERA) {
+        TinyUSBDevice.setProductDescriptor("RP-PANEL-30 Mandos");
+        for (int j = 0; j < 2; j++) {
+            mando_usb[j].setReportDescriptor(desc_mando, sizeof(desc_mando));
+            mando_usb[j].setPollInterval(2);
+            mando_usb[j].setStringDescriptor(j ? "RP-PANEL-30 Jugador 2" : "RP-PANEL-30 Jugador 1");
+            mando_usb[j].begin();
+        }
+    } else {
+        TinyUSBDevice.setProductDescriptor(NOMBRE_DISPOSITIVO);
+        usb_midi.setStringDescriptor(NOMBRE_DISPOSITIVO);
+        usb_midi.begin();
+    }
+    if (TinyUSBDevice.mounted()) {                     // si el USB ya se había presentado, de nuevo con lo de ahora
+        TinyUSBDevice.detach();
+        delay(10);
+        TinyUSBDevice.attach();
+    }
+    arranque_t = millis();
+    if (sistema == SIS_BATOCERA) avisar(led.Color(170, 0, 255), 3);
+    else avisar(led.Color(0, 160, 0), 1);
+    esp_estado();
+}
+
+bool crudo_l[N_LOCAL], estable_l[N_LOCAL];
+unsigned long t_l[N_LOCAL];
+uint8_t enl_buf[2];
+int enl_n = 0;
+
+void loop() {
+    unsigned long now = millis();
+
+    // MIDI que llega por USB (RP o PC) y del ESP32 (respaldo, ajustes de la web, MIDI del celular por BLE)
+    if (sistema != SIS_BATOCERA) while (usb_midi.available()) midi_entrante(rx_usb, (uint8_t)usb_midi.read(), false);
+    while (esp.available()) midi_entrante(rx_esp, (uint8_t)esp.read(), true);
+
+    // v9.2: cada segundo se repite el modo al ESP (por si arrancó después o se reinició)
+    static unsigned long esp_ult = 0;
+    if (now - esp_ult > 1000) { esp_ult = now; esp_estado(); }
+    if (ble_conectado && now - esp_t > 5000) ble_conectado = false;   // el ESP se calló
+
+    // Teclas de la Pico 2 (por UART): 0xF1/0xF0 + tecla 0..14; 0xFE = latido
+    while (enlace.available()) {
+        uint8_t b = enlace.read();
+        if (b >= 0xF0) { enl_buf[0] = b; enl_n = 1; continue; }
+        if (enl_n == 1) {
+            enl_n = 0;
+            if (enl_buf[0] == 0xFE) { pico2_viva = true; pico2_t = now; }
+            else if (b < N_LOCAL) { pico2_viva = true; pico2_t = now; cambio_tecla(15 + b, enl_buf[0] == 0xF1); }
+            else if (b < N_LOCAL + 5) { pico2_viva = true; pico2_t = now; extra_cambio(b - N_LOCAL, enl_buf[0] == 0xF1); }
+        }
+    }
+    if (pico2_viva && now - pico2_t > 1500) {           // la Pico 2 se calló: suelta sus teclas
+        pico2_viva = false;
+        for (int i = 15; i < N_KEYS; i++) cambio_tecla(i, false);
+        for (int i = 0; i < 5; i++) if (extra[i]) extra_cambio(i, false);
+    }
+
+    // Teclas propias (GP0 a GP14 = teclas físicas 0 a 14)
+    for (int i = 0; i < N_LOCAL; i++) {
+        bool r = digitalRead(i);
+        if (r != crudo_l[i]) { crudo_l[i] = r; t_l[i] = now; }
+        if (now - t_l[i] > DEBOUNCE_MS && (!r) != estable_l[i]) { estable_l[i] = !r; cambio_tecla(i, estable_l[i]); }
+    }
+
+    atender_config(now);
+    atender_sistema(now);
+    {                                                   // v9.2: botón GIRAR (con Config = 2 jugadores)
+        bool c;
+        bool v = leer_boton(b_girar, now, c);
+        if (c && v) {
+            if (bloqueo || sistema != SIS_MUSICAL) pitido(4);
+            else if (config_abajo) { config_uso = true; dos_jugadores(); }
+            else girar();
+        }
+    }
+    for (int p = 0; p < N_PED; p++) {
+        bool c;
+        bool v = leer_boton(b_pedal[p], now, c);
+        if (c) cambio_tecla(N_KEYS + p, v);
+    }
+
+    // Esperas de dos tiempos: se cancelan solas a los 8 s
+    if (espera != F_NADA && now - espera_t > 8000) { espera = F_NADA; pitido(2); }
+
+    // Rasgueo pendiente
+    for (int p = 0; p < pend_n;) {
+        if ((long)(now - pend[p].t) >= 0) { nota_on(pend[p].canal, pend[p].nota, pend[p].vel); pend[p] = pend[--pend_n]; }
+        else p++;
+    }
+
+    // Sustain que se desvanece: baja la expresión (CC11) durante el tiempo elegido y luego suelta las notas
+    if (sus_corriendo) {
+        unsigned long dur = (unsigned long)aj.sustain * 400;
+        unsigned long pas = now - sus_inicio;
+        if (dur == 0 || pas >= dur) sus_soltar_todo();
+        else {
+            static unsigned long ult = 0;
+            if (now - ult >= 40) { ult = now; expresion((uint8_t)(127 - (127UL * pas) / dur)); }
+        }
+    }
+
+    atender_arp(now);
+    atender_pitido(now);
+    pintar_led(now);
+
+    if (ee_sucio && now - ee_t > 2000 && teclas_apretadas() == 0) ee_guardar_todo();
+}
+#endif

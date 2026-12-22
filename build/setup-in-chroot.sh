@@ -9,7 +9,7 @@ apt-get install -y --no-install-recommends \
     python3 python3-flask python3-evdev python3-gpiozero python3-lgpio \
     bluez rfkill iw network-manager dnsmasq-base avahi-daemon \
     coreutils usbutils parted xz-utils unzip dosfstools fdisk \
-    python3-pil python3-numpy python3-spidev fonts-dejavu-core python3-pip
+    python3-pil python3-numpy python3-spidev python3-dbus python3-gi fonts-dejavu-core python3-pip
 # Dongle Bluetooth USB (TP-Link UB500, chip RTL8761B): necesita el firmware de Realtek para funcionar
 apt-get install -y --no-install-recommends ffmpeg || echo "AVISO: no se pudo instalar ffmpeg; los .mp3 no se podrán convertir a .wav"
 # Audio Bluetooth (audífonos o bocinas para el reproductor) y servidor de música para VLC (DLNA)

@@ -418,8 +418,9 @@ BT_NOTE = "# Bluetooth interno siempre apagado: el Bluetooth va por el dongle US
 
 
 def set_boot_hw(dac=False, path=None):
-    """config.txt según el hardware del cartucho (0.26.0): Bluetooth interno SIEMPRE apagado (disable-bt) y el DAC
-    I2S solo si lo marcaste (si no hay DAC, el controlador «hifiberry» aparecía como tarjeta y el sonido se iba ahí).
+    """config.txt según el hardware: el DAC I2S solo si lo marcaste (si no hay DAC, el controlador «hifiberry»
+    aparecía como tarjeta y el sonido se iba ahí). Desde la 0.31.0 se QUITA «disable-bt»: el Bluetooth interno queda
+    disponible para el modo mando Bluetooth (jugador 2); con el dongle puesto, prefer_usb_bluetooth() lo desconecta.
     Devuelve True si cambió el archivo, y entonces hay que reiniciar la RP."""
     path = path or os.environ.get("MIDISTUDIO_BOOT_CONFIG", "/boot/firmware/config.txt")
     try:
@@ -428,11 +429,11 @@ def set_boot_hw(dac=False, path=None):
     except OSError as e:
         log.warning("No se pudo leer %s: %s", path, e)
         return False
-    new, had_bt, had_dac = [], False, False
+    new, had_dac = [], False
     for ln in lines:
         k = ln.strip()
-        if k == BT_LINE:
-            had_bt = True
+        if k in (BT_LINE, BT_NOTE) or k.startswith("# Bluetooth interno siempre apagado"):
+            continue
         if k == DAC_LINE:
             had_dac = True
             if not dac:
@@ -442,8 +443,6 @@ def set_boot_hw(dac=False, path=None):
         new.append(ln)
     while new and not new[-1].strip():
         new.pop()
-    if not had_bt:
-        new += [BT_NOTE, BT_LINE]
     if dac and not had_dac:
         new += [DAC_NOTE, DAC_LINE]
     text = "\n".join(new) + "\n"

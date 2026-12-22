@@ -1,5 +1,8 @@
 #!/bin/bash
-# Primer arranque: agranda la raíz de RP MIDI Studio a TODA la microSD (desde la 0.29.0 no hay multiarranque).
+# Primer arranque: agranda la raíz de RP MIDI Studio.
+# Desde la 0.31.0 (versión cajón) deja espacio para instalar Batocera después desde la web: en microSD de 30 GB o
+# más, la raíz queda en 1/4 de la tarjeta (mínimo 12 GB) y el resto queda libre para BATOCERA + SHARE.
+# En tarjetas más chicas usa toda la microSD (no cabría Batocera). «batocera=no» en tamanos.txt = toda la SD.
 set -eu
 SRC="$(findmnt -no SOURCE /)"
 DISK="/dev/$(lsblk -no PKNAME "$SRC")"
@@ -8,7 +11,14 @@ SECT=$(cat "/sys/block/${DISK#/dev/}/size")
 START=$(cat "/sys/class/block/${SRC#/dev/}/start")
 SIZE=$(cat "/sys/class/block/${SRC#/dev/}/size")
 END=$((SECT - 1))
+GIB=$((1024 * 1024 * 2))                      # sectores de 512 bytes en 1 GiB
 NEW=$(( (END - START) / 2048 * 2048 ))
+if ! grep -qsi '^batocera=no' /boot/firmware/tamanos.txt && [ "$SECT" -ge $((30 * GIB)) ]; then
+    RP=$(( SECT / 4 ))
+    [ "$RP" -ge $((12 * GIB)) ] || RP=$((12 * GIB))
+    RP=$(( RP / 2048 * 2048 ))
+    [ "$RP" -lt "$NEW" ] && NEW=$RP
+fi
 if [ "$NEW" -gt "$SIZE" ]; then
     echo "${START},${NEW}" | sfdisk -N "$NUM" --no-reread --force "$DISK"
     partx -u "$DISK" || true

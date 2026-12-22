@@ -355,6 +355,9 @@ class Studio(V21Mixin, ModesMixin):
         """Detecta el dongle Bluetooth USB al arrancar y al enchufarlo o quitarlo, y elige el adaptador."""
         last = None
         while True:
+            if getattr(getattr(self, "mando", None), "on", False):
+                time.sleep(8)                   # modo mando Bluetooth: el interno se queda conectado
+                continue
             try:
                 st = hardware.prefer_usb_bluetooth()
                 self.bt_state = st
@@ -380,6 +383,8 @@ class Studio(V21Mixin, ModesMixin):
             time.sleep(20)
             try:
                 w = self.cfg["wifi"]
+                if getattr(getattr(self, "mando", None), "on", False):
+                    continue                    # modo mando Bluetooth: el Wi-Fi está apagado a propósito
                 if self.mode == "config" and w.get("mode") == "client" and w.get("client_ssid"):
                     self.wifi_lost = 0 if hardware.ip_addresses() else getattr(self, "wifi_lost", 0) + 1
                     if self.wifi_lost >= 3:
