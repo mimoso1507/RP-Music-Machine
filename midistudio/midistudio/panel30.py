@@ -18,6 +18,7 @@ el canal 16 del mismo USB MIDI:
 import logging
 import re
 import subprocess
+import threading
 
 log = logging.getLogger("panel30")
 
@@ -111,10 +112,16 @@ class Panel30:
             self.s.do("gain_up" if ev["val"] >= 64 else "gain_down")
             return True
         if t == "cc" and ev["num"] == CC_OFF and ev["val"] >= 64:
-            self.s.note("Panel: apagado confirmado")
-            self.s.buzzer.play("config_off")
             from . import hardware
-            hardware.power("poweroff")
+            log.warning("Panel: APAGAR 10 s recibido, apagando la RP")
+            self.s.note("Panel: APAGAR recibido, la RP se apaga")
+            # 0.31.2: barra de abajo llena (verde) = la RP recibió la orden; así se distingue de «no le llegó»
+            threading.Thread(target=self.cc, args=(CC_PROGRESO, 100), daemon=True).start()
+            try:
+                self.s.buzzer.play("config_off")
+            except Exception:
+                log.exception("Zumbador")
+            hardware.power("poweroff", note=self.s.note)
             return True
         if t == "cc" and ev["num"] == CC_MANDO:
             mando = getattr(self.s, "mando", None)

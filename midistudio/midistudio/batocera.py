@@ -141,8 +141,47 @@ def web_find(bases=BATOCERA_WEB, opener=urllib.request.urlopen):
     return None
 
 
-def imagenes_usb():
+USB_MNT = "/media/rp-usb"
+USB_FS = ("vfat", "exfat", "ntfs", "ext4", "ext3", "ext2")
+
+
+def montar_usb(runner=None, base=USB_MNT):
+    """0.31.2: nada montaba las memorias USB, así que «Instalar desde USB» nunca las veía. Monta (solo lectura) las
+    particiones de memorias USB que no estén montadas, en /media/rp-usb/<nombre>. Devuelve las carpetas montadas."""
+    runner = runner or (lambda *c: sh(*c, timeout=60))
+    try:
+        data = json.loads(runner("lsblk", "-J", "-p", "-o", "NAME,FSTYPE,MOUNTPOINT,TRAN"))
+    except Exception as e:
+        log.warning("lsblk: %s", e)
+        return []
+    out = []
+
+    def walk(devs, usb):
+        for d in devs or []:
+            es_usb = usb or (d.get("tran") or "") == "usb"
+            fs, mp = (d.get("fstype") or "").lower(), d.get("mountpoint")
+            if es_usb and fs in USB_FS:
+                if mp:
+                    out.append(mp)
+                else:
+                    dst = os.path.join(base, os.path.basename(d["name"]))
+                    try:
+                        os.makedirs(dst, exist_ok=True)
+                        runner("mount", "-o", "ro", d["name"], dst)
+                        out.append(dst)
+                    except Exception as e:
+                        log.warning("No se pudo montar %s: %s", d["name"], e)
+            walk(d.get("children"), es_usb)
+    walk(data.get("blockdevices"), False)
+    return out
+
+
+def imagenes_usb(montar=montar_usb):
     """Imágenes de Batocera en memorias USB o en la carpeta de arranque (RP-MIDI/)."""
+    try:
+        montar()
+    except Exception:
+        log.exception("Memorias USB")
     out = []
     for pat in ("/media/**/*", "/mnt/**/*", os.path.join(BOOT, "RP-MIDI", "*"), os.path.join(DIR, "*")):
         for f in glob.glob(pat, recursive=True):
@@ -344,6 +383,18 @@ class Instalador:
             self.avisar_panel(max(0, min(121, v)))
         except Exception:
             pass
+        if v in (120, 121):             # 0.31.2: el aviso de los LEDs de abajo se apaga solo al minuto
+            t = threading.Timer(60, self._led_nada, args=(v,))
+            t.daemon = True
+            t.start()
+
+    def _led_nada(self, v):
+        if self._ultimo_led[0] == v:
+            self._ultimo_led = (127, time.time())
+            try:
+                self.avisar_panel(127)
+            except Exception:
+                pass
 
     def view(self):
         with self.lock:

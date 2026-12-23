@@ -895,3 +895,36 @@ def test_web_batocera(client, st, monkeypatch):
     assert j["instalada"] is False and j["corriendo"] is False and j["mando_bt"] is False
     assert client.post("/api/batocera/instalar", json={"origen": "/media/x/batocera.img.xz"}).status_code == 400
     assert client.post("/api/batocera/arrancar", json={}).status_code == 400   # no instalada
+
+
+def test_batocera_monta_memorias_usb(tmp_path):
+    """0.31.2: «Instalar desde USB» monta solo las memorias (antes nada las montaba)."""
+    import json
+    from midistudio import batocera
+    lsblk = {"blockdevices": [
+        {"name": "/dev/mmcblk0", "fstype": None, "mountpoint": None, "tran": None,
+         "children": [{"name": "/dev/mmcblk0p1", "fstype": "vfat", "mountpoint": "/boot/firmware", "tran": None}]},
+        {"name": "/dev/sda", "fstype": None, "mountpoint": None, "tran": "usb",
+         "children": [{"name": "/dev/sda1", "fstype": "exfat", "mountpoint": None, "tran": None},
+                      {"name": "/dev/sda2", "fstype": "swap", "mountpoint": None, "tran": None}]}]}
+    calls = []
+
+    def runner(*c):
+        calls.append(c)
+        return json.dumps(lsblk) if c[0] == "lsblk" else ""
+    out = batocera.montar_usb(runner, base=str(tmp_path))
+    assert out == [str(tmp_path / "sda1")]
+    assert ("mount", "-o", "ro", "/dev/sda1", str(tmp_path / "sda1")) in calls
+    assert not any("mmcblk0p1" in " ".join(c) for c in calls if c[0] == "mount")
+
+
+def test_batocera_aviso_de_leds_caduca():
+    from midistudio import batocera
+    sent = []
+    ins = batocera.Instalador.__new__(batocera.Instalador)
+    ins.avisar_panel = sent.append
+    ins._ultimo_led = (121, 0.0)
+    ins._led_nada(121)
+    assert sent == [127]
+    ins._led_nada(121)              # ya cambió: no se repite
+    assert sent == [127]
