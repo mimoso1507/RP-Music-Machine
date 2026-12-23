@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.31.2
+**Se instala con Ajustes → Actualizar.**
+
+- **APAGAR 10 s del panel:** en la prueba la RP siguió encendida (LED verde parpadeando). En el programa no se halló el fallo, así que ahora: al recibir la orden la RP **llena la barra de LEDs de abajo** (así se ve si le llegó) y deja el mensaje «Panel: APAGAR recibido» en Inicio; si el apagado normal falla o se traba, a los 30 s **se fuerza**. Si la barra no se llena, la orden no llegó a la RP.
+- **Mandos Bluetooth «RP-PANEL Jugador 1/2»:** los adaptadores se ponen «visibles» (sin tiempo límite) además del anuncio; algunos celulares no listan un mando que no lo está. En Inicio quedan mensajes de cada paso («hciX: mando listo», «anuncio listo» o qué falló), y un aviso si el programa de los mandos se cierra. La causa no está confirmada.
+- **Instalar Batocera desde memoria USB:** la RP ahora monta sola las memorias USB (solo lectura) para encontrar el `batocera-….img.gz` / `.img.xz`. Antes nada las montaba y nunca aparecían.
+- **Aviso rojo de Batocera en el panel:** el parpadeo rojo (o verde) de los LEDs de abajo se apaga solo al minuto; antes se quedaba hasta tocar TEMA y se confundía con otros avisos.
+- **Tarjeta de sonido que no abre:** FluidSynth ya no reintenta cada 4 s para siempre: después de 6 intentos espera cada vez más (hasta 30 s), para no ahogar la RP.
+
 ## 0.31.1
 **Se instala con Ajustes → Actualizar.**
 

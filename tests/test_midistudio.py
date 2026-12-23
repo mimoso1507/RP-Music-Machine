@@ -873,3 +873,34 @@ def test_panel_not_played_in_gamepad_mode(studio, monkeypatch):
     studio.mando.on = True
     studio._route_once(set())
     assert ((24, 0), (128, 0), True) in done
+
+
+def test_power_fuerza_si_no_se_apaga(monkeypatch):
+    """0.31.2: si «systemctl poweroff» falla o se traba, se fuerza el apagado."""
+    from midistudio import hardware
+    calls = []
+    monkeypatch.setattr(hardware, "run", lambda *c, timeout=15: (calls.append(c), (1, "Access denied") if c == ("systemctl", "poweroff") else (0, ""))[1])
+
+    class T:
+        def __init__(self, target, daemon=True):
+            self.t = target
+
+        def start(self):
+            self.t()
+    monkeypatch.setattr(hardware.threading, "Thread", T)
+    notes = []
+    hardware.power("poweroff", note=notes.append, sleep=lambda s: None)
+    assert ("systemctl", "poweroff") in calls and ("systemctl", "poweroff", "--force") in calls
+    assert notes and "se fuerza" in notes[0]
+
+
+def test_panel_apagar_avisa_y_apaga(studio, monkeypatch):
+    from midistudio import alsaseq, hardware
+    calls, sent = [], []
+    monkeypatch.setattr(hardware, "power", lambda a, **k: calls.append(a))
+    monkeypatch.setattr(studio.panel30, "cc", lambda n, v: sent.append((n, v)))
+    studio.midi_devices = [{"client": 24, "port": 0, "name": "RP-PANEL-30"}]
+    studio.on_midi(alsaseq.parse_aseqdump(" 24:0   Control change         15, controller 103, value 127"))
+    import time
+    time.sleep(0.2)
+    assert calls == ["poweroff"] and (115, 100) in sent

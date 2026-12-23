@@ -689,10 +689,27 @@ def diagnose(dmesg_text=None, cards_text=None, lsusb_text=None, throttled=None):
                         "registro": usb_lines[-40:], "throttled": hex(throttled)}}
 
 
-def power(action):
+def power(action, note=None, force_after=30, sleep=time.sleep):
+    """Apaga o reinicia la RP. Si systemctl falla o algo traba el apagado normal, a los «force_after» segundos se
+    fuerza (systemctl --force: cierra los programas y desmonta la microSD sin esperar a nadie)."""
     def later():
-        time.sleep(1)
-        run("systemctl", action)
+        sleep(1)
+        run("sync", timeout=20)
+        code, out = run("systemctl", action, timeout=20)
+        if code != 0:
+            log.warning("systemctl %s falló: %s", action, out.strip())
+            if note:
+                note(f"No se pudo {'apagar' if action == 'poweroff' else 'reiniciar'} normal ({out.strip()[:80]}): se fuerza")
+            force_after_s = 2
+        else:
+            force_after_s = force_after
+        sleep(force_after_s)
+        log.warning("La RP sigue encendida %d s después de «%s»: se fuerza", force_after_s, action)
+        run("sync", timeout=20)
+        code, out = run("systemctl", action, "--force", timeout=20)
+        if code != 0:
+            sleep(5)
+            run(action, "-f")
     threading.Thread(target=later, daemon=True).start()
 
 

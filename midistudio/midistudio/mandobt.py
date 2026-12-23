@@ -170,7 +170,14 @@ def main(adapters):
             props.Set("org.bluez.Adapter1", "Alias", dbus.String(name))
             props.Set("org.bluez.Adapter1", "Pairable", dbus.Boolean(True))
         except dbus.exceptions.DBusException as e:
-            print(f"{hci}: {e}", file=sys.stderr, flush=True)
+            print(f"{hci}: no se pudo preparar: {e}", file=sys.stderr, flush=True)
+        try:
+            # 0.31.2: sin «visible» el anuncio puede salir sin la marca de «descubrible» y el celular no lo lista
+            # aunque el mando esté anunciándose (el Discoverable del anuncio no lo respetan todas las versiones)
+            props.Set("org.bluez.Adapter1", "DiscoverableTimeout", dbus.UInt32(0))
+            props.Set("org.bluez.Adapter1", "Discoverable", dbus.Boolean(True))
+        except dbus.exceptions.DBusException as e:
+            print(f"{hci}: no se pudo hacer visible: {e}", file=sys.stderr, flush=True)
         app = Application(f"/rp/mando{j}")
         hid = Service(app, 0, "1812")
         Characteristic(hid, "2a4a", ["read"], bytes([0x11, 0x01, 0x00, 0x02]))          # HID Information
@@ -292,10 +299,16 @@ class Control:
                 line = line.strip()
                 if line:
                     log.info("mandos: %s", line)
-                    if "falló" in line or "Error" in line:
-                        self.s.note("Mando Bluetooth: " + line)
+                    if any(k in line for k in ("falló", "Error", "listo", "no se pudo", "mandos listos")):
+                        self.s.note("Mando Bluetooth: " + line[:160])
         except (OSError, ValueError):
             pass
+        try:
+            code = p.wait(timeout=5)
+        except Exception:
+            return
+        if self.on and self.proc is p:
+            self.s.note(f"Mando Bluetooth: el programa de los mandos se cerró solo (código {code})")
 
     def _stop(self):
         from . import hardware
@@ -312,6 +325,8 @@ class Control:
                     pass
         for hci in self.adapters:                       # el nombre Bluetooth vuelve a ser el de siempre
             hardware.run("busctl", "set-property", "org.bluez", f"/org/bluez/{hci}", "org.bluez.Adapter1", "Alias", "s", "")
+            hardware.run("busctl", "set-property", "org.bluez", f"/org/bluez/{hci}", "org.bluez.Adapter1",
+                         "Discoverable", "b", "false")
         self.adapters = []
         try:
             hardware.prefer_usb_bluetooth()             # con dongle, el interno se vuelve a desconectar

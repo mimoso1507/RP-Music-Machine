@@ -624,8 +624,13 @@ class Studio(V21Mixin, ModesMixin):
                         per, pers = steps[min(self.start_fails, len(steps) - 1)]
                         self.synth.buf_override = None if (per, pers) == (a["period"], a["periods"]) else (per, pers)
                         self.restart_wanted = True
-                        self.note(f"FluidSynth no pudo abrir la tarjeta de audio; reintento con buffer {per} x {pers}")
-                        time.sleep(1.5)
+                        n = self.start_fails
+                        if n <= 6 or n % 10 == 0:
+                            self.note(f"FluidSynth no pudo abrir la tarjeta de audio; reintento con buffer {per} x {pers}"
+                                      + (f" (intento {n})" if n > 6 else ""))
+                        # 0.31.2: antes reintentaba cada ~4 s para siempre y la RP se quedaba sin aire (carga 4, la web
+                        # no cargaba). Después de 6 intentos se espera cada vez más, hasta 30 s.
+                        time.sleep(1.5 if n <= 6 else min(30, 5 * (n - 6)))
                 elif not device and self.synth.running():
                     self.synth.stop()
                     self.note("Tarjeta de audio desconectada")
