@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.31.1
+**Se instala con Ajustes → Actualizar.**
+
+- **La RP ya no olvida tu red Wi-Fi al reiniciar:** al encender, la red de tu laptop o celular todavía no salía en la lista y la RP se rendía al primer intento y se quedaba en su propia red. Ahora espera a ver la red (hasta 30 s) y lo intenta 3 veces. Si aun así no la encuentra, levanta su red propia y **la sigue buscando sola** (al minuto y luego cada vez más espaciado, hasta cada 5 min), solo cuando no hay nadie conectado a la red propia, para no cortarte la web. Lo mismo al volver del modo mando Bluetooth y si la red se pierde un rato.
+- **Modo mando Bluetooth:** las teclas del panel ya no suenan (graves y distorsionadas) mientras es mando; el panel se desconecta del sintetizador y vuelve a sonar al regresar al modo musical.
+
 ## 0.31.0
 **Hay que quemar la imagen nueva** (deja espacio en la microSD para Batocera y trae lo del Bluetooth). Va junto con el firmware **v9.3** del panel de 30 teclas (`docs/pico/`).
 

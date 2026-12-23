@@ -349,19 +349,46 @@ def prefer_usb_bluetooth():
             "adapters": ads}
 
 
-def wifi_client(ssid, password="", timeout=45):
-    """Conecta la RP a una red Wi-Fi existente (apaga antes su propio punto de acceso)."""
+def wifi_sees(ssid, wait=30, sleep=time.sleep):
+    """Espera hasta «wait» segundos a que la RP vea la red «ssid». Recién apagado el punto de acceso (o encendida la
+    radio) la lista de redes está vacía y «nmcli device wifi connect» falla con «No network with SSID…»: por eso al
+    reiniciar la RP se rendía al primer intento y volvía a su propia red."""
+    end = time.time() + wait
+    while True:
+        code, out = run("nmcli", "-t", "-f", "SSID", "device", "wifi", "list", "--rescan", "yes", timeout=30)
+        if code == 0 and ssid in [ln.replace("\\:", ":").replace("\\\\", "\\") for ln in out.splitlines()]:
+            return True
+        if time.time() >= end:
+            return False
+        sleep(3)
+
+
+def wifi_client(ssid, password="", timeout=45, attempts=3, sleep=time.sleep):
+    """Conecta la RP a una red Wi-Fi existente (apaga antes su propio punto de acceso). Espera a ver la red y lo
+    intenta varias veces: una zona Wi-Fi de laptop o celular puede tardar en aparecer después de encender."""
     run("rfkill", "unblock", "wifi")
     run("nmcli", "radio", "wifi", "on")
     run("nmcli", "connection", "down", AP_CONNECTION)
-    run("nmcli", "connection", "delete", ssid)          # perfil viejo (clave que cambió)
-    cmd = ["nmcli", "-w", str(timeout), "device", "wifi", "connect", ssid]
-    if password:
-        cmd += ["password", password]
-    code, out = run(*cmd, timeout=timeout + 15)
-    if code != 0:
-        log.warning("No se pudo conectar a la red %s: %s", ssid, out.strip())
-    return code == 0
+    out = ""
+    for i in range(attempts):
+        if not wifi_sees(ssid, sleep=sleep):
+            log.warning("La red %s no aparece todavía (intento %d)", ssid, i + 1)
+        run("nmcli", "connection", "delete", ssid)      # perfil viejo (clave que cambió)
+        cmd = ["nmcli", "-w", str(timeout), "device", "wifi", "connect", ssid]
+        if password:
+            cmd += ["password", password]
+        code, out = run(*cmd, timeout=timeout + 15)
+        if code == 0:
+            return True
+        log.warning("No se pudo conectar a la red %s (intento %d): %s", ssid, i + 1, out.strip())
+        sleep(3)
+    return False
+
+
+def wifi_ap_clients(iface="wlan0"):
+    """Cuántos aparatos están conectados ahora a la red propia de la RP."""
+    code, out = run("iw", "dev", iface, "station", "dump")
+    return out.count("Station ") if code == 0 else 0
 
 
 AP_SSID_DEFAULT = "RP-MIDI-STUDIO"

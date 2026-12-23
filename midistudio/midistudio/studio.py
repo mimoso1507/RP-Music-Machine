@@ -334,22 +334,30 @@ class Studio(V21Mixin, ModesMixin):
         self.note("Modo CONFIG: Wi-Fi encendido" if mode == "config"
                   else "Modo LIVE: Wi-Fi apagado, prioridad a Bluetooth")
 
-    def apply_wifi(self):
+    def apply_wifi(self, quick=False):
         """Enciende el Wi-Fi como se haya elegido: red propia o conectada a la tuya. Si tu red falla, vuelve a la propia
-        para que nunca te quedes sin acceso."""
-        w = self.cfg["wifi"]
-        if self.mode != "config":
-            hardware.wifi_ap(False)
-            return
-        if w.get("mode") == "client" and w.get("client_ssid"):
-            self.note(f"Conectando a la red «{w['client_ssid']}»…")
-            if hardware.wifi_client(w["client_ssid"], w.get("client_password", "")):
-                self.wifi_lost = 0
-                self.note(f"Conectada a «{w['client_ssid']}»: web en " + ", ".join(
-                    f"http://{ip}:{self.cfg['web']['port']}" for ip in hardware.ip_addresses()))
+        para que nunca te quedes sin acceso, y luego la sigue buscando sola (ver _wifi_watch)."""
+        if not hasattr(self, "_wifi_lock"):
+            self._wifi_lock = threading.Lock()
+        with self._wifi_lock:
+            w = self.cfg["wifi"]
+            self.wifi_fallback = False
+            if self.mode != "config":
+                hardware.wifi_ap(False)
                 return
-            self.note("No se pudo conectar a tu red Wi-Fi: se vuelve a la red propia de la RP")
-        hardware.wifi_ap(True, w["ssid"], w["password"])
+            if w.get("mode") == "client" and w.get("client_ssid"):
+                if not quick:
+                    self.note(f"Conectando a la red «{w['client_ssid']}»…")
+                if hardware.wifi_client(w["client_ssid"], w.get("client_password", ""), attempts=1 if quick else 3):
+                    self.wifi_lost = 0
+                    self.note(f"Conectada a «{w['client_ssid']}»: web en " + ", ".join(
+                        f"http://{ip}:{self.cfg['web']['port']}" for ip in hardware.ip_addresses()))
+                    return
+                if not quick:
+                    self.note(f"No se pudo conectar a «{w['client_ssid']}»: se vuelve a la red propia de la RP y se "
+                              "seguirá buscando tu red sola")
+                self.wifi_fallback = True
+            hardware.wifi_ap(True, w["ssid"], w["password"])
 
     def _bt_watch(self):
         """Detecta el dongle Bluetooth USB al arrancar y al enchufarlo o quitarlo, y elige el adaptador."""
@@ -377,22 +385,38 @@ class Studio(V21Mixin, ModesMixin):
                 log.exception("Error revisando el adaptador Bluetooth")
             time.sleep(8)
 
-    def _wifi_watch(self):
-        """Si la RP está conectada a tu red y la pierde por más de un minuto, vuelve a su red propia."""
+    def _wifi_watch(self, sleep=time.sleep, forever=True):
+        """Si la RP está conectada a tu red y la pierde por más de un minuto, vuelve a su red propia. Mientras esté en
+        su red propia por no encontrar la tuya, la vuelve a buscar (cada minuto, luego cada 5), pero solo si nadie
+        está conectado a la red propia, para no dejarte sin la web."""
         while True:
-            time.sleep(20)
+            sleep(20)
             try:
                 w = self.cfg["wifi"]
                 if getattr(getattr(self, "mando", None), "on", False):
                     continue                    # modo mando Bluetooth: el Wi-Fi está apagado a propósito
                 if self.mode == "config" and w.get("mode") == "client" and w.get("client_ssid"):
-                    self.wifi_lost = 0 if hardware.ip_addresses() else getattr(self, "wifi_lost", 0) + 1
-                    if self.wifi_lost >= 3:
-                        self.wifi_lost = 0
-                        self.note("Se perdió la red Wi-Fi: se vuelve a la red propia de la RP")
-                        hardware.wifi_ap(True, w["ssid"], w["password"])
+                    if getattr(self, "wifi_fallback", False):
+                        self._wifi_wait = getattr(self, "_wifi_wait", 0) + 20
+                        if self._wifi_wait >= min(60 * (1 + getattr(self, "wifi_retries", 0)), 300) \
+                                and not hardware.wifi_ap_clients():
+                            self._wifi_wait = 0
+                            self.wifi_retries = getattr(self, "wifi_retries", 0) + 1
+                            self.apply_wifi(quick=True)
+                            if not self.wifi_fallback:
+                                self.wifi_retries = 0
+                    else:
+                        self._wifi_wait = 0
+                        self.wifi_lost = 0 if hardware.ip_addresses() else getattr(self, "wifi_lost", 0) + 1
+                        if self.wifi_lost >= 3:
+                            self.wifi_lost = 0
+                            self.note("Se perdió la red Wi-Fi: se vuelve a la red propia de la RP")
+                            self.wifi_fallback = True
+                            hardware.wifi_ap(True, w["ssid"], w["password"])
             except Exception:
                 log.exception("Error vigilando el Wi-Fi")
+            if not forever:
+                return
 
     # --- sintetizador ----------------------------------------------------
     def sf_path(self, name):
@@ -771,6 +795,8 @@ class Studio(V21Mixin, ModesMixin):
                 ignored = name in midi_cfg["ignored"]
                 ctrl_only = name in midi_cfg["controllers_only"] or name.upper().startswith(PICO_PREFIX)
                 want_synth = not ignored and not ctrl_only
+                if panel30mod.is_panel(name) and getattr(getattr(self, "mando", None), "on", False):
+                    want_synth = False          # modo mando: sus teclas son botones de juego, no notas
                 src = (c["id"], p["id"])
                 if synth_addr:
                     if want_synth and synth_addr not in p["to"]:
