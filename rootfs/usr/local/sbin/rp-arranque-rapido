@@ -54,4 +54,24 @@ if [ -f "$CMD" ]; then
     case " $N " in *" video=HDMI-A-1:"*) ;; *) N="$N video=HDMI-A-1:640x480@60" ;; esac
     [ "$N" != "$L" ] && { echo "$N" > "$CMD"; CAMBIO=1; }
 fi
+# 4. 0.32.0: solo lo musical. Se quita lo que quedaba de Batocera y del modo mando, y la raíz vuelve a ocupar toda
+#    la microSD (en la 0.31 quedaba en 1/4 para dejarle espacio a Batocera).
+if [ -e /etc/systemd/system/rp-elegir-sistema.service ]; then
+    systemctl disable rp-elegir-sistema.service 2>/dev/null || true
+    rm -f /etc/systemd/system/rp-elegir-sistema.service /etc/systemd/system/*/rp-elegir-sistema.service
+    CAMBIO=1
+fi
+rm -f /usr/local/sbin/rp-elegir-sistema "$BOOT/rp-batocera.txt"
+rm -rf /var/lib/midistudio/batocera /opt/midistudio/midistudio/batocera_rp
+rm -f /opt/midistudio/midistudio/batocera.py /opt/midistudio/midistudio/mandobt.py /opt/midistudio/static/v31.js
+if [ -e /var/lib/midistudio/.raiz-agrandada ] && [ ! -e /var/lib/midistudio/.raiz-completa-0.32 ] && [ -x /usr/local/sbin/rp-resize ]; then
+    /usr/local/sbin/rp-resize && touch /var/lib/midistudio/.raiz-completa-0.32
+fi
+
+# 5. 0.32.0: servicios que no hacen falta y retrasan el arranque
+for s in ModemManager.service triggerhappy.service triggerhappy.socket apt-daily.timer apt-daily-upgrade.timer \
+         man-db.timer e2scrub_all.timer e2scrub_reap.service rpi-eeprom-update.service; do
+    systemctl is-enabled "$s" >/dev/null 2>&1 && { systemctl disable "$s" 2>/dev/null; CAMBIO=1; }
+done
+
 echo "rp-arranque-rapido: listo (cambios: $CAMBIO)"

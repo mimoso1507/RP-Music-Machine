@@ -1,8 +1,9 @@
 # Firmware del panel de 30 teclas (2 Pico)
 
-Firmware actual: **v9.3, versión cajón** (`PICO_PANEL_v9.3.ino`, compilado en `Pico1_panel_v9.3.uf2` y
-`Pico2_panel_v9.3.uf2`): barra de 5 botones, 16 LEDs, modo Batocera (2 mandos USB) y modo mando Bluetooth.
-Cómo se instala y el cableado: `NOTAS_PANEL_v9.3.md`.
+Firmware actual: **v9.9, solo lo musical** (`PICO_PANEL_v9.9.ino`, compilado en `Pico1_panel_v9.9.uf2` y
+`Pico2_panel_v9.9.uf2`): barra de 5 botones (TEMA GP28, BATOCERA GP21 sin uso, CONFIG GP17, METRÓNOMO GP15,
+APAGAR GP19 en la Pico 2), 16 LEDs, siempre empieza en el canal 10. Desde la 0.32.0 ya no hay Batocera ni modo
+mando Bluetooth. Cómo se instala: `NOTAS_PANEL_v9.9.md`.
 
 La v9.1 (`NOTAS_PANEL_v9.1.md`) queda para el panel sin barra de 5 botones (CONFIG en GP19 de la Pico 1).
 

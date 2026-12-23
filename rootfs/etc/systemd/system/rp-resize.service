@@ -1,5 +1,5 @@
 [Unit]
-Description=RP MIDI Studio: agrandar la raíz en el primer arranque (deja espacio para Batocera)
+Description=RP MIDI Studio: agrandar la raíz a toda la microSD en el primer arranque
 DefaultDependencies=no
 After=local-fs.target
 Before=basic.target

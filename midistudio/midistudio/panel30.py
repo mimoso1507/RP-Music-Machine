@@ -5,14 +5,14 @@ el canal 16 del mismo USB MIDI:
 
   Panel -> RP   CC 102 = 65 / 63   volumen general + / −
                 CC 103 = 127       apagado seguro (APAGAR 10 s)
-                CC 104 = 1 / 0     modo mando Bluetooth / modo musical (v9.3; se repite cada 2 s en modo mando)
-                Nota (canal 16)    en modo mando: jugador * 16 + botón (los 2 mandos Bluetooth)
+                CC 104             (firmware v9.3–v9.8: modo mando Bluetooth, quitado en la 0.32.0; se ignora)
                 Nota (canal 16)    en Estilos: número de tecla 0–29 (la RP pone el acorde de esa tecla)
                 SysEx F0 7D 02 ... respaldo de acordes y memorias (respuesta a una petición)
   RP -> Panel   CC 110 = 127 / 0   Estilos «solo acordes» encendido / apagado
                 CC 111 / 112       tempo (MSB / LSB, en décimas de BPM) para el arpegiador
-                CC 115             progreso de la instalación de Batocera en los 8 LEDs de abajo
-                                   (0–100, 120 = terminó bien, 121 = falló, 127 = nada)
+                CC 116             modo de la RP para el color del LED MUSICAL (v9.4+): 0 Sintetizador,
+                                   1 Estilos, 2 Looper, 3 Sampler, 4 Multipistas
+                CC 115             barra de los 8 LEDs de abajo (0–100; 127 = nada): la RP la llena al recibir APAGAR
                 SysEx F0 7D 01 F7  pedir respaldo · F0 7D 03 ... F7 restaurar respaldo
 """
 import logging
@@ -25,7 +25,8 @@ log = logging.getLogger("panel30")
 PREFIX = "RP-PANEL"
 CH = 15                       # canal 16
 CC_VOL, CC_OFF, CC_STYLES, CC_TEMPO_MSB, CC_TEMPO_LSB = 102, 103, 110, 111, 112
-CC_MANDO, CC_PROGRESO = 104, 115
+CC_MANDO, CC_PROGRESO, CC_MODO = 104, 115, 116
+MODOS_PANEL = ["synth", "styles", "looper", "sampler", "recorder"]   # orden del CC 116
 SYSEX_REQ = bytes([0xF0, 0x7D, 0x01, 0xF7])
 
 
@@ -96,10 +97,15 @@ class Panel30:
                 self.styles_on = on
         for num, val in tempo_cc(self.s.transport.bpm):
             self.cc(num, val)
+        modo = MODOS_PANEL.index(self.s.pmode) if self.s.pmode in MODOS_PANEL else 0
+        if force or modo != getattr(self, "modo_sent", None):
+            if self.cc(CC_MODO, modo):
+                self.modo_sent = modo
 
     def connected(self):
         self.port = None
         self.styles_on = None
+        self.modo_sent = None
         self.sync(force=True)
 
     # --- entrada ------------------------------------------------------------
@@ -124,13 +130,8 @@ class Panel30:
             hardware.power("poweroff", note=self.s.note)
             return True
         if t == "cc" and ev["num"] == CC_MANDO:
-            mando = getattr(self.s, "mando", None)
-            if mando:
-                mando.set(ev["val"] >= 1)
-            return True
-        mando = getattr(self.s, "mando", None)
-        if mando and mando.on and t in ("note_on", "note_off"):
-            mando.boton(int(ev["num"]), t == "note_on" and ev.get("val", 1) > 0)
+            if ev["val"] >= 1:                  # 0.32.0: el modo mando Bluetooth se quitó (solo lo musical)
+                self.s.note("Panel: el modo mando se quitó en la 0.32.0; graba el firmware v9.9 del panel")
             return True
         if t == "note_on" and ev.get("val", 1) > 0:
             self.s.panel_chord(int(ev["num"]))

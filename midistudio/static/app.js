@@ -212,9 +212,16 @@ $("#sf-file").addEventListener("change", (e) => {
 });
 
 // ---------- canales ----------
+const instPending = {};
 async function instruments(sf) {
   if (instCache[sf] && instCache[sf].length) return instCache[sf];
-  const list = await api(`/api/soundfonts/${encodeURIComponent(sf)}/instruments`);
+  // 0.32.0: los 16 canales piden la misma lista al abrir la web: una sola petición a la RP y todos la comparten
+  // (antes salían 16-18 a la vez y la RP, que es lenta, tardaba en mostrar el Inicio)
+  if (!instPending[sf]) {
+    instPending[sf] = api(`/api/soundfonts/${encodeURIComponent(sf)}/instruments`)
+      .finally(() => { delete instPending[sf]; });
+  }
+  const list = await instPending[sf];
   if (list && list.length) instCache[sf] = list;       // una lista vacía (sintetizador apagado) no se guarda
   return list || [];
 }

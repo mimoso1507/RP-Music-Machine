@@ -1,5 +1,8 @@
 """Interfaz web (solo en modo CONFIG, por el Wi-Fi RP-MIDI-STUDIO)."""
 import copy
+import gzip
+import hashlib
+import logging
 import json
 import os
 import threading
@@ -507,6 +510,38 @@ def create_app(studio):
 
     def body():
         return request.get_json(silent=True) or {}
+
+    _gz_cache = {}
+
+    @app.after_request
+    def comprimir(resp):
+        """0.32.0: la web carga más rápido por Wi-Fi: HTML, JS, CSS y JSON van comprimidos (gzip). Los archivos de
+        static/ se comprimen una sola vez y se guardan en memoria."""
+        try:
+            estatico = request.path == "/" or request.path.startswith("/static/")
+            if (resp.status_code != 200 or (resp.direct_passthrough and not estatico)
+                    or "gzip" not in request.headers.get("Accept-Encoding", "") or resp.headers.get("Content-Encoding")):
+                return resp
+            ctype = resp.mimetype or ""
+            if not (ctype.startswith("text/") or ctype in ("application/json", "application/javascript", "image/svg+xml")):
+                return resp
+            resp.direct_passthrough = False
+            data = resp.get_data()
+            if len(data) < 1024:
+                return resp
+            key = (request.path, hashlib.md5(data).digest()) if request.path.startswith("/static/") else None
+            gz = _gz_cache.get(key) if key else None
+            if gz is None:
+                gz = gzip.compress(data, compresslevel=5)
+                if key:
+                    _gz_cache[key] = gz
+            resp.set_data(gz)
+            resp.headers["Content-Encoding"] = "gzip"
+            resp.headers["Content-Length"] = str(len(gz))
+            resp.headers.add("Vary", "Accept-Encoding")
+        except Exception:
+            logging.getLogger("web").exception("gzip")
+        return resp
 
     @app.before_request
     def captive_portal():

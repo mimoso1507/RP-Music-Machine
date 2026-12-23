@@ -1,7 +1,22 @@
 // ============================================================================
-// Panel de 30 teclas v9.2: UN solo .ino para las dos Pico. Panel independiente (sin cartucho).
+// Panel de 30 teclas v9.9: UN solo .ino para las dos Pico. Panel independiente (sin cartucho).
+// v9.9 (va con RP MIDI Studio 0.32.0, solo lo musical): se quitaron Batocera y el modo mando Bluetooth. BATOCERA al
+//       encender ya no cambia nada (el panel siempre es MIDI), CONFIG + BATOCERA no hace nada y el botón BATOCERA
+//       solo da 4 pitidos. Al encender siempre empieza en el canal 10. La Pico 2 no cambia (sirve la v9.8).
+// v9.8: METRÓNOMO pasa a GP15 (pin 20) en la Pico 2 (GP16, GP18, GP20 y GP22 no responden en esa placa).
+// v9.7: Pico 2: TEMA GP28 (pin 34), BATOCERA GP21 (pin 27), METRÓNOMO GP22 (pin 29). CONFIG y APAGAR igual.
+// v9.6: TEMA pasa de GP15 a GP16 en la Pico 2 (pin físico 21). GP15 queda libre.
+// v9.5: BATOCERA pasa de GP16 a GP20 en la Pico 2 (pin físico 26). Lo demás igual.
+// v9.4: - Cadena de LEDs en el orden físico del cajón: 1-8 abajo, 9-12 metrónomo (tira de arriba),
+//         13 AVISO, 14 BATOCERA, 15 MANDO BT, 16 MUSICAL (tira del lado).
+//       - LED MUSICAL con un color por modo de la RP (CC 116 del canal 16): Sintetizador verde, Estilos naranja,
+//         Looper rojo, Sampler amarillo, Multipistas rosa.
+//       - GIRAR = 90º en sentido ANTIhorario. En vertical las tiras cambian de papel: la que queda arriba hace de
+//         metrónomo y la que queda al lado muestra los modos.
+//       - TEMA + tecla elige el tema de los 8 LEDs de abajo: teclas 1-10 colores fijos, 11-30 mezclas y
+//         animaciones (la 14 = «al tocar»: se encienden al tocar las teclas). TEMA solo = el siguiente tema.
 // v9.3 (versión cajón: la RP va dentro del panel, sin pantallita):
-//       - Barra de 5 botones en la Pico 2: TEMA GP15, BATOCERA GP16, CONFIG GP17, METRÓNOMO GP18, APAGAR GP19.
+//       - Barra de 5 botones en la Pico 2: TEMA GP28, BATOCERA GP21, CONFIG GP17, METRÓNOMO GP15 (v9.8), APAGAR GP19.
 //         El CONFIG de la Pico 1 (GP19) se quitó.
 //       - BATOCERA apretado al encender: la Pico 1 se presenta como «RP-PANEL-30 Mandos» (2 mandos USB: jugador 1
 //         = columnas 1-3, jugador 2 = columnas 4-6, 15 botones cada uno) y la RP, al verlo, salta a Batocera.
@@ -43,8 +58,8 @@ const unsigned long DEBOUNCE_MS = 5;
 // ============================================================================ PICO 2: teclas 16-30 + barra de 5
 SerialPIO enlace(26, 27, 32);
 const int N_EXTRA = 5;
-const int PIN_EXTRA[N_EXTRA] = {15, 16, 17, 18, 19};   // TEMA, BATOCERA, CONFIG, METRÓNOMO, APAGAR (a GND)
-// GP20, GP21, GP22 y GP28 quedan libres.
+const int PIN_EXTRA[N_EXTRA] = {28, 21, 17, 15, 19};   // TEMA, BATOCERA, CONFIG, METRÓNOMO, APAGAR (a GND)
+// v9.8: GP16, GP18, GP20 y GP22 sin usar (no responden en esta Pico 2).
 bool estable[N_LOCAL + N_EXTRA], crudo[N_LOCAL + N_EXTRA];
 unsigned long t_cambio[N_LOCAL + N_EXTRA];
 unsigned long ultimo_latido = 0;
@@ -107,15 +122,17 @@ SerialPIO enlace(27, 28, 64);               // TX=GP27 -> GP27 de la Pico 2, RX=
 // ---------------------------------------------------------------- pines de la Pico 1
 const int PIN_PEDAL[3] = {18, 20, 21};
 const int PIN_GIRAR = 15;                   // v9.2: botón GIRAR a GND
-const int PIN_WS2812 = 16;                  // cadena de 16 WS2812: DIN al GP16 (330 ohm), 5 V a VBUS, GND
+const int PIN_WS2812 = 16;                  // cadena de 16 WS2812: DIN al GP16 (330 ohm), 5 V del cargador (1000 uF), GND común
 const int PIN_ZUMBADOR = 17;                // zumbador activo de 2 patas: roja al GP17, negra a GND
 const int PIN_ESP_TX = 22;                  // v9.2: GP22 -> GPIO16 (RX) del ESP32-S3
 const int PIN_ESP_RX = 26;                  // v9.2: GP26 <- GPIO17 (TX) del ESP32-S3
 const unsigned long BAUDIOS_ESP = 115200;
 
-// Cadena de LEDs: 0 = AVISO, 1..4 = Beat 1-4, 5 = MUSICAL, 6 = MANDO BT, 7 = BATOCERA, 8..15 = abajo
-const int N_LEDS = 16, LED_AVISO = 0, LED_BEAT = 1, LED_MUSICAL = 5, LED_MANDO = 6, LED_BATOCERA = 7;
-const int LED_ABAJO = 8, N_ABAJO = 8;
+// v9.4: cadena de LEDs en el orden físico: 0..7 = abajo, 8..11 = tira de arriba (izquierda a derecha),
+// 12..15 = tira del lado (de arriba hacia abajo). Con el panel derecho: arriba = Beat 1-4; lado = AVISO, BATOCERA,
+// MANDO BT, MUSICAL. Girado (vertical) se intercambian, ver led_beat() y led_modo().
+const int N_LEDS = 16, LED_ABAJO = 0, N_ABAJO = 8, LED_TIRA_ARRIBA = 8, LED_TIRA_LADO = 12;
+enum LedModo { LM_AVISO = 0, LM_BATOCERA = 1, LM_MANDO = 2, LM_MUSICAL = 3 };
 Adafruit_NeoPixel led(N_LEDS, PIN_WS2812, NEO_GRB + NEO_KHZ800);
 SerialPIO esp(PIN_ESP_TX, PIN_ESP_RX, 256);
 
@@ -123,7 +140,10 @@ enum Modo : uint8_t { MODO_DAC = 0, MODO_BLE = 1, MODO_USB = 2 };
 // v9.3: qué hace el panel. Batocera se decide al encender (botón BATOCERA en la Pico 2).
 enum Sistema : uint8_t { SIS_MUSICAL = 0, SIS_MANDO = 1, SIS_BATOCERA = 2 };
 uint8_t sistema = SIS_MUSICAL;
-const int N_TEMAS = 9;                      // 0 arcoíris, 1 respiración, 2 persecución, 3-7 fijos, 8 apagado
+// v9.4: temas de los 8 LEDs de abajo = TEMA + tecla N (tema N-1): 0-9 fijos, 10-29 mezclas y animaciones, 30 apagado
+const int N_TEMAS = 31, TEMA_TOCAR = 13, TEMA_APAGADO = 30;
+// Color del LED MUSICAL según el modo de la RP (CC 116): Sintetizador, Estilos, Looper, Sampler, Multipistas
+uint8_t modo_rp = 0;
 
 // v9.3: 2 mandos USB para Batocera (32 botones + cruceta; se usan 15 por jugador)
 uint8_t const desc_mando[] = {TUD_HID_REPORT_DESC_GAMEPAD()};
@@ -211,7 +231,7 @@ struct Ajustes {
     int8_t oct[2] = {0, 0};      // por mitad (izquierda, derecha); sin split se mueven juntas
     int8_t tr[2] = {0, 0};
     uint8_t sustain = 0;         // pasos de 0,4 s (0 = apagado, máx. 25 = 10 s)
-    uint8_t giro = 0;            // v9.2: 0 = horizontal (6 col x 5 filas), 1 = vertical (girado 90º horario)
+    uint8_t giro = 0;            // 0 = horizontal (6 col x 5 filas), 1 = vertical (v9.4: girado 90º antihorario)
     uint8_t acorde = 1;          // modo acorde encendido
     uint8_t split = 0;           // 0 = sin split, 1..10 = tecla elegida
     uint8_t split_canal = 2;     // canal elegido para las opciones 9 y 10 (batería + canal)
@@ -231,6 +251,8 @@ struct Ajustes {
     uint8_t marca93 = 0x93;      // si no está, es una EEPROM de antes: canal 10 una vez y valores nuevos
     uint8_t tema = 0;            // tema de los 8 LEDs de abajo
     uint8_t metro_on = 1;        // LEDs Beat encendidos
+    // v9.4
+    uint8_t marca94 = 0x94;      // si no está, el tema viene numerado como en la v9.3
 };
 Ajustes aj;
 
@@ -328,6 +350,11 @@ unsigned long progreso_t = 0;
 unsigned long aviso_t = 0;                  // destello del AVISO al cambiar de modo
 uint32_t aviso_color = 0;
 unsigned long arranque_t = 0;
+// v9.4
+bool tema_uso = false;                      // se usó TEMA + tecla (al soltar TEMA no pasa al siguiente)
+bool tecla_ignorar[N_KEYS];                 // tecla usada con TEMA: al soltarla no hace nada
+uint8_t toque_v[8];                         // tema «al tocar»: brillo de cada LED de abajo (baja solo)
+uint16_t toque_h[8];                        // y su color
 
 // ---------------------------------------------------------------- avisos: LED y zumbador
 unsigned long beep_fin = 0;
@@ -372,30 +399,98 @@ void pintar_abajo(unsigned long now) {
         }
         return;
     }
+    static const uint32_t FIJOS[10] = {
+        0xFF0000, 0xFF5000, 0xFFC000, 0x00FF00, 0x00FFC0, 0x0000FF, 0xA000FF, 0xFF0080, 0xFFB45A, 0xC8DCFF};
+    static unsigned long toque_ult = 0;                 // «al tocar»: el brillo baja cada 15 ms
+    if (now - toque_ult >= 15) {
+        toque_ult = now;
+        for (int i = 0; i < 8; i++) toque_v[i] = toque_v[i] > 12 ? toque_v[i] - 12 : 0;
+    }
+    uint32_t beat_luz = (now - beat_t < 250 && beat) ? (250 - (now - beat_t)) : 0;   // 0..250 al pulso del compás
     for (int i = 0; i < N_ABAJO; i++) {
         uint32_t c = 0;
-        if (aj.led_on) switch (aj.tema) {
-            case 0: c = led.ColorHSV((uint16_t)(now * 20 + i * 8192)); break;                       // arcoíris que gira
-            case 1: {                                                                                // respiración
-                uint16_t h = (uint16_t)(now * 3);
-                uint8_t v = (uint8_t)((sin(now / 600.0) + 1) * 127);
-                c = led.ColorHSV(h, 255, v);
-                break;
-            }
-            case 2: {                                                                                // persecución
+        uint16_t h_i = (uint16_t)(i * 8192);
+        if (aj.led_on && aj.tema < 10) c = FIJOS[aj.tema];
+        else if (aj.led_on) switch (aj.tema) {
+            case 10: c = led.ColorHSV((uint16_t)(now * 20) + h_i); break;                          // 11 arcoíris
+            case 11: c = led.ColorHSV((uint16_t)(now * 3), 255, (uint8_t)((sin(now / 600.0) + 1) * 127)); break;  // 12 respiración
+            case 12: {                                                                              // 13 persecución
                 int p = (now / 90) % (N_ABAJO * 2);
                 int d = abs((p < N_ABAJO ? p : N_ABAJO * 2 - 1 - p) - i);
                 c = d == 0 ? led.ColorHSV((uint16_t)(now * 8)) : d == 1 ? led.ColorHSV((uint16_t)(now * 8), 255, 60) : 0;
                 break;
             }
-            case 3: c = led.Color(255, 0, 0); break;
-            case 4: c = led.Color(0, 255, 0); break;
-            case 5: c = led.Color(0, 0, 255); break;
-            case 6: c = led.Color(170, 0, 255); break;
-            case 7: c = led.Color(255, 180, 90); break;
-            default: c = 0;
+            case TEMA_TOCAR: c = led.ColorHSV(toque_h[i], 255, toque_v[i]); break;                  // 14 al tocar
+            case 14: {                                                                              // 15 rebote rojo
+                int p = (now / 70) % (N_ABAJO * 2 - 2);
+                int pos = p < N_ABAJO ? p : N_ABAJO * 2 - 2 - p;
+                int d = abs(pos - i);
+                c = led.Color(d == 0 ? 255 : d == 1 ? 70 : d == 2 ? 15 : 0, 0, 0);
+                break;
+            }
+            case 15: {                                                                              // 16 destellos
+                uint32_t r = (uint32_t)((now / 120) * 2654435761UL + i * 40503UL);
+                c = ((r >> 13) % 7 == 0) ? led.Color(255, 255, 255) : led.Color(10, 10, 30);
+                break;
+            }
+            case 16: {                                                                              // 17 fuego
+                uint32_t r = (uint32_t)((now / 60) * 2654435761UL + i * 97UL);
+                uint8_t v = 140 + (r >> 9) % 116;
+                c = led.Color(v, v / 4 + (r >> 17) % 30, 0);
+                break;
+            }
+            case 17: c = led.ColorHSV(30000 + (int)(sin(now / 500.0 + i * 0.7) * 6000), 255, 200); break;   // 18 mar
+            case 18: c = (((now / 250) + (i < 4 ? 0 : 1)) % 2) ? led.Color(255, 0, 0) : led.Color(0, 0, 255); break;  // 19 policía
+            case 19: c = (((now / 400) + i) % 2) ? led.Color(255, 0, 0) : led.Color(0, 200, 0); break;  // 20 navidad
+            case 20: c = led.ColorHSV((uint16_t)(now * 80) + h_i); break;                           // 21 arcoíris rápido
+            case 21: c = led.ColorHSV((uint16_t)(now * 10), 255, (uint8_t)((sin(now / 600.0) + 1) * 127)); break;  // 22 todo junto que cambia
+            case 22: c = ((i + now / 120) % 3 == 0) ? led.ColorHSV((uint16_t)(now * 10)) : 0; break;  // 23 teatro
+            case 23: {                                                                              // 24 cometa
+                int p = (now / 60) % (N_ABAJO + 4);
+                int d = p - i;
+                c = (d >= 0 && d < 4) ? led.ColorHSV((uint16_t)(now * 15), 255, 255 >> (d * 2)) : 0;
+                break;
+            }
+            case 24: c = led.ColorHSV((uint16_t)(beat == 1 ? 0 : 21000), 255, (uint8_t)beat_luz); break;  // 25 al compás
+            case 25: c = led.ColorHSV(50000 + (int)(sin(now / 700.0 + i * 0.5) * 8000), 255, 220); break;   // 26 morado y rosa
+            case 26: {                                                                              // 27 se llena y se vacía
+                int p = (now / 110) % (N_ABAJO * 2);
+                bool on = p < N_ABAJO ? i <= p : i > p - N_ABAJO;
+                c = on ? led.ColorHSV((uint16_t)(now * 5)) : 0;
+                break;
+            }
+            case 27: {                                                                              // 28 estrellas de colores
+                uint32_t r = (uint32_t)((now / 200) * 2654435761UL + i * 7919UL);
+                c = ((r >> 11) % 4 == 0) ? led.ColorHSV((uint16_t)(r >> 3)) : 0;
+                break;
+            }
+            case 28: c = led.ColorHSV(1500 + (int)(sin(now / 400.0 + i * 0.9) * 1500), 255, 230); break;   // 29 lava
+            case 29: c = led.ColorHSV(26000 + (int)(sin(now / 900.0 + i * 0.6) * 14000), 255, 200); break;  // 30 aurora
+            default: c = 0;                                                                         // apagado
         }
         led.setPixelColor(LED_ABAJO + i, led.gamma32(c));
+    }
+}
+
+// v9.4: qué LED hace de Beat i (0..3) y de cada modo, según el giro. Derecho: arriba = metrónomo, lado = modos.
+// Girado 90º antihorario: la tira del lado queda arriba (metrónomo, de izquierda a derecha) y la de arriba queda
+// a la izquierda (modos, de arriba hacia abajo: AVISO, BATOCERA, MANDO BT, MUSICAL).
+int led_beat(int i) { return aj.giro ? LED_TIRA_LADO + i : LED_TIRA_ARRIBA + i; }
+int led_modo(int m) { return aj.giro ? LED_TIRA_ARRIBA + 3 - m : LED_TIRA_LADO + m; }
+
+// Tema «al tocar»: la tecla prende los LEDs de abajo que le quedan más cerca. Los 8 van por debajo, alrededor del
+// panel (visto de frente): el 1 en la esquina de abajo a la izquierda (el que va directo a la Pico), el 2 abajo a la
+// derecha, 3-4 subiendo por la derecha, 5-6 por arriba de derecha a izquierda y 7-8 bajando por la izquierda.
+// Posición en décimas de tecla: x = columna 0..5 (izquierda a derecha), y = fila 0..4 (de abajo hacia arriba).
+const int8_t POS_ABAJO[8][2] = {{10, -8}, {40, -8}, {58, 10}, {58, 30}, {40, 48}, {10, 48}, {-8, 30}, {-8, 10}};
+void toque(int k) {
+    int x = (k % 6) * 10, y = (k / 6) * 10;            // posición física de la tecla
+    uint16_t h = (uint16_t)(orden[k] * 2184);          // un color por tecla
+    for (int i = 0; i < N_ABAJO; i++) {
+        int dx = x - POS_ABAJO[i][0], dy = y - POS_ABAJO[i][1];
+        int d2 = dx * dx + dy * dy;                    // distancia al cuadrado (en décimas de tecla)
+        uint8_t v = d2 < 500 ? 255 : d2 < 1200 ? 150 : d2 < 2200 ? 60 : 0;
+        if (v && v >= toque_v[i]) { toque_v[i] = v; toque_h[i] = h; }
     }
 }
 
@@ -421,7 +516,7 @@ void pintar_led(unsigned long now) {
     else if (reiniciando) c = parpadeo ? led.Color(160, 0, 255) : 0;
     else if (aviso_t && now - aviso_t < 1500) c = aviso_color;
     if (!aj.led_on) c = 0;
-    led.setPixelColor(LED_AVISO, c);
+    led.setPixelColor(led_modo(LM_AVISO), c);
 
     // Beat 1-4: el tiempo actual se enciende y se apaga en 200 ms (el 1 en rojo, los demás en verde)
     unsigned long dt = now - beat_t;
@@ -431,12 +526,13 @@ void pintar_led(unsigned long now) {
             uint8_t v = (uint8_t)(255 - dt * 255 / 200);
             b = (i == 0) ? led.Color(v, 0, 0) : led.Color(0, v, 0);
         }
-        led.setPixelColor(LED_BEAT + i, b);
+        led.setPixelColor(led_beat(i), b);
     }
-    // Modo: MUSICAL verde, MANDO BT azul, BATOCERA morado
-    led.setPixelColor(LED_MUSICAL, (aj.led_on && sistema == SIS_MUSICAL) ? led.Color(0, 140, 0) : 0);
-    led.setPixelColor(LED_MANDO, (aj.led_on && sistema == SIS_MANDO) ? led.Color(0, 60, 255) : 0);
-    led.setPixelColor(LED_BATOCERA, (aj.led_on && sistema == SIS_BATOCERA) ? led.Color(170, 0, 255) : 0);
+    // Modo: MUSICAL con el color del modo de la RP, MANDO BT azul, BATOCERA morado
+    static const uint32_t COLOR_MODO[5] = {0x008C00, 0xFF6400, 0xFF0000, 0xC8B400, 0xFF1E8C};
+    led.setPixelColor(led_modo(LM_MUSICAL), (aj.led_on && sistema == SIS_MUSICAL) ? COLOR_MODO[modo_rp < 5 ? modo_rp : 0] : 0);
+    led.setPixelColor(led_modo(LM_MANDO), (aj.led_on && sistema == SIS_MANDO) ? led.Color(0, 60, 255) : 0);
+    led.setPixelColor(led_modo(LM_BATOCERA), (aj.led_on && sistema == SIS_BATOCERA) ? led.Color(170, 0, 255) : 0);
     pintar_abajo(now);
     led.show();
 }
@@ -510,8 +606,13 @@ void ee_leer(int dir, void *p, int n) {
 // Corrige valores fuera de rango (EEPROM vieja, respaldo v9.1 o memoria de otra versión)
 void validar() {
     if (aj.marca93 != 0x93) { aj.marca93 = 0x93; aj.canal = 10; aj.tema = 0; aj.metro_on = 1; guardar_pronto(); }
+    if (aj.marca94 != 0x94) {                          // v9.3 -> v9.4: los temas cambiaron de número
+        static const uint8_t de93[9] = {10, 11, 12, 0, 3, 5, 6, 8, TEMA_APAGADO};
+        aj.tema = (aj.tema < 9) ? de93[aj.tema] : 10;
+        aj.marca94 = 0x94; guardar_pronto();
+    }
     if (aj.canal < 1 || aj.canal > 16) aj.canal = 10;
-    if (aj.tema >= N_TEMAS) aj.tema = 0;
+    if (aj.tema >= N_TEMAS) aj.tema = 10;
     if (aj.metro_on > 1) aj.metro_on = 1;
     if (aj.canal2 < 1 || aj.canal2 > 16) aj.canal2 = (aj.canal % 16) + 1;
     if (aj.escala > 29) aj.escala = 0;
@@ -569,6 +670,7 @@ bool memoria_cargar(int m) {
     aj.tema = tema;                                    // v9.3: tampoco el tema de LEDs ni el metrónomo
     aj.metro_on = metro;
     aj.marca93 = 0x93;
+    aj.marca94 = 0x94;
     validar();
     guardar_pronto();
     pitido(1);
@@ -582,7 +684,7 @@ void calcular_orden() {
     int ancho = aj.giro ? 5 : 6, alto = aj.giro ? 6 : 5;
     for (int k = 0; k < N_KEYS; k++) {
         int c = k % 6, r = k / 6, x, y;
-        if (aj.giro) { x = r; y = 5 - c; }             // 90º horario
+        if (aj.giro) { x = 4 - r; y = c; }             // v9.4: 90º antihorario (la columna 1 queda abajo)
         else { x = c; y = r; }
         orden[k] = y * ancho + x;
         mitad_de[k] = (c < 3) ? 0 : 1;                 // el corte del split es físico: 3 + 3 columnas
@@ -969,6 +1071,17 @@ void enviar_mandos() {
 void cambio_tecla(int dest, bool abajo) {
     if (tecla[dest] == abajo) return;
     tecla[dest] = abajo;
+    if (dest < N_KEYS) {                               // v9.4: TEMA + tecla = elegir el tema de los LEDs de abajo
+        if (abajo && extra[0]) {
+            aj.tema = numero_tecla(dest) - 1;
+            tema_uso = true; tecla_ignorar[dest] = true;
+            if (progreso >= 120) progreso = -1;
+            pitido(1); guardar_pronto();
+            return;
+        }
+        if (tecla_ignorar[dest]) { if (!abajo) tecla_ignorar[dest] = false; return; }
+        if (abajo) toque(dest);
+    }
     if (sistema != SIS_MUSICAL) {                      // v9.3: mando USB o Bluetooth (los pedales no cuentan)
         if (dest < N_KEYS) mando_tecla(dest, abajo);
         return;
@@ -1096,6 +1209,8 @@ void midi_entrante(Lector &L, uint8_t b, bool de_esp) {
         else if (L.d[0] == 112) {
             float t = ((msb << 7) | L.d[1]) / 10.0;
             if (t >= 20 && t <= 400) tempo = t;
+        } else if (L.d[0] == 116) {                     // v9.4: modo de la RP (color del LED MUSICAL)
+            modo_rp = L.d[1] < 5 ? L.d[1] : 0;
         } else if (L.d[0] == 115) {                     // v9.3: progreso de la instalación (0-100, 120 bien, 121 falló, 127 nada)
             progreso = (L.d[1] == 127) ? -1 : L.d[1];
             progreso_t = millis();
@@ -1194,10 +1309,17 @@ void extra_cambio(int i, bool abajo) {
         }
         return;
     }
+    if (i == 0) {                                      // v9.4: TEMA solo (al soltarlo) = siguiente tema
+        if (abajo) { tema_uso = false; return; }
+        if (!tema_uso) {
+            aj.tema = (aj.tema + 1) % N_TEMAS; progreso = (progreso >= 120) ? -1 : progreso;
+            pitido(1); guardar_pronto();
+        }
+        return;
+    }
     if (!abajo) return;
     if (bloqueo && sistema == SIS_MUSICAL) { pitido(4); return; }
     switch (i) {
-        case 0: aj.tema = (aj.tema + 1) % N_TEMAS; progreso = (progreso >= 120) ? -1 : progreso; pitido(1); guardar_pronto(); break;
         case 3: aj.metro_on = !aj.metro_on; pitido(aj.metro_on ? 1 : 2); guardar_pronto(); break;
         case 1:                                        // BATOCERA
             if (sistema == SIS_BATOCERA) {             // reiniciar la RP en el modo musical
@@ -1206,10 +1328,10 @@ void extra_cambio(int i, bool abajo) {
                 a_pico2(0xE2, 0);                      // la Pico 2 olvida el BATOCERA del encendido
                 orden_batocera(BOTON_REINICIAR);       // Batocera se reinicia (y vuelve a RP MIDI Studio)
                 avisar(led.Color(170, 0, 255), 3);
-            } else if (config_abajo) {
-                config_uso = true;
-                cambiar_sistema(sistema == SIS_MUSICAL ? SIS_MANDO : SIS_MUSICAL);
-            } else pitido(4);                          // Batocera solo se elige al encender
+            } else {
+                if (config_abajo) config_uso = true;
+                pitido(4);                             // v9.9: sin Batocera ni modo mando
+            }
             break;
     }
 }
@@ -1263,12 +1385,15 @@ void setup() {
     randomSeed(rp2040.hwrand32() ^ micros());
 
     // v9.3: la Pico 2 dice en su latido si se encendió con BATOCERA apretado (espera hasta 0,8 s)
+    // v9.9: siempre empieza en el canal 10 (el canal que elijas dura hasta apagar)
+    aj.canal = 10;
+    if (aj.canal2 == aj.canal) aj.canal2 = (aj.canal % 16) + 1;
     unsigned long t0 = millis();
     uint8_t prev = 0;
     while (millis() - t0 < 800) {
         if (!enlace.available()) continue;
         uint8_t b = enlace.read();
-        if (prev == 0xFE) { pico2_viva = true; pico2_t = millis(); if (b == 1) sistema = SIS_BATOCERA; break; }
+        if (prev == 0xFE) { pico2_viva = true; pico2_t = millis(); break; }   // v9.9: sin Batocera
         prev = b;
     }
 

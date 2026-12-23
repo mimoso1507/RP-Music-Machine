@@ -1,8 +1,7 @@
 #!/bin/bash
-# Primer arranque: agranda la raíz de RP MIDI Studio.
-# Desde la 0.31.0 (versión cajón) deja espacio para instalar Batocera después desde la web: en microSD de 30 GB o
-# más, la raíz queda en 1/4 de la tarjeta (mínimo 12 GB) y el resto queda libre para BATOCERA + SHARE.
-# En tarjetas más chicas usa toda la microSD (no cabría Batocera). «batocera=no» en tamanos.txt = toda la SD.
+# Agranda la raíz de RP MIDI Studio a toda la microSD (primer arranque, y una vez al actualizar a la 0.32.0).
+# Desde la 0.32.0 ya no se deja espacio para Batocera: solo lo musical. Si después de la raíz hay otra partición
+# (por ejemplo una Batocera que sí se instaló), no se toca nada.
 set -eu
 SRC="$(findmnt -no SOURCE /)"
 DISK="/dev/$(lsblk -no PKNAME "$SRC")"
@@ -10,18 +9,19 @@ NUM="${SRC##*[!0-9]}"
 SECT=$(cat "/sys/block/${DISK#/dev/}/size")
 START=$(cat "/sys/class/block/${SRC#/dev/}/start")
 SIZE=$(cat "/sys/class/block/${SRC#/dev/}/size")
-END=$((SECT - 1))
-GIB=$((1024 * 1024 * 2))                      # sectores de 512 bytes en 1 GiB
-NEW=$(( (END - START) / 2048 * 2048 ))
-if ! grep -qsi '^batocera=no' /boot/firmware/tamanos.txt && [ "$SECT" -ge $((30 * GIB)) ]; then
-    RP=$(( SECT / 4 ))
-    [ "$RP" -ge $((12 * GIB)) ] || RP=$((12 * GIB))
-    RP=$(( RP / 2048 * 2048 ))
-    [ "$RP" -lt "$NEW" ] && NEW=$RP
-fi
+for p in /sys/block/${DISK#/dev/}/${DISK#/dev/}*; do
+    [ -r "$p/start" ] || continue
+    if [ "$(cat "$p/start")" -gt "$START" ]; then
+        echo "rp-resize: hay otra partición después de la raíz ($(basename "$p")): no se agranda"
+        touch /var/lib/midistudio/.raiz-agrandada
+        exit 0
+    fi
+done
+NEW=$(( (SECT - 1 - START) / 2048 * 2048 ))
 if [ "$NEW" -gt "$SIZE" ]; then
     echo "${START},${NEW}" | sfdisk -N "$NUM" --no-reread --force "$DISK"
     partx -u "$DISK" || true
     resize2fs "$SRC"
+    echo "rp-resize: raíz agrandada a $((NEW / 2048)) MB"
 fi
 touch /var/lib/midistudio/.raiz-agrandada
