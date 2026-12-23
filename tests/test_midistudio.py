@@ -809,3 +809,67 @@ def test_029_arranque_rapido(tmp_path):
     cmd = (boot / "cmdline.txt").read_text()
     assert cmd.count("quiet") == 1 and "loglevel=3" in cmd and cmd.count("video=HDMI-A-1:640x480@60") == 1
     assert not (boot / "tamanos.txt").exists() and not (boot / "RP-SISTEMAS").exists()
+
+
+def test_wifi_client_waits_for_network(monkeypatch):
+    """0.31.1: al reiniciar, la red de la laptop aún no sale en la lista; antes se rendía al primer intento."""
+    from midistudio import hardware
+    calls, scans = [], [0]
+
+    def run(*cmd, timeout=15):
+        calls.append(cmd)
+        if "list" in cmd and "wifi" in cmd:
+            scans[0] += 1
+            return 0, ("Laptop\\:Zona\nOtra\n" if scans[0] >= 3 else "")
+        if "connect" in cmd:
+            return 0, "ok"
+        return 0, ""
+    monkeypatch.setattr(hardware, "run", run)
+    assert hardware.wifi_client("Laptop:Zona", "clave12345", sleep=lambda s: None)
+    assert scans[0] == 3
+    connect = [c for c in calls if "connect" in c]
+    assert len(connect) == 1 and connect[0][-2:] == ("password", "clave12345")
+    # si el primer intento falla, lo vuelve a intentar
+    tries = []
+    monkeypatch.setattr(hardware, "wifi_sees", lambda ssid, **k: True)
+    monkeypatch.setattr(hardware, "run", lambda *c, timeout=15: (tries.append(c), (1 if "connect" in c and len(
+        [t for t in tries if "connect" in t]) < 2 else 0, ""))[1])
+    assert hardware.wifi_client("Casa", sleep=lambda s: None)
+    assert len([t for t in tries if "connect" in t]) == 2
+
+
+def test_wifi_watch_retries_home_network(studio, monkeypatch):
+    from midistudio import hardware
+    calls, ok = [], [False]
+    monkeypatch.setattr(hardware, "wifi_ap", lambda *a, **k: calls.append("ap") or True)
+    monkeypatch.setattr(hardware, "wifi_client", lambda ssid, pw="", **k: calls.append(("client", k.get("attempts"))) or ok[0])
+    monkeypatch.setattr(hardware, "ip_addresses", lambda: ["192.168.4.1"])
+    clients = [1]
+    monkeypatch.setattr(hardware, "wifi_ap_clients", lambda *a: clients[0])
+    studio.mode = "config"
+    studio.cfg["wifi"].update(mode="client", client_ssid="Laptop", client_password="clave12345")
+    studio.apply_wifi()
+    assert studio.wifi_fallback and calls == [("client", 3), "ap"]
+    calls.clear()
+    for _ in range(6):                              # alguien conectado a la red propia: no se le corta
+        studio._wifi_watch(sleep=lambda s: None, forever=False)
+    assert calls == []
+    clients[0] = 0
+    ok[0] = True
+    for _ in range(3):
+        studio._wifi_watch(sleep=lambda s: None, forever=False)
+    assert calls == [("client", 1)] and not studio.wifi_fallback
+
+
+def test_panel_not_played_in_gamepad_mode(studio, monkeypatch):
+    """0.31.1: en modo mando las teclas del panel (notas 0–31, canal 16) ya no suenan en FluidSynth."""
+    from midistudio import alsaseq
+    clients = [{"id": 128, "name": "FLUID Synth (1)", "type": "User", "ports": [{"id": 0, "name": "Synth input port", "to": []}]},
+               {"id": 24, "name": "RP-PANEL-30", "type": "Kernel", "ports": [{"id": 0, "name": "RP-PANEL-30 MIDI 1", "to": [(128, 0)]}]}]
+    monkeypatch.setattr(alsaseq, "read_clients", lambda: clients)
+    monkeypatch.setattr(alsaseq, "is_source", lambda c, p: c["id"] == 24)
+    done = []
+    monkeypatch.setattr(alsaseq, "aconnect", lambda src, dst, disconnect=False: done.append((src, dst, disconnect)))
+    studio.mando.on = True
+    studio._route_once(set())
+    assert ((24, 0), (128, 0), True) in done

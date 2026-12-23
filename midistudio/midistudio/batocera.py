@@ -31,6 +31,11 @@ BOOT = "/boot/firmware"
 MARCA = os.path.join(BOOT, "rp-batocera.txt")       # «particion=3»: Batocera instalada
 DIR = "/var/lib/midistudio/batocera"
 DESCARGA = os.path.join(DIR, "batocera.img.xz")
+DESCARGA_GZ = os.path.join(DIR, "batocera.img.gz")    # las descargas oficiales de Batocera vienen en .img.gz
+DESCARGAS = (DESCARGA, DESCARGA_GZ)
+# Desde dic. 2026 la lista de Raspberry Pi Imager trae «Batocera.linux» VACÍA: se baja de sus servidores oficiales
+BATOCERA_WEB = ("https://updates.batocera.org/bcm2837/stable/last/",
+                "https://mirrors.o2switch.fr/batocera/bcm2837/stable/last/")
 ESTADO = os.path.join(DIR, "estado.json")
 IMAGER_LIST = "https://downloads.raspberrypi.com/os_list_imagingutility_v4.json"
 PI3_DEVICES = ("pi3-64bit", "pi3-32bit")
@@ -120,6 +125,22 @@ def imager_find(url=IMAGER_LIST, opener=urllib.request.urlopen):
     return None
 
 
+def web_find(bases=BATOCERA_WEB, opener=urllib.request.urlopen):
+    """Busca la última Batocera estable para Pi 3 / Zero 2 W (bcm2837) en las páginas de descarga de Batocera."""
+    for base in bases:
+        try:
+            with opener(base, timeout=30) as r:
+                html = r.read().decode("utf-8", "replace")
+        except Exception as e:
+            log.warning("Batocera en %s: %s", base, e)
+            continue
+        m = re.findall(r'href="([^"]*batocera-bcm2837[^"]*\.img\.(?:gz|xz))"', html)
+        if m:
+            u = m[-1]
+            return os.path.basename(u).split(".img")[0], (u if u.startswith("http") else base + u.lstrip("./"))
+    return None
+
+
 def imagenes_usb():
     """Imágenes de Batocera en memorias USB o en la carpeta de arranque (RP-MIDI/)."""
     out = []
@@ -127,7 +148,7 @@ def imagenes_usb():
         for f in glob.glob(pat, recursive=True):
             n = os.path.basename(f).lower()
             if "batocera" in n and re.search(r"\.img(\.xz|\.gz)?$", n) and os.path.isfile(f):
-                if f != DESCARGA or os.path.getsize(f) > 100 * 1024 * 1024:
+                if f not in DESCARGAS or os.path.getsize(f) > 100 * 1024 * 1024:
                     out.append(f)
     return out
 
@@ -357,9 +378,9 @@ class Instalador:
             if not path:
                 path = self._descargar()
             self._instalar(path)
-            if path == DESCARGA:
+            if path in DESCARGAS:
                 try:
-                    os.remove(DESCARGA)
+                    os.remove(path)
                 except OSError:
                     pass
             self._set(fase="lista", pct=100, msg="Batocera instalada. Para usarla: enciende con BATOCERA apretado.",
@@ -374,14 +395,21 @@ class Instalador:
 
     def _descargar(self):
         self._set(fase="buscando", pct=0, msg="Buscando Batocera para Raspberry Pi Zero 2 W")
-        found = imager_find(opener=self.opener)
+        found = None
+        try:
+            found = imager_find(opener=self.opener)
+        except Exception as e:
+            log.warning("Lista de Raspberry Pi Imager: %s", e)
         if not found:
-            raise RuntimeError("No encontré Batocera en la lista de Raspberry Pi Imager. Pon el archivo "
-                               "batocera-…img.xz en una memoria USB y usa «Instalar desde USB».")
+            found = web_find(opener=self.opener)
+        if not found:
+            raise RuntimeError("No encontré Batocera ni en la lista de Raspberry Pi Imager ni en batocera.org "
+                               "(¿la RP tiene internet?)")
         name, url = found
+        dest = DESCARGA_GZ if url.lower().endswith(".gz") else DESCARGA
         self._set(fase="descargando", pct=0, msg=f"Descargando {name}")
         os.makedirs(DIR, exist_ok=True)
-        tmp = DESCARGA + ".part"
+        tmp = dest + ".part"
         with self.opener(url, timeout=60) as r, open(tmp, "wb") as f:
             total = int(r.headers.get("Content-Length") or 0)
             done, last = 0, 0.0
@@ -398,12 +426,12 @@ class Instalador:
                     self._set(pct=pct, bajado_mb=done // (1024 * 1024), total_mb=total // (1024 * 1024))
         if total and done < total:
             raise RuntimeError(f"La descarga se cortó ({done // (1024 * 1024)} de {total // (1024 * 1024)} MB)")
-        os.replace(tmp, DESCARGA)
+        os.replace(tmp, dest)
         self._set(pct=45, msg="Descarga completa")
-        return DESCARGA
+        return dest
 
     def _instalar(self, path):
-        base = 45 if path == DESCARGA else 0
+        base = 45 if path in DESCARGAS else 0
         span = 100 - base - 5
         self._set(fase="particiones", pct=base, msg="Leyendo la imagen " + os.path.basename(path))
         reader = ImageReader(path)

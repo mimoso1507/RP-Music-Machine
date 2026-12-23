@@ -843,6 +843,18 @@ def test_imager_find_batocera_pi3():
     }
     opener = lambda u, timeout=0: io.BytesIO(json.dumps(listas[u]).encode())  # noqa: E731
     assert batocera.imager_find("raiz", opener) == ("Batocera (Pi 3)", "b3")
+    # 0.31.1: la lista real de dic. 2026 trae «Batocera.linux» vacía → se busca en las páginas de Batocera
+    vacia = {"os_list": [{"name": "Emulation and game OS", "subitems": [{"name": "Batocera.linux", "subitems": []}]}]}
+    assert batocera.imager_find("v", lambda u, timeout=0: io.BytesIO(json.dumps(vacia).encode())) is None
+    paginas = {"https://a/": None,
+               "https://b/": b'<a href="boot.tar.xz">x</a><a href="batocera-bcm2837-44-20261115.img.gz">y</a>'}
+
+    def web(u, timeout=0):
+        if paginas[u] is None:
+            raise OSError("404")
+        return io.BytesIO(paginas[u])
+    assert batocera.web_find(("https://a/", "https://b/"), web) == (
+        "batocera-bcm2837-44-20261115", "https://b/batocera-bcm2837-44-20261115.img.gz")
 
 
 def test_mando_bt_reports_y_botones(st):
