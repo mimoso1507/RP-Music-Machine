@@ -817,3 +817,16 @@ def test_sin_batocera_ni_mando(client, st):
     assert client.get("/api/batocera").status_code == 404
     assert client.post("/api/mando_bt", json={"on": True}).status_code in (404, 405)
     assert not hasattr(st, "mando") and not hasattr(st, "batocera")
+
+
+def test_panel30_avisa_el_modo_para_el_led_musical(st):
+    """0.32.0 (traído del PR #37): CC 116 del canal 16 = modo de la RP (color del LED MUSICAL del panel)."""
+    enviados = []
+    st.panel30.port = "hw:9,0,0"
+    st.panel30.runner = lambda cmd, **kw: enviados.append(cmd[-1])
+    st.set_panel_mode("looper", quiet=True)
+    st.panel30.sync()
+    assert "BF7402" in enviados                       # canal 16, CC 116 = 2 (Looper)
+    n = len(enviados)
+    st.panel30.sync()
+    assert not any(e.startswith("BF74") for e in enviados[n:])   # sin cambio no se repite
