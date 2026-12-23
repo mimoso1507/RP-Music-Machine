@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.32.0
+**Se instala con Ajustes → Actualizar.** Va con el firmware **v9.9** del panel de 30 teclas (`docs/pico/`, solo la Pico de abajo).
+
+- **Solo lo musical:** se quitaron Batocera (instalación, arranque con BATOCERA, partición) y el modo mando Bluetooth. GIRAR y los 2 jugadores frente a frente se quedan.
+- **La microSD vuelve a ser toda para RP MIDI Studio:** al actualizar, la raíz (que en la 0.31 quedaba en 1/4 de la tarjeta para Batocera) se agranda sola a toda la microSD, una sola vez. Si en la tarjeta sí quedó una Batocera instalada, no se toca nada.
+- **El Inicio de la web carga más rápido:** los 16 canales pedían la lista de instrumentos a la vez (16–18 peticiones a la RP); ahora es una sola. Además la web va comprimida (gzip): unas 3 veces menos datos por Wi-Fi.
+- **Arranque más ligero:** se apagan servicios que no hacen falta (ModemManager, triggerhappy, actualizaciones automáticas de apt, man-db, e2scrub, rpi-eeprom-update).
+- **Panel v9.9:** siempre empieza en el canal 10 al encender; BATOCERA al encender y CONFIG + BATOCERA ya no cambian de modo (el panel siempre es MIDI).
+
 ## 0.31.2
 **Se instala con Ajustes → Actualizar.**
 

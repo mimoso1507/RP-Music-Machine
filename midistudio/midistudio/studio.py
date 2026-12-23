@@ -263,7 +263,7 @@ class Studio(V21Mixin, ModesMixin):
         if os.path.exists(mark) or not os.path.exists(self.BOOT_TWEAKS):
             return
         dlna = "on" if self.module_on("player") else "off"
-        code, out = hardware.run(self.BOOT_TWEAKS, "--dlna", dlna, timeout=60)
+        code, out = hardware.run(self.BOOT_TWEAKS, "--dlna", dlna, timeout=300)   # 0.32.0: puede agrandar la raíz
         log.info("Arranque rápido: %s", out.strip())
         if code == 0:
             try:
@@ -363,9 +363,6 @@ class Studio(V21Mixin, ModesMixin):
         """Detecta el dongle Bluetooth USB al arrancar y al enchufarlo o quitarlo, y elige el adaptador."""
         last = None
         while True:
-            if getattr(getattr(self, "mando", None), "on", False):
-                time.sleep(8)                   # modo mando Bluetooth: el interno se queda conectado
-                continue
             try:
                 st = hardware.prefer_usb_bluetooth()
                 self.bt_state = st
@@ -393,8 +390,6 @@ class Studio(V21Mixin, ModesMixin):
             sleep(20)
             try:
                 w = self.cfg["wifi"]
-                if getattr(getattr(self, "mando", None), "on", False):
-                    continue                    # modo mando Bluetooth: el Wi-Fi está apagado a propósito
                 if self.mode == "config" and w.get("mode") == "client" and w.get("client_ssid"):
                     if getattr(self, "wifi_fallback", False):
                         self._wifi_wait = getattr(self, "_wifi_wait", 0) + 20
@@ -800,8 +795,6 @@ class Studio(V21Mixin, ModesMixin):
                 ignored = name in midi_cfg["ignored"]
                 ctrl_only = name in midi_cfg["controllers_only"] or name.upper().startswith(PICO_PREFIX)
                 want_synth = not ignored and not ctrl_only
-                if panel30mod.is_panel(name) and getattr(getattr(self, "mando", None), "on", False):
-                    want_synth = False          # modo mando: sus teclas son botones de juego, no notas
                 src = (c["id"], p["id"])
                 if synth_addr:
                     if want_synth and synth_addr not in p["to"]:

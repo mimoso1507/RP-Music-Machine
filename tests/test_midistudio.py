@@ -861,20 +861,6 @@ def test_wifi_watch_retries_home_network(studio, monkeypatch):
     assert calls == [("client", 1)] and not studio.wifi_fallback
 
 
-def test_panel_not_played_in_gamepad_mode(studio, monkeypatch):
-    """0.31.1: en modo mando las teclas del panel (notas 0–31, canal 16) ya no suenan en FluidSynth."""
-    from midistudio import alsaseq
-    clients = [{"id": 128, "name": "FLUID Synth (1)", "type": "User", "ports": [{"id": 0, "name": "Synth input port", "to": []}]},
-               {"id": 24, "name": "RP-PANEL-30", "type": "Kernel", "ports": [{"id": 0, "name": "RP-PANEL-30 MIDI 1", "to": [(128, 0)]}]}]
-    monkeypatch.setattr(alsaseq, "read_clients", lambda: clients)
-    monkeypatch.setattr(alsaseq, "is_source", lambda c, p: c["id"] == 24)
-    done = []
-    monkeypatch.setattr(alsaseq, "aconnect", lambda src, dst, disconnect=False: done.append((src, dst, disconnect)))
-    studio.mando.on = True
-    studio._route_once(set())
-    assert ((24, 0), (128, 0), True) in done
-
-
 def test_power_fuerza_si_no_se_apaga(monkeypatch):
     """0.31.2: si «systemctl poweroff» falla o se traba, se fuerza el apagado."""
     from midistudio import hardware

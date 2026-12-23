@@ -50,10 +50,6 @@ class V21Mixin:
         self.music.on_state = lambda: setattr(self.ui, "dirty", True)
         self.metro4 = Metro4(cfg["metro4"])
         self.panel30 = panel30.Panel30(self)
-        from .mandobt import Control as MandoBT
-        from .batocera import Instalador as InstaladorBatocera
-        self.mando = MandoBT(self)
-        self.batocera = InstaladorBatocera(lambda v: self.panel30.cc(panel30.CC_PROGRESO, v))
         self.hdmi = Hdmi(self)
         from .actualizar import Updater
         self.updater = Updater()

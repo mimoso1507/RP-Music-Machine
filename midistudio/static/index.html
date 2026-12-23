@@ -93,24 +93,6 @@
       <div class="slider"><label>Mantener apretado (segundos)</label>
         <input type="range" id="apagado-hold" min="0.5" max="15" step="0.5"><span id="apagado-hold-v"></span></div>
     </div>
-    <div class="card" id="bat-card">
-      <h2>Batocera (juegos) y mando Bluetooth</h2>
-      <p class="hint">Versión cajón: Batocera vive en la misma microSD. Para jugar, enciende con <b>BATOCERA</b> apretado en
-        el panel. Para volver, toca BATOCERA dentro de Batocera. <b>CONFIG + BATOCERA</b> cambia entre modo musical y
-        modo mando Bluetooth (2 mandos inalámbricos; el Wi-Fi se apaga mientras tanto).</p>
-      <div id="bat-estado" class="kv"></div>
-      <div class="progress"><div id="bat-barra"></div></div>
-      <div id="bat-paso"></div>
-      <div id="bat-aviso" class="hidden"></div>
-      <div class="row">
-        <button class="small" id="bat-instalar">Instalar Batocera (internet)</button>
-        <select id="bat-usb" class="hidden"></select>
-        <button class="small hidden" id="bat-instalar-usb">Instalar desde la memoria USB</button>
-        <button class="small hidden" id="bat-cancelar">Cancelar</button>
-        <button class="small hidden" id="bat-arrancar">Reiniciar en Batocera</button>
-      </div>
-      <details><summary>Registro de la instalación</summary><pre id="bat-log" class="events"></pre></details>
-    </div>
     <div class="card">
       <h2>Sistema</h2>
       <div id="sys-info" class="kv"></div>
@@ -596,6 +578,5 @@
 <script src="/static/v29.js"></script>
 <script src="/static/multipistas.js"></script>
 <script src="/static/atajos.js"></script>
-<script src="/static/v31.js"></script>
 </body>
 </html>

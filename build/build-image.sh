@@ -97,9 +97,9 @@ chroot "$MNT" /bin/bash /tmp/setup-in-chroot.sh
 
 # --- 4b. Raíz a toda la microSD ----------------------------------------------
 # Raspberry Pi OS Trixie agranda la raíz desde el initramfs con «resize» en cmdline.txt: se quita y
-# rp-resize.service la agranda en el primer arranque (1/4 de la SD en tarjetas de 30 GB o más, para Batocera).
+# rp-resize.service la agranda a toda la microSD en el primer arranque.
 sed -i 's/ resize\b//' "$MNT/boot/firmware/cmdline.txt"
-chroot "$MNT" systemctl enable rp-resize.service rp-elegir-sistema.service
+chroot "$MNT" systemctl enable rp-resize.service
 
 # --- 5. Arranque: config.txt y cmdline.txt ------------------------------------
 log "Ajustando config.txt y cmdline.txt"
@@ -119,8 +119,8 @@ dtparam=audio=off
 dtparam=spi=on
 # Botón de apagado seguro en GPIO3 (pin 5): apaga bien la Pi y, al apretarlo de nuevo, la enciende
 dtoverlay=gpio-shutdown,gpio_pin=3,active_low=1,gpio_pull=up
-# Bluetooth interno: desde la 0.31.0 queda disponible para el modo mando Bluetooth (jugador 2). Con el dongle
-# USB puesto, RP MIDI Studio lo desconecta y todo lo demás (BLE-MIDI, teclados) va por el dongle.
+# Bluetooth interno: sin dongle lo usa el BLE-MIDI. Con el dongle USB puesto, RP MIDI Studio lo desconecta y todo
+# (BLE-MIDI, teclados, parlante) va por el dongle.
 EOF
 # Desde la 0.21.0 una sola imagen sirve para la organeta y para la caja completa: el perfil se cambia en
 # Ajustes (el DAC, la pantalla y el botón quedan activados; si no están conectados no molestan).

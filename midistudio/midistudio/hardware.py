@@ -446,8 +446,8 @@ BT_NOTE = "# Bluetooth interno siempre apagado: el Bluetooth va por el dongle US
 
 def set_boot_hw(dac=False, path=None):
     """config.txt según el hardware: el DAC I2S solo si lo marcaste (si no hay DAC, el controlador «hifiberry»
-    aparecía como tarjeta y el sonido se iba ahí). Desde la 0.31.0 se QUITA «disable-bt»: el Bluetooth interno queda
-    disponible para el modo mando Bluetooth (jugador 2); con el dongle puesto, prefer_usb_bluetooth() lo desconecta.
+    aparecía como tarjeta y el sonido se iba ahí). Desde la 0.31.0 se QUITA «disable-bt»: sin dongle el BLE-MIDI usa
+    el Bluetooth interno; con el dongle puesto, prefer_usb_bluetooth() lo desconecta.
     Devuelve True si cambió el archivo, y entonces hay que reiniciar la RP."""
     path = path or os.environ.get("MIDISTUDIO_BOOT_CONFIG", "/boot/firmware/config.txt")
     try:
