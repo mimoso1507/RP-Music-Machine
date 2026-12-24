@@ -20,6 +20,8 @@ from .studio import ACTIONS, ACTIONS_WITH_CHANNEL, SLIDER_TARGETS, clamp
 from .styles import QUANTIZE
 from .ui import MODES
 
+log = logging.getLogger("web")
+
 STATIC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static")
 SF_EXT = (".sf2", ".sf3")
 
@@ -572,11 +574,17 @@ def create_app(studio):
     # --- estado ----------------------------------------------------------
     @app.get("/api/diagnostico")
     def diagnostico():
+        from . import __version__
         d = hardware.diagnose()
         d["resumen"] += midi_lines(studio)
+        try:
+            d["resumen"] += hardware.uart_lines()
+        except Exception:
+            log.exception("Diagnóstico del UART")
         d["resumen"] += audio_lines(studio)
         d["resumen"] += metro4_lines(cfg["metro4"].get("enabled"), studio.metro4.view())
         d["resumen"] += system_lines(studio)
+        d["resumen"].append(f"ℹ Versión de RP MIDI Studio: {__version__}")
         return jsonify(d)
 
     @app.post("/api/probar_sonido")

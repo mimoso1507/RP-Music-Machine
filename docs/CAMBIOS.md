@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.33.1
+**Se instala con Ajustes → Actualizar.**
+
+- **Diagnóstico del panel por UART:** dice si falta `enable_uart=1`, si falta reiniciar la RP para que se active, si el
+  servicio `rp-uart-midi` y el puerto MIDI virtual están listos, y cuántos bytes llegaron por el GPIO15 (si es 0, el
+  cable GP22 → GPIO15, la tierra o el firmware de la Pico 1). Al final muestra la versión de RP MIDI Studio.
+
 ## 0.33.0
 **Se instala con Ajustes → Actualizar y después hay que apagar y encender la RP una vez** (el cambio del UART se
 aplica al arrancar). Va con el firmware **v10.1** del panel de 30 teclas (`docs/pico/`, solo la Pico de abajo).

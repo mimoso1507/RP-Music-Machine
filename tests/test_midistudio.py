@@ -923,3 +923,25 @@ def test_panel_por_uart_va_directo_al_sinte_y_apaga(studio, monkeypatch):
     assert studio.panel30.uart_on() and studio.panel30.cc(116, 2)
     assert open(tty, "rb").read() == bytes([0xBF, 116, 2])
     os.unlink(tty)
+
+
+def test_diagnostico_del_panel_por_uart(tmp_path):
+    from midistudio import hardware
+    cfg, cmd, drv, ser = tmp_path / "config.txt", tmp_path / "cmdline", tmp_path / "serial", tmp_path / "ttyS0"
+    vm = tmp_path / "PanelUART"
+    cfg.write_text("dtparam=audio=off\n")
+    kw = dict(config_path=str(cfg), cmdline_path=str(cmd), serial_path=str(ser), driver_path=str(drv),
+              virmidi_path=str(vm), service_state="active")
+    assert "falta «enable_uart=1»" in hardware.uart_lines(**kw)[0]
+    cfg.write_text("[all]\nenable_uart=1\n")
+    cmd.write_text("coherent_pool=1M 8250.nr_uarts=0 console=tty1\n")
+    assert "falta reiniciar" in hardware.uart_lines(**kw)[0]
+    cmd.write_text("coherent_pool=1M 8250.nr_uarts=1 console=tty1\n")
+    ser.write_text("")
+    vm.mkdir()
+    drv.write_text("serinfo:1.0 driver revision:\n0: uart:16550 mmio:0x3F215040 irq:29 tx:6 rx:0\n")
+    assert "no ha recibido nada" in hardware.uart_lines(**kw)[-1]
+    drv.write_text("serinfo:1.0 driver revision:\n0: uart:16550 mmio:0x3F215040 irq:29 tx:6 rx:345 RTS|DTR\n")
+    out = hardware.uart_lines(**kw)
+    assert out == ["✔ Panel por UART (ttyS0): llegaron 345 bytes por el GPIO15."]
+    assert any("no está corriendo" in x for x in hardware.uart_lines(**dict(kw, service_state="failed")))
