@@ -74,4 +74,26 @@ for s in ModemManager.service triggerhappy.service triggerhappy.socket apt-daily
     systemctl is-enabled "$s" >/dev/null 2>&1 && { systemctl disable "$s" 2>/dev/null; CAMBIO=1; }
 done
 
+# 6. 0.33.0: panel de 30 teclas por UART (Pico 1 GP22 -> GPIO15). «enable_uart=1» pone el UART del conector
+#    (/dev/serial0) en los pines 8 y 10 con el reloj fijo (velocidad estable); el Bluetooth interno no se toca.
+#    Sin consola ni login en ese UART: si no, Linux escribiría ahí y leería las notas como si fueran teclas.
+if [ -f "$CFG" ] && ! grep -q '^enable_uart=1' "$CFG"; then
+    sed -i '/^enable_uart=/d' "$CFG"
+    printf '\n[all]\n# 0.33.0: panel de 30 teclas por UART (GPIO15 = RX, pin 10)\nenable_uart=1\n' >> "$CFG"
+    CAMBIO=1
+fi
+if [ -f "$CMD" ]; then
+    L="$(head -n1 "$CMD")"
+    N="$(echo "$L" | sed -E 's/console=(serial0|ttyAMA0|ttyS0),[0-9]+ ?//g')"
+    [ "$N" != "$L" ] && { echo "$N" > "$CMD"; CAMBIO=1; }
+fi
+for s in serial-getty@ttyS0.service serial-getty@serial0.service serial-getty@ttyAMA0.service; do
+    [ "$(systemctl is-enabled "$s" 2>/dev/null)" = masked ] || { systemctl mask "$s" 2>/dev/null; CAMBIO=1; }
+done
+if [ -e /etc/systemd/system/rp-uart-midi.service ] && ! systemctl is-enabled rp-uart-midi.service >/dev/null 2>&1; then
+    systemctl daemon-reload 2>/dev/null || true
+    systemctl enable rp-uart-midi.service 2>/dev/null || true
+    CAMBIO=1
+fi
+
 echo "rp-arranque-rapido: listo (cambios: $CAMBIO)"

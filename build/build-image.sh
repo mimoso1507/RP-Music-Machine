@@ -119,6 +119,9 @@ dtparam=audio=off
 dtparam=spi=on
 # Botón de apagado seguro en GPIO3 (pin 5): apaga bien la Pi y, al apretarlo de nuevo, la enciende
 dtoverlay=gpio-shutdown,gpio_pin=3,active_low=1,gpio_pull=up
+# 0.33.0: panel de 30 teclas por UART: Pico 1 GP22 (TX) -> GPIO15 (RX, pin 10). El UART del conector queda en
+# /dev/serial0 con el reloj fijo; el Bluetooth interno sigue en el otro UART.
+enable_uart=1
 # Bluetooth interno: sin dongle lo usa el BLE-MIDI. Con el dongle USB puesto, RP MIDI Studio lo desconecta y todo
 # (BLE-MIDI, teclados, parlante) va por el dongle.
 EOF

@@ -791,7 +791,7 @@ class Studio(V21Mixin, ModesMixin):
             for p in c["ports"]:
                 if not alsaseq.is_source(c, p):
                     continue
-                name = c["name"]
+                name = panel30mod.uart_alias(c["name"])
                 ignored = name in midi_cfg["ignored"]
                 ctrl_only = name in midi_cfg["controllers_only"] or name.upper().startswith(PICO_PREFIX)
                 want_synth = not ignored and not ctrl_only

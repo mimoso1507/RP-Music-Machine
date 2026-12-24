@@ -890,3 +890,26 @@ def test_panel_apagar_avisa_y_apaga(studio, monkeypatch):
     import time
     time.sleep(0.2)
     assert calls == ["poweroff"] and (115, 100) in sent
+
+
+def test_panel_por_uart_va_directo_al_sinte_y_apaga(studio, monkeypatch):
+    """0.33.0: el puerto MIDI virtual de rp-uart-midi (snd-virmidi) se trata como el panel: va directo a FluidSynth
+    con aconnect (sin Python) y su canal 16 (APAGAR) llega a panel30."""
+    from midistudio import alsaseq, hardware, panel30
+    assert panel30.uart_alias("Virtual Raw MIDI 7-0") == panel30.UART_NAME and panel30.is_panel(panel30.UART_NAME)
+    assert panel30.uart_alias("AB13X USB Audio") == "AB13X USB Audio"
+    clients = [{"id": 128, "name": "MidiStudio", "type": "User", "ports": [{"id": 0, "name": "x", "caps": "-W", "to": []}]},
+               {"id": 24, "name": "Virtual Raw MIDI 7-0", "type": "Kernel",
+                "ports": [{"id": 0, "name": "VirMIDI 7-0", "caps": "RW", "to": []}]}]
+    monkeypatch.setattr(alsaseq, "read_clients", lambda: clients)
+    monkeypatch.setattr(alsaseq, "SYNTH_PREFIX", "MidiStudio")
+    conns = []
+    monkeypatch.setattr(alsaseq, "aconnect", lambda a, b, disconnect=False: conns.append((a, b, disconnect)))
+    studio._route_once(set())
+    assert ((24, 0), (128, 0), False) in conns
+    dev = [d for d in studio.midi_devices if d["client"] == 24][0]
+    assert dev["name"] == panel30.UART_NAME and dev["to_synth"]
+    calls = []
+    monkeypatch.setattr(hardware, "power", lambda a, **k: calls.append(a))
+    studio.on_midi(alsaseq.parse_aseqdump(" 24:0   Control change         15, controller 103, value 127"))
+    assert calls == ["poweroff"]

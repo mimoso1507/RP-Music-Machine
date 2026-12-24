@@ -139,7 +139,7 @@ systemctl --global disable fluidsynth.service 2>/dev/null || true
 rm -f /etc/systemd/user/default.target.wants/fluidsynth.service
 
 # --- Servicios ---------------------------------------------------------------
-systemctl enable midistudio.service rp-leds-apagar.service midistudio-wifi.service midistudio-usb.service midistudio-diag.service cpu-performance.service bluetooth.service NetworkManager.service
+systemctl enable midistudio.service rp-uart-midi.service rp-leds-apagar.service midistudio-wifi.service midistudio-usb.service midistudio-diag.service cpu-performance.service bluetooth.service NetworkManager.service
 systemctl enable rtirq.service 2>/dev/null || true
 # 0.29.0: arranque rápido (sin SSH ni DLNA al encender, sin esperar a la red, sin cuadro de colores ni initramfs)
 /usr/local/sbin/rp-arranque-rapido --dlna off --boot /boot/firmware || true

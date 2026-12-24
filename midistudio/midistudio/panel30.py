@@ -30,6 +30,15 @@ MODOS_PANEL = ["synth", "styles", "looper", "sampler", "recorder"]   # orden del
 SYSEX_REQ = bytes([0xF0, 0x7D, 0x01, 0xF7])
 
 
+# 0.33.0: panel por UART. rp-uart-midi pasa los bytes del GPIO15 a un puerto MIDI virtual del kernel (snd-virmidi),
+# que ALSA llama «Virtual Raw MIDI N-0». Se muestra y se trata como el panel (canal 16: APAGAR, volumen).
+UART_NAME = "RP-PANEL-30 (UART)"
+
+
+def uart_alias(client_name):
+    return UART_NAME if (client_name or "").startswith("Virtual Raw MIDI") else client_name
+
+
 def is_panel(devname):
     return (devname or "").upper().replace(" ", "-").startswith(PREFIX)
 
