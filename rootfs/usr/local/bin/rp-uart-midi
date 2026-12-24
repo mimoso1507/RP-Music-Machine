@@ -2,7 +2,8 @@
 # RP MIDI Studio 0.33.0: panel de 30 teclas por UART (sin USB de datos).
 # La Pico 1 manda su MIDI por GP22 (TX, 115200 baudios) al GPIO15 (RX, pin 10) de la RP. Este script pasa los bytes
 # tal cual de /dev/serial0 a un puerto MIDI virtual del kernel (snd-virmidi), que aparece en ALSA como un teclado
-# más: RP MIDI Studio lo conecta directo a FluidSynth. El MIDI nunca pasa por Python.
+# más: RP MIDI Studio lo conecta directo a FluidSynth. El MIDI nunca pasa por Python. Las luces del panel salen
+# por GPIO14 (TX, pin 8 -> GP18 de la Pico 1): las escribe panel30.py en este mismo /dev/serial0.
 set -u
 TTY=/dev/serial0
 for _ in $(seq 30); do [ -e "$TTY" ] && break; sleep 1; done

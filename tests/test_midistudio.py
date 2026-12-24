@@ -913,3 +913,11 @@ def test_panel_por_uart_va_directo_al_sinte_y_apaga(studio, monkeypatch):
     monkeypatch.setattr(hardware, "power", lambda a, **k: calls.append(a))
     studio.on_midi(alsaseq.parse_aseqdump(" 24:0   Control change         15, controller 103, value 127"))
     assert calls == ["poweroff"]
+    # Luces al panel por el UART (GPIO14 -> GP18 de la Pico 1)
+    import tempfile, os
+    tty = tempfile.NamedTemporaryFile(delete=False).name
+    monkeypatch.setattr(studio.panel30, "UART_TTY", tty)
+    monkeypatch.setattr(panel30, "find_port", lambda: None)
+    assert studio.panel30.uart_on() and studio.panel30.cc(116, 2)
+    assert open(tty, "rb").read() == bytes([0xBF, 116, 2])
+    os.unlink(tty)

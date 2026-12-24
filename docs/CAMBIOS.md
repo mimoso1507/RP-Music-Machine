@@ -6,15 +6,15 @@ aplica al arrancar). Va con el firmware **v10.1** del panel de 30 teclas (`docs/
 
 - **Panel de 30 teclas por UART, sin USB de datos:** con la tarjeta de sonido USB en el mismo hub, el USB del panel
   se trababa (miles de «urb status -32» en el diagnóstico) y las teclas dejaban de llegar hasta desconectarlo. Ahora
-  la Pico 1 manda su MIDI por un cable: **GP22 de la Pico 1 → GPIO15 (pin 10) de la RP**, más GND común; el panel se
-  alimenta por VSYS. El USB de la Pico 1 ya no va al hub.
+  van dos cables: **GP22 de la Pico 1 → GPIO15 (pin 10)** con el MIDI y **GPIO14 (pin 8) → GP18 de la Pico 1** con
+  las luces y avisos, más GND común; el panel se alimenta por VSYS. El USB de la Pico 1 ya no va al hub. Se quita el
+  pedal (GP18).
 - **El MIDI sigue sin pasar por Python:** el servicio `rp-uart-midi` pasa los bytes del UART tal cual a un puerto MIDI
   virtual del kernel (`snd-virmidi`), y RP MIDI Studio lo conecta directo a FluidSynth como cualquier teclado. En la
-  web aparece como «RP-PANEL-30 (UART)»; el canal 16 (APAGAR 10 s, volumen) funciona igual.
+  web aparece como «RP-PANEL-30 (UART)»; el canal 16 (APAGAR 10 s, volumen) funciona igual. Las luces (modo, barra
+  de APAGAR, tempo, Estilos) salen por GPIO14.
 - `enable_uart=1` en config.txt (UART del conector con reloj fijo; el Bluetooth interno no se toca) y sin consola ni
   login en ese UART.
-- Con un solo cable (panel → RP) lo que la RP le mandaba al panel ya no llega: LED MUSICAL siempre verde, la barra de
-  abajo no se llena al APAGAR (la RP igual se apaga), sin tempo ni modo Estilos en el panel.
 
 ## 0.32.0
 **Se instala con Ajustes → Actualizar.** Va con el firmware **v9.9** del panel de 30 teclas (`docs/pico/`, solo la Pico de abajo).

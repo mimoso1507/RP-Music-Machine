@@ -1,7 +1,7 @@
 # Firmware del panel de 30 teclas (2 Pico)
 
 Firmware actual: **v10.1** (`PICO_PANEL_v10.1.ino`): la Pico 1 (`Pico1_panel_v10.1.uf2`) manda su MIDI a la RP
-por **UART** (GP22 → GPIO15 de la RP, con GND común), sin el USB de datos; las 4 teclas de GPIO dañados de la Pico 2
+por **UART** (GP22 → GPIO15 y GPIO14 → GP18, con GND común; sin pedal), sin el USB de datos; las 4 teclas de GPIO dañados de la Pico 2
 se leen en la Pico 1 (v10.0). La Pico 2 sigue con la v9.8 (`Pico2_panel_v9.9.uf2`, idéntica). Barra de 5 botones
 (TEMA GP28, BATOCERA GP21 sin uso, CONFIG GP17, METRÓNOMO GP15, APAGAR GP19 en la Pico 2), 16 LEDs, siempre empieza
 en el canal 10. Cómo se conecta e instala: `NOTAS_PANEL_v10.1.md`.

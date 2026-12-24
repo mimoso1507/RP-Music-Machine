@@ -1,8 +1,8 @@
 // ============================================================================
 // Panel de 30 teclas v10.1: UN solo .ino para las dos Pico. Panel independiente (sin cartucho).
-// v10.1: el MIDI sale también por UART: GP22 (TX, 115200 baudios) -> GPIO15 (RX, pin 10) de la RP, con GND común.
-//        Va todo, también el canal 16 (APAGAR, volumen), sin importar el modo DAC/BLE/USB. Por USB sigue saliendo
-//        igual, así que en la PC funciona como siempre.
+// v10.1: enlace con la RP por UART (115200 baudios, GND común): GP22 (TX) -> GPIO15 (RX, pin 10) de la RP con TODO
+//        el MIDI, también el canal 16 (APAGAR, volumen); GP18 (RX) <- GPIO14 (TX, pin 8) de la RP con las luces y
+//        avisos (modo, barra, tempo, Estilos). Se quita el pedal (GP18). Por USB sigue saliendo igual (PC/celular).
 // v10.0: 4 teclas de la Pico 2 se pasan a la Pico 1 porque sus GPIO están dañados en la Pico 2 (GP1, GP12,
 //        GP13 y GP14). Tecla 17 -> Pico 1 GP19, tecla 28 -> GP20, tecla 29 -> GP21, tecla 30 -> GP26.
 //        Queda un solo pedal (GP18); los pedales 2 y 3 se quitan (sus ajustes guardados se conservan, sin uso).
@@ -128,11 +128,12 @@ Adafruit_USBD_MIDI usb_midi;
 SerialPIO enlace(27, 28, 64);               // TX=GP27 -> GP27 de la Pico 2, RX=GP28 <- GP26 de la Pico 2
 
 // ---------------------------------------------------------------- pines de la Pico 1
-const int PIN_PEDAL[3] = {18, -1, -1};      // v10.0: solo el pedal 1 (GP20 y GP21 son teclas)
+const int PIN_PEDAL[3] = {-1, -1, -1};      // v10.1: sin pedales (GP18 es el RX del UART de la RP)
 const int PIN_GIRAR = 15;                   // v9.2: botón GIRAR a GND
 const int PIN_WS2812 = 16;                  // cadena de 16 WS2812: DIN al GP16 (330 ohm), 5 V del cargador (1000 uF), GND común
 const int PIN_ZUMBADOR = 17;                // zumbador activo de 2 patas: roja al GP17, negra a GND
-const int PIN_ESP_TX = 22;                  // v9.2: GP22 -> GPIO16 (RX) del ESP32-S3
+const int PIN_ESP_TX = 22;                  // v10.1: GP22 -> GPIO15 (RX, pin 10) de la RP (antes al ESP32-S3)
+const int PIN_RP_RX = 18;                   // v10.1: GP18 <- GPIO14 (TX, pin 8) de la RP: luces y avisos (era el pedal)
 // v10.0: GP26 ya no es el RX del ESP32 (ahora es la tecla 30): el enlace al ESP solo manda
 // v10.0: teclas de la Pico 2 con el GPIO dañado que ahora lee la Pico 1 (número de tecla física 0..29)
 const int N_MOVIDAS = 4;
@@ -147,7 +148,7 @@ const unsigned long BAUDIOS_ESP = 115200;
 const int N_LEDS = 16, LED_ABAJO = 0, N_ABAJO = 8, LED_TIRA_ARRIBA = 8, LED_TIRA_LADO = 12;
 enum LedModo { LM_AVISO = 0, LM_BATOCERA = 1, LM_MANDO = 2, LM_MUSICAL = 3 };
 Adafruit_NeoPixel led(N_LEDS, PIN_WS2812, NEO_GRB + NEO_KHZ800);
-SerialPIO esp(PIN_ESP_TX, NOPIN, 256);
+SerialPIO esp(PIN_ESP_TX, PIN_RP_RX, 256);   // v10.1: TX GP22 -> RP GPIO15, RX GP18 <- RP GPIO14
 
 enum Modo : uint8_t { MODO_DAC = 0, MODO_BLE = 1, MODO_USB = 2 };
 // v9.3: qué hace el panel. Batocera se decide al encender (botón BATOCERA en la Pico 2).
@@ -1236,7 +1237,7 @@ void midi_entrante(Lector &L, uint8_t b, bool de_esp) {
 
 // ---------------------------------------------------------------- Config y pedales (con antirrebote)
 struct Boton { int pin; bool crudo, estable; unsigned long t; };
-Boton b_pedal[N_PED] = {{18, false, false, 0}, {-1, false, false, 0}, {-1, false, false, 0}};   // v10.0: solo el 1
+Boton b_pedal[N_PED] = {{-1, false, false, 0}, {-1, false, false, 0}, {-1, false, false, 0}};   // v10.1: sin pedales
 
 bool leer_boton(Boton &b, unsigned long now, bool &cambio) {
     bool v = !digitalRead(b.pin);
