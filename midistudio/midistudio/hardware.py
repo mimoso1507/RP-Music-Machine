@@ -569,6 +569,42 @@ def system_info():
 
 
 
+# --- Panel por UART (0.33.0): estado para el Diagnóstico ---------------------------
+def uart_lines(config_path=None, cmdline_path="/proc/cmdline", serial_path="/dev/serial0",
+               driver_path="/proc/tty/driver/serial", virmidi_path="/proc/asound/PanelUART", service_state=None):
+    """¿Está listo el enlace Pico 1 GP22 -> GPIO15? config.txt, este arranque, el servicio, el puerto MIDI virtual
+    y cuántos bytes llegaron por el UART."""
+    config_path = config_path or os.environ.get("MIDISTUDIO_BOOT_CONFIG", "/boot/firmware/config.txt")
+    cfg, cmd, drv = _read(config_path), _read(cmdline_path), _read(driver_path)
+    if not re.search(r"^enable_uart=1\s*$", cfg, re.M):
+        return ["✘ Panel por UART: falta «enable_uart=1» en config.txt (se pone solo con la 0.33.0 o más; si ya "
+                "actualizaste, apaga y enciende la RP)."]
+    if "8250.nr_uarts=1" not in cmd:
+        return ["⚠ Panel por UART: ya está activado, pero falta reiniciar: apaga y enciende la RP una vez."]
+    out = []
+    target = os.path.realpath(serial_path) if os.path.exists(serial_path) else ""
+    if not target:
+        out.append("✘ Panel por UART: no existe /dev/serial0.")
+    state = service_state if service_state is not None else run("systemctl", "is-active", "rp-uart-midi", timeout=3)[1].strip()
+    if state != "active":
+        out.append(f"✘ Panel por UART: el servicio rp-uart-midi no está corriendo ({state or 'desconocido'}).")
+    if not os.path.exists(virmidi_path):
+        out.append("✘ Panel por UART: no apareció el puerto MIDI virtual (snd-virmidi).")
+    rx = None
+    name = os.path.basename(target)
+    m = re.search(r"^\s*(\d+):\s*uart:(?!unknown)\S+.*?\brx:(\d+)", drv, re.M)
+    if m and (not name.startswith("ttyS") or name == f"ttyS{m.group(1)}"):
+        rx = int(m.group(2))
+    if rx is None:
+        out.append(f"⚠ Panel por UART ({name or '?'}): no pude leer cuántos bytes llegaron.")
+    elif rx == 0:
+        out.append(f"⚠ Panel por UART ({name}): la RP no ha recibido nada por el GPIO15 (pin 10). Revisa GP22 de la "
+                   "Pico 1 → GPIO15, GND común y que la Pico 1 tenga el firmware v10.1; luego toca unas teclas.")
+    else:
+        out.append(f"✔ Panel por UART ({name}): llegaron {rx} bytes por el GPIO15.")
+    return out
+
+
 # --- Diagnóstico USB y audio (botón en la web: sin SSH) -----------------------------
 THROTTLE_BITS = {0: "voltaje bajo AHORA", 1: "frecuencia limitada AHORA", 2: "frenada AHORA", 3: "temperatura alta AHORA",
                  16: "hubo voltaje bajo desde que encendió", 17: "hubo frecuencia limitada", 18: "se frenó",
