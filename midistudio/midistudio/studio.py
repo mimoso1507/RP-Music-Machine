@@ -141,6 +141,7 @@ class Studio(V21Mixin, ModesMixin):
     def __init__(self, cfg, sf_dir=SF_DIR):
         self.cfg = cfg
         self.sf_dir = sf_dir
+        self.boot_times = {}               # 0.33.1: segundos desde el encendido en que pasó cada tramo del arranque
         self.mode = "config"
         self.events = collections.deque(maxlen=60)
         self.synth = Synth(lambda: self.cfg["audio"])
@@ -593,6 +594,8 @@ class Studio(V21Mixin, ModesMixin):
                 # Si la organeta se apaga y enciende rápido, la tarjeta vuelve con el mismo nombre pero FluidSynth queda
                 # pegado a la anterior: el cambio en el archivo del dispositivo lo delata.
                 replugged = bool(device and self.synth.running() and sig and self.synth_sig and sig != self.synth_sig)
+                if device and "tarjeta" not in self.boot_times:
+                    self.boot_times["tarjeta"] = boot_seconds()
                 need = self.restart_wanted or replugged or (
                     device and (device != self.synth.device or not self.synth.running()))
                 if need and device:
@@ -608,6 +611,7 @@ class Studio(V21Mixin, ModesMixin):
                         self.synth_sig = sig
                         self._remember_buffer(card)
                         self.apply_all()
+                        self.boot_times.setdefault("sonidos", boot_seconds())
                         hardware.set_card_volume(card["num"], self.cfg["audio"]["card_volume"])
                     else:
                         # Al encender la organeta la tarjeta USB tarda unos segundos en estar lista: se reintenta con el

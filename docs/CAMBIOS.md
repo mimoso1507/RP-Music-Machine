@@ -6,6 +6,14 @@
 - **Diagnóstico del panel por UART:** dice si falta `enable_uart=1`, si falta reiniciar la RP para que se active, si el
   servicio `rp-uart-midi` y el puerto MIDI virtual están listos, y cuántos bytes llegaron por el GPIO15 (si es 0, el
   cable GP22 → GPIO15, la tierra o el firmware de la Pico 1). Al final muestra la versión de RP MIDI Studio.
+- **El buffer de audio ya no se queda pegado en 512 × 4 (43 ms de latencia):** si la tarjeta no abría o se trababa,
+  la RP subía el buffer sola y lo recordaba para siempre; guardar Ajustes no lo borraba y lo volvía a recordar para el
+  valor nuevo. Ahora «Guardar ajustes» lo olvida y vuelve a intentar con el que elegiste, y Ajustes → Audio avisa en
+  naranja cuando la RP está usando otro buffer o frecuencia, con los milisegundos.
+- **Arranque más rápido:** numpy (solo lo usan Looper, Sampler, Multipistas y WAV) se carga al usarlo y no al encender,
+  y el servicio que apaga los LEDs del metrónomo ya no hace esperar al programa.
+- **Diagnóstico «Arranque por tramos»:** cuánto tarda Linux (kernel y servicios) y a qué segundo arranca el programa,
+  termina de cargarse, ve la tarjeta, FluidSynth queda listo y se cargan los instrumentos.
 
 ## 0.33.0
 **Se instala con Ajustes → Actualizar y después hay que apagar y encender la RP una vez** (el cambio del UART se

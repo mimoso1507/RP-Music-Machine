@@ -1,4 +1,14 @@
 """Punto de entrada: python3 -m midistudio"""
+def _uptime():
+    try:
+        with open("/proc/uptime") as f:
+            return float(f.read().split()[0])
+    except (OSError, ValueError, IndexError):
+        return 0.0
+
+
+T_PROGRAMA = _uptime()          # 0.33.1: cuándo arrancó Python (para el Diagnóstico «Arranque por tramos»)
+
 import logging
 import os
 import signal
@@ -14,8 +24,10 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(name)s: %(message)s", stream=sys.stdout)
     os.environ.setdefault("TMPDIR", "/var/lib/midistudio/tmp")
     os.makedirs(os.environ["TMPDIR"], exist_ok=True)
+    t_imports = _uptime()
     cfg = Config()
     studio = Studio(cfg)
+    studio.boot_times.update(programa=T_PROGRAMA, importado=t_imports)
 
     def stop(*_):
         cfg.save_now()

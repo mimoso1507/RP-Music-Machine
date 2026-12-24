@@ -210,6 +210,15 @@ def test_web_api(studio, monkeypatch):
     assert c.put("/api/soundfonts/subir?name=x.txt", data=b"1").status_code == 400
     assert c.delete("/api/soundfonts/GeneralUser-GS.sf2").status_code == 400
     assert c.post("/api/settings", json={"wifi": {"password": "corta"}}).status_code == 400
+    # 0.33.1: guardar el audio olvida el buffer que la RP subió sola (antes se quedaba en 512 x 4 para siempre)
+    studio.synth.buf_override = (512, 4)
+    studio.cfg["audio"]["card_buf"] = {"ab13x": {"for": [64, 3], "buf": [512, 4]}}
+    real = c.get("/api/config").get_json()["config"]["audio_real"]
+    assert real["period"] == 512 and real["periods"] == 4 and real["auto"]
+    studio.restart_wanted = False
+    assert c.post("/api/settings", json={"audio": {"period": 64, "periods": 3}}).get_json()["ok"]
+    assert studio.synth.buf_override is None and studio.cfg["audio"]["card_buf"] == {} and studio.restart_wanted
+    assert not c.get("/api/config").get_json()["config"]["audio_real"]["auto"]
     assert safe_name("../../etc/passwd.sf2") == "passwd.sf2"
     assert c.get("/api/status").get_json()["mode"] in ("config", "live")
     from midistudio import __version__
@@ -945,3 +954,14 @@ def test_diagnostico_del_panel_por_uart(tmp_path):
     out = hardware.uart_lines(**kw)
     assert out == ["✔ Panel por UART (ttyS0): llegaron 345 bytes por el GPIO15."]
     assert any("no está corriendo" in x for x in hardware.uart_lines(**dict(kw, service_state="failed")))
+
+
+def test_arranque_por_tramos():
+    from types import SimpleNamespace
+    from midistudio.web import boot_lines
+    st = SimpleNamespace(boot_times={"programa": 9.4, "importado": 12.1, "tarjeta": 13.0, "sonidos": 21.2},
+                         first_sound_s=19.9)
+    out = boot_lines(st, analyze="Startup finished in 3.112s (kernel) + 12.345s (userspace) = 15.457s\n")
+    assert out == ["ℹ Arranque por tramos: Linux kernel 3.112 s + servicios 12.345 s · programa arrancó 9.4 s · "
+                   "programa cargado 12.1 s · tarjeta vista 13.0 s · FluidSynth listo 19.9 s · instrumentos cargados 21.2 s."]
+    assert boot_lines(SimpleNamespace(boot_times={}), analyze="") == []

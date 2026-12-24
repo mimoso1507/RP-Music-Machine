@@ -13,7 +13,7 @@ import os
 import threading
 import time
 
-import numpy as np
+from .lazynp import np
 
 from . import audioio, midifile as recmod, sf2
 

@@ -6,7 +6,7 @@ instrumento, con latencia mínima y sin pasar por Python.
 import os
 import struct
 
-import numpy as np
+from .lazynp import np
 
 # Generadores SF2
 G_FILTER_FC, G_PAN, G_ATTACK, G_HOLD, G_DECAY, G_SUSTAIN, G_RELEASE = 8, 17, 34, 35, 36, 37, 38

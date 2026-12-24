@@ -5,7 +5,7 @@ import threading
 import time
 import wave
 
-import numpy as np
+from .lazynp import np
 
 log = logging.getLogger("audioio")
 
