@@ -1,0 +1,27 @@
+#!/bin/bash
+# RP MIDI Studio 0.33.0: panel de 30 teclas por UART (sin USB de datos).
+# La Pico 1 manda su MIDI por GP22 (TX, 115200 baudios) al GPIO15 (RX, pin 10) de la RP. Este script pasa los bytes
+# tal cual de /dev/serial0 a un puerto MIDI virtual del kernel (snd-virmidi), que aparece en ALSA como un teclado
+# más: RP MIDI Studio lo conecta directo a FluidSynth. El MIDI nunca pasa por Python. Las luces del panel salen
+# por GPIO14 (TX, pin 8 -> GP18 de la Pico 1): las escribe panel30.py en este mismo /dev/serial0.
+set -u
+TTY=/dev/serial0
+for _ in $(seq 30); do [ -e "$TTY" ] && break; sleep 1; done
+if [ ! -e "$TTY" ]; then
+    echo "rp-uart-midi: no hay $TTY (falta enable_uart=1 en config.txt; la RP aplica el cambio al reiniciar)"
+    exit 0
+fi
+modprobe snd-virmidi midi_devs=1 index=7 id=PanelUART 2>/dev/null || true
+N=""
+for _ in $(seq 40); do
+    N="$(readlink -f /proc/asound/PanelUART 2>/dev/null | sed -n 's|.*/card\([0-9][0-9]*\)$|\1|p')"
+    [ -n "$N" ] && [ -e "/dev/snd/midiC${N}D0" ] && break
+    sleep 0.5
+done
+if [ -z "$N" ] || [ ! -e "/dev/snd/midiC${N}D0" ]; then
+    echo "rp-uart-midi: no apareció el puerto MIDI virtual (snd-virmidi)"
+    exit 1
+fi
+stty -F "$TTY" 115200 raw -echo -ixon -ixoff -crtscts cs8 -cstopb -parenb min 1 time 0 || exit 1
+echo "rp-uart-midi: $TTY -> /dev/snd/midiC${N}D0"
+exec cat "$TTY" > "/dev/snd/midiC${N}D0"

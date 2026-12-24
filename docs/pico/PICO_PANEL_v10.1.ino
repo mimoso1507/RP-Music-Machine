@@ -1,5 +1,13 @@
 // ============================================================================
-// Panel de 30 teclas v9.9: UN solo .ino para las dos Pico. Panel independiente (sin cartucho).
+// Panel de 30 teclas v10.1: UN solo .ino para las dos Pico. Panel independiente (sin cartucho).
+// v10.1: enlace con la RP por UART (115200 baudios, GND común): GP22 (TX) -> GPIO15 (RX, pin 10) de la RP con TODO
+//        el MIDI, también el canal 16 (APAGAR, volumen); GP18 (RX) <- GPIO14 (TX, pin 8) de la RP con las luces y
+//        avisos (modo, barra, tempo, Estilos). Se quita el pedal (GP18). Por USB sigue saliendo igual (PC/celular).
+// v10.0: 4 teclas de la Pico 2 se pasan a la Pico 1 porque sus GPIO están dañados en la Pico 2 (GP1, GP12,
+//        GP13 y GP14). Tecla 17 -> Pico 1 GP19, tecla 28 -> GP20, tecla 29 -> GP21, tecla 30 -> GP26.
+//        Queda un solo pedal (GP18); los pedales 2 y 3 se quitan (sus ajustes guardados se conservan, sin uso).
+//        GP26 deja de ser el RX del ESP32: el ESP aún recibe las notas por GP22, pero no puede contestar.
+//        La Pico 1 no hace caso a esas 4 teclas si llegan de la Pico 2. La Pico 2 no cambia (sirve la v9.8).
 // v9.9 (va con RP MIDI Studio 0.32.0, solo lo musical): se quitaron Batocera y el modo mando Bluetooth. BATOCERA al
 //       encender ya no cambia nada (el panel siempre es MIDI), CONFIG + BATOCERA no hace nada y el botón BATOCERA
 //       solo da 4 pitidos. Al encender siempre empieza en el canal 10. La Pico 2 no cambia (sirve la v9.8).
@@ -120,12 +128,18 @@ Adafruit_USBD_MIDI usb_midi;
 SerialPIO enlace(27, 28, 64);               // TX=GP27 -> GP27 de la Pico 2, RX=GP28 <- GP26 de la Pico 2
 
 // ---------------------------------------------------------------- pines de la Pico 1
-const int PIN_PEDAL[3] = {18, 20, 21};
+const int PIN_PEDAL[3] = {-1, -1, -1};      // v10.1: sin pedales (GP18 es el RX del UART de la RP)
 const int PIN_GIRAR = 15;                   // v9.2: botón GIRAR a GND
 const int PIN_WS2812 = 16;                  // cadena de 16 WS2812: DIN al GP16 (330 ohm), 5 V del cargador (1000 uF), GND común
 const int PIN_ZUMBADOR = 17;                // zumbador activo de 2 patas: roja al GP17, negra a GND
-const int PIN_ESP_TX = 22;                  // v9.2: GP22 -> GPIO16 (RX) del ESP32-S3
-const int PIN_ESP_RX = 26;                  // v9.2: GP26 <- GPIO17 (TX) del ESP32-S3
+const int PIN_ESP_TX = 22;                  // v10.1: GP22 -> GPIO15 (RX, pin 10) de la RP (antes al ESP32-S3)
+const int PIN_RP_RX = 18;                   // v10.1: GP18 <- GPIO14 (TX, pin 8) de la RP: luces y avisos (era el pedal)
+// v10.0: GP26 ya no es el RX del ESP32 (ahora es la tecla 30): el enlace al ESP solo manda
+// v10.0: teclas de la Pico 2 con el GPIO dañado que ahora lee la Pico 1 (número de tecla física 0..29)
+const int N_MOVIDAS = 4;
+const int MOVIDA_TECLA[N_MOVIDAS] = {16, 27, 28, 29};   // teclas 17, 28, 29 y 30 (contando desde 1)
+const int MOVIDA_PIN[N_MOVIDAS]   = {19, 20, 21, 26};   // GPIO de la Pico 1
+bool es_movida(int t) { for (int i = 0; i < N_MOVIDAS; i++) if (MOVIDA_TECLA[i] == t) return true; return false; }
 const unsigned long BAUDIOS_ESP = 115200;
 
 // v9.4: cadena de LEDs en el orden físico: 0..7 = abajo, 8..11 = tira de arriba (izquierda a derecha),
@@ -134,7 +148,7 @@ const unsigned long BAUDIOS_ESP = 115200;
 const int N_LEDS = 16, LED_ABAJO = 0, N_ABAJO = 8, LED_TIRA_ARRIBA = 8, LED_TIRA_LADO = 12;
 enum LedModo { LM_AVISO = 0, LM_BATOCERA = 1, LM_MANDO = 2, LM_MUSICAL = 3 };
 Adafruit_NeoPixel led(N_LEDS, PIN_WS2812, NEO_GRB + NEO_KHZ800);
-SerialPIO esp(PIN_ESP_TX, PIN_ESP_RX, 256);
+SerialPIO esp(PIN_ESP_TX, PIN_RP_RX, 256);   // v10.1: TX GP22 -> RP GPIO15, RX GP18 <- RP GPIO14
 
 enum Modo : uint8_t { MODO_DAC = 0, MODO_BLE = 1, MODO_USB = 2 };
 // v9.3: qué hace el panel. Batocera se decide al encender (botón BATOCERA en la Pico 2).
@@ -541,7 +555,7 @@ void pintar_led(unsigned long now) {
 void midi3(uint8_t st, uint8_t d1, uint8_t d2) {
     uint8_t m[3] = {st, d1, d2};
     if (sistema != SIS_BATOCERA) usb_midi.write(m, 3);
-    if (aj.modo != MODO_USB && (st & 0x0F) != CANAL_RP - 1) esp.write(m, 3);   // v9.2: el ESP no oye el canal 16
+    esp.write(m, 3);   // v10.1: GP22 = UART a la RP (GPIO15): va TODO, también el canal 16 (APAGAR, volumen)
 }
 
 // v9.2: mensajes al ESP (SysEx 7D): 10 = modo y Wi-Fi
@@ -1223,7 +1237,7 @@ void midi_entrante(Lector &L, uint8_t b, bool de_esp) {
 
 // ---------------------------------------------------------------- Config y pedales (con antirrebote)
 struct Boton { int pin; bool crudo, estable; unsigned long t; };
-Boton b_pedal[N_PED] = {{18, false, false, 0}, {20, false, false, 0}, {21, false, false, 0}};
+Boton b_pedal[N_PED] = {{-1, false, false, 0}, {-1, false, false, 0}, {-1, false, false, 0}};   // v10.1: sin pedales
 
 bool leer_boton(Boton &b, unsigned long now, bool &cambio) {
     bool v = !digitalRead(b.pin);
@@ -1370,7 +1384,8 @@ void setup() {
     esp.begin(BAUDIOS_ESP);
     for (int i = 0; i < N_LOCAL; i++) pinMode(i, INPUT_PULLUP);
     pinMode(PIN_GIRAR, INPUT_PULLUP);
-    for (int i = 0; i < N_PED; i++) pinMode(PIN_PEDAL[i], INPUT_PULLUP);
+    for (int i = 0; i < N_PED; i++) if (PIN_PEDAL[i] >= 0) pinMode(PIN_PEDAL[i], INPUT_PULLUP);
+    for (int i = 0; i < N_MOVIDAS; i++) pinMode(MOVIDA_PIN[i], INPUT_PULLUP);
     pinMode(PIN_ZUMBADOR, OUTPUT);
     digitalWrite(PIN_ZUMBADOR, LOW);
     led.begin();
@@ -1424,6 +1439,8 @@ void setup() {
 
 bool crudo_l[N_LOCAL], estable_l[N_LOCAL];
 unsigned long t_l[N_LOCAL];
+bool crudo_m[N_MOVIDAS], estable_m[N_MOVIDAS];   // v10.0
+unsigned long t_m[N_MOVIDAS];
 uint8_t enl_buf[2];
 int enl_n = 0;
 
@@ -1446,13 +1463,16 @@ void loop() {
         if (enl_n == 1) {
             enl_n = 0;
             if (enl_buf[0] == 0xFE) { pico2_viva = true; pico2_t = now; }
-            else if (b < N_LOCAL) { pico2_viva = true; pico2_t = now; cambio_tecla(15 + b, enl_buf[0] == 0xF1); }
+            else if (b < N_LOCAL) {
+                pico2_viva = true; pico2_t = now;
+                if (!es_movida(15 + b)) cambio_tecla(15 + b, enl_buf[0] == 0xF1);   // v10.0: las movidas no
+            }
             else if (b < N_LOCAL + 5) { pico2_viva = true; pico2_t = now; extra_cambio(b - N_LOCAL, enl_buf[0] == 0xF1); }
         }
     }
     if (pico2_viva && now - pico2_t > 1500) {           // la Pico 2 se calló: suelta sus teclas
         pico2_viva = false;
-        for (int i = 15; i < N_KEYS; i++) cambio_tecla(i, false);
+        for (int i = 15; i < N_KEYS; i++) if (!es_movida(i)) cambio_tecla(i, false);
         for (int i = 0; i < 5; i++) if (extra[i]) extra_cambio(i, false);
     }
 
@@ -1461,6 +1481,12 @@ void loop() {
         bool r = digitalRead(i);
         if (r != crudo_l[i]) { crudo_l[i] = r; t_l[i] = now; }
         if (now - t_l[i] > DEBOUNCE_MS && (!r) != estable_l[i]) { estable_l[i] = !r; cambio_tecla(i, estable_l[i]); }
+    }
+    // v10.0: las 4 teclas de la Pico 2 que ahora van en GPIO de la Pico 1
+    for (int i = 0; i < N_MOVIDAS; i++) {
+        bool r = digitalRead(MOVIDA_PIN[i]);
+        if (r != crudo_m[i]) { crudo_m[i] = r; t_m[i] = now; }
+        if (now - t_m[i] > DEBOUNCE_MS && (!r) != estable_m[i]) { estable_m[i] = !r; cambio_tecla(MOVIDA_TECLA[i], estable_m[i]); }
     }
 
     atender_config(now);
@@ -1475,6 +1501,7 @@ void loop() {
         }
     }
     for (int p = 0; p < N_PED; p++) {
+        if (b_pedal[p].pin < 0) continue;               // v10.0: pedales 2 y 3 quitados
         bool c;
         bool v = leer_boton(b_pedal[p], now, c);
         if (c) cambio_tecla(N_KEYS + p, v);

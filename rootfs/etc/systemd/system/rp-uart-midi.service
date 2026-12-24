@@ -1,0 +1,15 @@
+[Unit]
+Description=RP MIDI Studio: panel de 30 teclas por UART (GPIO15) hacia ALSA, sin pasar por Python
+After=sound.target systemd-modules-load.service
+Before=midistudio.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/rp-uart-midi
+Restart=always
+RestartSec=2
+CPUSchedulingPolicy=fifo
+CPUSchedulingPriority=80
+
+[Install]
+WantedBy=multi-user.target

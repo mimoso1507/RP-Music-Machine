@@ -16,6 +16,7 @@ el canal 16 del mismo USB MIDI:
                 SysEx F0 7D 01 F7  pedir respaldo · F0 7D 03 ... F7 restaurar respaldo
 """
 import logging
+import os
 import re
 import subprocess
 import threading
@@ -28,6 +29,15 @@ CC_VOL, CC_OFF, CC_STYLES, CC_TEMPO_MSB, CC_TEMPO_LSB = 102, 103, 110, 111, 112
 CC_MANDO, CC_PROGRESO, CC_MODO = 104, 115, 116
 MODOS_PANEL = ["synth", "styles", "looper", "sampler", "recorder"]   # orden del CC 116
 SYSEX_REQ = bytes([0xF0, 0x7D, 0x01, 0xF7])
+
+
+# 0.33.0: panel por UART. rp-uart-midi pasa los bytes del GPIO15 a un puerto MIDI virtual del kernel (snd-virmidi),
+# que ALSA llama «Virtual Raw MIDI N-0». Se muestra y se trata como el panel (canal 16: APAGAR, volumen).
+UART_NAME = "RP-PANEL-30 (UART)"
+
+
+def uart_alias(client_name):
+    return UART_NAME if (client_name or "").startswith("Virtual Raw MIDI") else client_name
 
 
 def is_panel(devname):
@@ -73,17 +83,38 @@ class Panel30:
         self.styles_on = None
 
     # --- salida -------------------------------------------------------------
+    UART_TTY = "/dev/serial0"
+
+    def uart_on(self):
+        return any(d.get("name") == UART_NAME for d in getattr(self.s, "midi_devices", []) or [])
+
+    def _send_uart(self, data):
+        """0.33.0: luces y avisos al panel por el UART (GPIO14 TX, pin 8 -> GP18 de la Pico 1). rp-uart-midi ya
+        dejó el puerto a 115200 en modo crudo; aquí solo se escriben los bytes."""
+        try:
+            fd = os.open(self.UART_TTY, os.O_WRONLY | os.O_NOCTTY | os.O_NONBLOCK)
+        except OSError:
+            return False
+        try:
+            os.write(fd, data)
+            return True
+        except OSError:
+            return False
+        finally:
+            os.close(fd)
+
     def _send(self, data):
+        ok = self._send_uart(data) if self.uart_on() else False
         port = self.port or find_port()
         if not port:
-            return False
+            return ok
         self.port = port
         try:
             self.runner(["amidi", "-p", port, "-S", data.hex().upper()], capture_output=True, timeout=3)
             return True
         except (OSError, subprocess.TimeoutExpired):
             self.port = None
-            return False
+            return ok
 
     def cc(self, num, val):
         return self._send(bytes([0xB0 | CH, num & 127, val & 127]))
