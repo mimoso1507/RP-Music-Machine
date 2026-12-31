@@ -1,0 +1,34 @@
+# Panel de 30 teclas v10.2: MIDI a la RP por UART
+
+Va con RP MIDI Studio **0.34.0**. Solo se graba la **Pico 1** (`Pico1_panel_v10.2.uf2`); la Pico 2 sigue con la v9.8.
+
+## Qué cambia respecto a la v10.1
+Dos señales de la RP, al máximo de brillo (aunque los LEDs estén apagados con Config):
+- **Los 8 LEDs de abajo parpadean en blanco 5 s** cuando la RP queda lista para sonar (FluidSynth con el SoundFont
+  cargado y el panel conectado a él). La RP manda CC 118 = 127 (canal 16) cada 2 s; si deja de llegar 6 s, la
+  próxima vez que llegue vuelve a avisar.
+- **Las 8 luces de arriba (tira del metrónomo + tira de estado) parpadean en rojo** cuando la RP terminó de apagarse
+  (CC 119 = 127, lo manda en el último paso del apagado): ya se puede quitar la corriente. Siguen hasta quitar la
+  corriente o hasta que la RP vuelva a encender. El panel tiene que seguir con sus 5 V para mostrarlo.
+
+## Qué cambió en la v10.1 respecto a la v10.0
+- Enlace con la RP por **UART** (115200 baudios):
+  - **GP22 (TX)**: la Pico 1 manda **todo** su MIDI, incluido el canal 16 (APAGAR 10 s, volumen).
+  - **GP18 (RX)**: la RP le manda las luces y avisos (color del modo en el LED MUSICAL, barra de abajo al APAGAR,
+    tempo, Estilos).
+- **Se quita el pedal** (GP18 ahora es el RX del UART).
+- Por USB sigue saliendo igual: en la PC o el celular funciona como siempre.
+- Lo demás (teclas movidas, GIRAR, 2 jugadores) igual que la v10.0.
+
+## Conexión a la RP
+| Pico 1 | RP Zero 2 W |
+|---|---|
+| GP22 (TX) | **GPIO15** (RX), pin físico 10 |
+| GP18 (RX) | **GPIO14** (TX), pin físico 8 |
+| GND | **GND**, pin físico 6 |
+| VSYS (pin 39) | 5 V de la fuente (alimenta el panel sin el USB) |
+
+- **El USB de la Pico 1 ya no va al hub de la RP.** Si queda conectado al hub también, cada nota llegaría dos veces.
+- Después de actualizar la RP a la 0.33.0, apágala y enciéndela una vez (el UART se activa al arrancar).
+
+Compilado con arduino-pico 6.5.0 y Adafruit NeoPixel 1.16.0, USB Stack «Adafruit TinyUSB», `ROL_PICO 1`. Sin probar en el panel.

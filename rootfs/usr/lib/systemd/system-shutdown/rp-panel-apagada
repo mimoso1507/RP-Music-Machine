@@ -1,0 +1,19 @@
+#!/bin/sh
+# RP MIDI Studio 0.34.0: último paso del apagado (systemd-shutdown lo corre con los discos ya desmontados o en solo
+# lectura, justo antes de cortar). Avisa al panel de 30 teclas por el UART (GPIO14 TX -> GP18 de la Pico 1) con
+# CC 119 = 127 en el canal 16: las 8 luces de arriba parpadean en rojo = ya se puede quitar la corriente.
+# Al reiniciar no se manda (la RP vuelve sola y el panel vuelve a ver el aviso «lista»).
+case "$1" in
+    poweroff|halt) ;;
+    *) exit 0 ;;
+esac
+TTY=/dev/serial0
+[ -e "$TTY" ] || TTY=/dev/ttyAMA0
+[ -e "$TTY" ] || exit 0
+stty -F "$TTY" 115200 raw -echo cs8 -cstopb -parenb 2>/dev/null
+# Tres veces por si el panel pierde un byte; 0xBF = control change del canal 16
+for _ in 1 2 3; do
+    printf '\277\167\177' > "$TTY" 2>/dev/null
+    sleep 0.1
+done
+exit 0

@@ -13,6 +13,10 @@ el canal 16 del mismo USB MIDI:
                 CC 116             modo de la RP para el color del LED MUSICAL (v9.4+): 0 Sintetizador,
                                    1 Estilos, 2 Looper, 3 Sampler, 4 Multipistas
                 CC 115             barra de los 8 LEDs de abajo (0–100; 127 = nada): la RP la llena al recibir APAGAR
+                CC 118 = 127       0.34.0, solo por el UART, cada 2 s: «lista para tocar» (FluidSynth con SoundFont y
+                                   el panel conectado a él). Al empezar a llegar, los 8 LEDs de abajo parpadean en blanco.
+                CC 119 = 127       0.34.0: «la RP ya se apagó» (lo manda rp-panel-apagada en el último paso del
+                                   apagado): las 8 luces de arriba parpadean en rojo = ya se puede quitar la corriente
                 SysEx F0 7D 01 F7  pedir respaldo · F0 7D 03 ... F7 restaurar respaldo
 """
 import logging
@@ -20,6 +24,7 @@ import os
 import re
 import subprocess
 import threading
+import time
 
 log = logging.getLogger("panel30")
 
@@ -27,6 +32,8 @@ PREFIX = "RP-PANEL"
 CH = 15                       # canal 16
 CC_VOL, CC_OFF, CC_STYLES, CC_TEMPO_MSB, CC_TEMPO_LSB = 102, 103, 110, 111, 112
 CC_MANDO, CC_PROGRESO, CC_MODO = 104, 115, 116
+CC_LISTA, CC_APAGADA = 118, 119
+LATIDO_SEG = 2
 MODOS_PANEL = ["synth", "styles", "looper", "sampler", "recorder"]   # orden del CC 116
 SYSEX_REQ = bytes([0xF0, 0x7D, 0x01, 0xF7])
 
@@ -132,6 +139,26 @@ class Panel30:
         if force or modo != getattr(self, "modo_sent", None):
             if self.cc(CC_MODO, modo):
                 self.modo_sent = modo
+
+    def lista(self):
+        """0.34.0: la RP puede sonar con el panel del UART: FluidSynth corre con un SoundFont cargado y el puerto del
+        panel está conectado a él."""
+        synth = getattr(self.s, "synth", None)
+        if not synth or not synth.running() or not getattr(synth, "sf_ids", None):
+            return False
+        return any(d.get("name") == UART_NAME and d.get("to_synth")
+                   for d in getattr(self.s, "midi_devices", []) or [])
+
+    def latido(self, now=None):
+        """0.34.0: cada 2 s, mientras la RP esté lista, manda CC 118 por el UART. El panel parpadea en blanco cuando
+        empieza a llegar (al encender la RP, o al conectar el panel con la RP ya encendida)."""
+        now = time.monotonic() if now is None else now
+        if now - getattr(self, "latido_t", -LATIDO_SEG) < LATIDO_SEG:
+            return False
+        self.latido_t = now
+        if not self.lista():
+            return False
+        return self._send_uart(bytes([0xB0 | CH, CC_LISTA, 127]))
 
     def connected(self):
         self.port = None

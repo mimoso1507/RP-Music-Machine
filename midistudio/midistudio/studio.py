@@ -780,6 +780,10 @@ class Studio(V21Mixin, ModesMixin):
                 known = self._route_once(known)
             except Exception:
                 log.exception("Error enrutando MIDI")
+            try:
+                self.panel30.latido()           # 0.34.0: «lista para tocar» al panel por el UART
+            except Exception:
+                log.exception("Error avisando al panel")
             time.sleep(0.5)
 
     def _route_once(self, known):

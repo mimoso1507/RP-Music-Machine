@@ -1,5 +1,18 @@
 # Cambios
 
+## 0.34.0
+**Se instala con Ajustes → Actualizar.** Va con el firmware **v10.2** del panel de 30 teclas (`docs/pico/`, solo la
+Pico de abajo: `Pico1_panel_v10.2.uf2`). Trae también lo de la 0.33.1 (buffer de audio y arranque más rápido).
+
+- **Señal de «ya puedes tocar»:** cuando FluidSynth arrancó con el SoundFont y el panel del UART está conectado a él,
+  la RP se lo dice al panel cada 2 s (CC 118 por el GPIO14) y **los 8 LEDs de abajo parpadean en blanco 5 s**, al
+  máximo de brillo. Vuelve a salir si el panel o la RP se reconectan.
+- **Señal de «ya puedes quitar la corriente»:** en el último paso del apagado (discos ya desmontados), el script
+  `rp-panel-apagada` le manda al panel CC 119 por el UART y **las 8 luces de arriba parpadean en rojo** hasta que
+  quites la corriente. Al reiniciar no sale.
+- **Manual:** la sección del panel de 30 teclas ahora describe la versión cajón: conexión por UART, barra de 5
+  botones, luces y señales, APAGAR 10 s y canal 10 de inicio (antes hablaba de la v9.1 con pedales y USB).
+
 ## 0.33.1
 **Se instala con Ajustes → Actualizar.**
 

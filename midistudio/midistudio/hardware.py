@@ -599,7 +599,7 @@ def uart_lines(config_path=None, cmdline_path="/proc/cmdline", serial_path="/dev
         out.append(f"⚠ Panel por UART ({name or '?'}): no pude leer cuántos bytes llegaron.")
     elif rx == 0:
         out.append(f"⚠ Panel por UART ({name}): la RP no ha recibido nada por el GPIO15 (pin 10). Revisa GP22 de la "
-                   "Pico 1 → GPIO15, GND común y que la Pico 1 tenga el firmware v10.1; luego toca unas teclas.")
+                   "Pico 1 → GPIO15, GND común y que la Pico 1 tenga el firmware v10.1 o más nuevo; luego toca unas teclas.")
     else:
         out.append(f"✔ Panel por UART ({name}): llegaron {rx} bytes por el GPIO15.")
     return out

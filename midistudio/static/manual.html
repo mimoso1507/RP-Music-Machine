@@ -65,16 +65,38 @@ code{background:#171a5a;padding:1px 5px;border-radius:4px;font-size:12.5px}
 <div class="box">Sin pantalla en el HDMI, todo queda en la pantallita. El tema de colores se elige en Ajustes → Pantallita y HDMI. <b>HDMI ligero (0.29.0):</b> la salida HDMI va a 640 × 480 y copia la pantallita al doble, así casi no gasta a la RP.</div></article>
 </section>
 
-<section id="panel-30"><h2>Panel de 30 teclas (firmware v9.1, botón Config)</h2>
-<p class="lead">Las dos Pico van unidas: la Pico 2 manda sus teclas por UART a la Pico 1, y la Pico 1 va por un solo USB a la RP («RP-PANEL-30»). Todo se maneja con <b>Config</b>: mantenlo apretado y toca una tecla.</p>
+<section id="panel-30"><h2>Panel de 30 teclas (firmware v10.2, versión cajón)</h2>
+<p class="lead">La RP va escondida dentro de la caja del panel. Las dos Pico van unidas: la Pico 2 (teclas de arriba y barra de 5 botones) manda todo por UART a la Pico 1, y la Pico 1 le pasa el MIDI a la RP por <b>UART</b> (sin el USB de datos). El panel siempre empieza en el canal 10. Todo se maneja con <b>CONFIG</b>: mantenlo apretado y toca una tecla.</p>
 <article><h3>Instalar el firmware</h3><ol>
-<li>En la microSD (unidad bootfs) está la carpeta <code>pico-firmware</code> con <code>Pico1_panel_v9.1.uf2</code> y <code>Pico2_panel_v9.1.uf2</code>. La v9.1 solo cambia la Pico 1 (la Pico 2 puede quedarse con la v9.0).</li>
-<li>Mantén BOOTSEL de la Pico y conéctala a la PC: aparece el disco RPI-RP2. Arrastra el .uf2 que le toca (Pico1 = la de abajo, con Config, pedales, LED y zumbador).</li>
-<li>Conecta la Pico 1 al hub de la RP. La Pico 2 se alimenta de la Pico 1 (VSYS y GND) y se une por GP26 → GP28 y GP27 → GP27.</li></ol>
+<li>Solo se graba la <b>Pico 1</b>: <code>Pico1_panel_v10.2.uf2</code>. La Pico 2 se queda con la v9.8 (<code>Pico2_panel_v9.9.uf2</code> es idéntica).</li>
+<li>Mantén BOOTSEL de la Pico 1 y conéctala a la PC: aparece el disco RPI-RP2. Arrastra el .uf2; el disco se cierra solo.</li>
+<li>La v10.2 va con RP MIDI Studio <b>0.34.0</b> o más nueva (las luces de «lista» y «apagada» las manda la RP).</li></ol>
+<div class="scroll"><table><tr><th>Pico 1</th><th>RP Zero 2 W</th></tr>
+<tr><td>GP22 (TX)</td><td>GPIO15 (RX): todo el MIDI del panel, también APAGAR y el volumen (canal 16)</td></tr>
+<tr><td>GP18 (RX)</td><td>GPIO14 (TX): luces y avisos de la RP (modo, metrónomo, Estilos, «lista», «apagada»)</td></tr>
+<tr><td>GND</td><td>GND</td></tr>
+<tr><td>VSYS</td><td>5 V de la fuente (el panel no se alimenta del USB)</td></tr></table></div>
+<p>El USB de la Pico 1 <b>no</b> va al hub de la RP (cada nota llegaría dos veces). Sí puedes conectarlo a una PC o al celular: sale el mismo MIDI a la vez. Después de actualizar la RP, apágala y enciéndela una vez.</p>
 <div class="scroll"><table><tr><th>Pico 1</th><th>Uso</th></tr>
-<tr><td>GP0–GP14</td><td>teclas 1–15 (cada una a GND)</td></tr><tr><td>GP19</td><td>Config</td></tr>
-<tr><td>GP18 / GP20 / GP21</td><td>pedales 1 / 2 / 3</td></tr><tr><td>GP16</td><td>LED WS2812B (5 V en VBUS)</td></tr>
-<tr><td>GP17</td><td>zumbador activo (roja al GP17, negra a GND)</td></tr><tr><td>GP27 / GP28</td><td>TX / RX con la Pico 2</td></tr></table></div></article>
+<tr><td>GP0–GP14</td><td>teclas 1–15</td></tr>
+<tr><td>GP19 / GP20 / GP21 / GP26</td><td>teclas 17 / 28 / 29 / 30 (pasadas desde la Pico 2)</td></tr>
+<tr><td>GP15</td><td>GIRAR</td></tr><tr><td>GP16</td><td>16 LEDs WS2812B (330 Ω en DIN, 1000 µF en 5 V)</td></tr>
+<tr><td>GP17</td><td>zumbador activo</td></tr><tr><td>GP27 / GP28</td><td>TX / RX con la Pico 2</td></tr></table></div>
+<div class="scroll"><table><tr><th>Barra de 5 botones (Pico 2)</th><th>Qué hace</th></tr>
+<tr><td>TEMA (GP28)</td><td>Solo = siguiente tema de los 8 LEDs de abajo. TEMA + tecla 1–30 = ese tema (1–10 fijos, 11–30 mezclas y animaciones; 14 = «al tocar»).</td></tr>
+<tr><td>GP21 (antes BATOCERA)</td><td>Sin función (4 pitidos). Se puede pasar a GIRAR (Pico 1 GP15) sin cambiar el firmware.</td></tr>
+<tr><td>CONFIG (GP17)</td><td>Mantener + tecla = función (mapa abajo).</td></tr>
+<tr><td>METRÓNOMO (GP15)</td><td>Prende o apaga las luces del metrónomo.</td></tr>
+<tr><td>APAGAR (GP19)</td><td>Mantener 10 s = apagado seguro de la RP (pita cada segundo; soltar antes cancela).</td></tr></table></div></article>
+<article><h3>Luces y señales</h3><div class="scroll"><table><tr><th>Luz</th><th>Qué dice</th></tr>
+<tr><td><b>8 de abajo parpadean en blanco (5 s)</b></td><td>La RP está lista para sonar: FluidSynth arrancó con el SoundFont y el panel está conectado a él. Ya puedes tocar. Sale al encender, y otra vez si el panel o la RP se reconectan.</td></tr>
+<tr><td>8 de abajo se llenan</td><td>La RP recibió la orden de APAGAR.</td></tr>
+<tr><td><b>8 de arriba parpadean en rojo</b></td><td>La RP terminó de apagarse: ya puedes quitar la corriente. Siguen parpadeando hasta que la quites (el panel necesita sus 5 V para mostrarlo).</td></tr>
+<tr><td>Tira del metrónomo (4)</td><td>El tiempo del compás: el 1 en rojo, los demás en verde.</td></tr>
+<tr><td>AVISO</td><td>Verde normal · azul CONFIG · amarillo esperando opción · rojo grabando acorde · rojo rápido al APAGAR · morado bloqueo · cian Estilos · naranja canal 10 · naranja parpadeando = la Pico 2 no contesta.</td></tr>
+<tr><td>MUSICAL</td><td>Color del modo de la RP: verde Sintetizador, naranja Estilos, rojo Looper, amarillo Sampler, rosa Multipistas.</td></tr>
+<tr><td>8 de abajo (normal)</td><td>El tema elegido con TEMA.</td></tr></table></div>
+<p>Las dos señales de la RP (blanco y rojo) salen al máximo de brillo aunque los LEDs estén apagados con Config.</p></article>
 <article><h3>Mapa de Config</h3><img loading="lazy" src="/static/manual/panel-30-config.png" alt="Mapa de funciones con Config y baterías">
 <div class="scroll"><table><tr><th>Fila</th><th>col 1</th><th>col 2</th><th>col 3</th><th>col 4</th><th>col 5</th><th>col 6</th></tr>
 <tr><td>5 (arriba)</td><td>LED</td><td>Zumbador</td><td>Fuerza −</td><td>Fuerza +</td><td>Humanizar</td><td>Bloqueo</td></tr>
@@ -86,20 +108,18 @@ code{background:#171a5a;padding:1px 5px;border-radius:4px;font-size:12.5px}
 <article><h3>Guía ilustrada</h3><img loading="lazy" src="/static/manual/guia-panel-30.png" alt="Guía ilustrada del panel de 30 teclas"></article>
 <article><h3>Detalles</h3><table><tr><th>Función</th><th>Cómo es</th></tr>
 <tr><td>Pánico</td><td>Dos toques rápidos de Config.</td></tr>
-<tr><td>Apagar la RP</td><td>Config solo 10 s (pitidos desde el segundo 7, LED rojo) y un toque más para confirmar.</td></tr>
+<tr><td>Apagar la RP</td><td>APAGAR 10 s (pita cada segundo; soltar antes cancela). Cuando la RP termina, las 8 luces de arriba parpadean en rojo.</td></tr>
 <tr><td>Split</td><td>1 = 1/2 · 2 = 3/4 · 3 = 5/6 · 4 = 7/8 · 5 = 9/1 · 6 = 11/12 · 7 = 13/14 · 8 = 15/16 (impar a la izquierda). 9 = batería a la izquierda + tu canal; 10 = tu canal + batería a la derecha. La misma tecla otra vez lo quita. Corte físico de 3 + 3 columnas.</td></tr>
 <tr><td>Octava y transposición</td><td>Sin split, las de cualquier lado mueven todo el panel; con split, solo su mitad.</td></tr>
-<tr><td>Acordes</td><td>30 por canal (480) + los 3 pedales, hasta 4 notas, guardados en la Pico. Grabar → destino → notas; se guarda al llegar a 4 o al tocar otra vez el destino. Destino dos veces sin notas = borrar ese acorde. Config + Grabar 5 s = borrar los del canal. En el canal 10, un acorde son golpes juntos.</td></tr>
+<tr><td>Acordes</td><td>30 por canal (480), hasta 4 notas, guardados en la Pico. Grabar → destino → notas; se guarda al llegar a 4 o al tocar otra vez el destino. Destino dos veces sin notas = borrar ese acorde. Config + Grabar 5 s = borrar los del canal. En el canal 10, un acorde son golpes juntos.</td></tr>
 <tr><td>Escalas</td><td>30: cromática, mayor, menores (natural, armónica, melódica), pentatónicas, blues, modos griegos, flamenca, árabe, húngara, persa, japonesas, china, pelog, tonos enteros, disminuidas, bebop, lidia dominante, alterada y hexatónica.</td></tr>
 <tr><td>Canal 10</td><td>30 percusiones en todo el panel (latinas incluidas); en split, 15 en su mitad.</td></tr>
 <tr><td>Sustain</td><td>De 0 a 10 s en pasos de 0,4 s; se desvanece desde que sueltas la última tecla.</td></tr>
 <tr><td>Rasgueo / Arpegiador</td><td>Rasgueo 1 = apagado, 2–5 = 10/20/40/80 ms. Arpegiador 1 = apagado, 2–6 = negras, corcheas, semicorcheas y tresillos, al tempo de la RP.</td></tr>
-<tr><td>Pedales</td><td>El 1 es sustain de fábrica. Config + pedal + tecla de función le pone esa función. Con un acorde grabado, el pedal toca el acorde.</td></tr>
 <tr><td>Memorias</td><td>16, con canal, escala, octavas, transposición, sustain, giro, acorde, split, layer, fuerza, rasgueo y arpegiador.</td></tr>
 <tr><td>Estilos</td><td>Con «Solo acordes» encendido, las teclas no suenan: cada una pone su acorde del mapa (Estilos → Solo acordes).</td></tr>
-<tr><td>LED</td><td>Verde normal · azul Config · amarillo esperando opción · rojo grabando o apagado · morado bloqueo · cian Estilos · naranja canal 10 · naranja parpadeando = la Pico 2 no contesta.</td></tr>
 <tr><td>Zumbador</td><td>1 pitido hecho · 2 guardado o apagado · 3 pánico o máximo · 4 no se puede · largo = confirmado.</td></tr>
-<tr><td>Canal pedido por el equipo (v9.1)</td><td>El cartucho conectado puede pedir un canal al conectarse. El cartucho ESP32 pide el canal 10 (batería); con Config + Canal lo cambias cuando quieras. Es temporal: no se guarda y al quitar el cartucho vuelve tu canal.</td></tr></table></article>
+<tr><td>Canal</td><td>Siempre empieza en el canal 10 (batería). Config + Canal lo cambia mientras esté encendido.</td></tr></table></article>
 </section>
 
 <section id="cartucho-esp32"><h2>Cartucho ESP32 (sobre todo batería)</h2>

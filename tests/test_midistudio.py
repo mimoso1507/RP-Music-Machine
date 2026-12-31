@@ -965,3 +965,40 @@ def test_arranque_por_tramos():
     assert out == ["ℹ Arranque por tramos: Linux kernel 3.112 s + servicios 12.345 s · programa arrancó 9.4 s · "
                    "programa cargado 12.1 s · tarjeta vista 13.0 s · FluidSynth listo 19.9 s · instrumentos cargados 21.2 s."]
     assert boot_lines(SimpleNamespace(boot_times={}), analyze="") == []
+
+
+def test_panel_uart_aviso_lista_cada_2_s(studio, monkeypatch, tmp_path):
+    """0.34.0: con FluidSynth listo (SoundFont cargado) y el panel del UART conectado a él, la RP manda CC 118 = 127
+    por el UART cada 2 s; sin SoundFont o sin el panel, nada."""
+    from midistudio import panel30
+    tty = tmp_path / "tty"
+    tty.write_bytes(b"")
+    p = studio.panel30
+    monkeypatch.setattr(p, "UART_TTY", str(tty))
+    monkeypatch.setattr(studio.synth, "running", lambda: True)
+    monkeypatch.setattr(studio.synth, "sf_ids", {})
+    studio.midi_devices = [{"name": panel30.UART_NAME, "to_synth": True}]
+    p.latido_t = -10
+    assert not p.latido(now=0)                          # sin SoundFont: no está lista
+    studio.synth.sf_ids = {"/x.sf2": 1}
+    assert p.latido(now=3)
+    assert tty.read_bytes() == bytes([0xBF, 118, 127])
+    tty.write_bytes(b"")
+    assert not p.latido(now=4)                          # menos de 2 s después: no repite
+    assert tty.read_bytes() == b""
+    assert p.latido(now=5.1)
+    studio.midi_devices = [{"name": panel30.UART_NAME, "to_synth": False}]
+    assert not p.latido(now=8)
+
+
+def test_aviso_de_apagado_terminado_al_panel(tmp_path):
+    """0.34.0: el script del último paso del apagado manda CC 119 = 127 (canal 16) solo al apagar, no al reiniciar."""
+    import os, subprocess
+    s = os.path.join(os.path.dirname(__file__), "..", "rootfs", "usr", "lib", "systemd", "system-shutdown",
+                     "rp-panel-apagada")
+    assert os.access(s, os.X_OK)
+    txt = open(s).read()
+    assert "\\277\\167\\177" in txt and "poweroff|halt" in txt
+    out = subprocess.run(["sh", "-c", "printf '\\277\\167\\177'"], capture_output=True).stdout
+    assert out == bytes([0xBF, 119, 127])
+    assert subprocess.run(["sh", s, "reboot"]).returncode == 0
