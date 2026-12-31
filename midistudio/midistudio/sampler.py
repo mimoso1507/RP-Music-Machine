@@ -12,7 +12,7 @@ import shutil
 import threading
 import time
 
-import numpy as np
+from .lazynp import np
 
 from . import audioio, sf2
 from .midifile import safe_base

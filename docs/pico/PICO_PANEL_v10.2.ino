@@ -1,5 +1,12 @@
 // ============================================================================
-// Panel de 30 teclas v10.1: UN solo .ino para las dos Pico. Panel independiente (sin cartucho).
+// Panel de 30 teclas v10.2: UN solo .ino para las dos Pico. Panel independiente (sin cartucho).
+// v10.2 (va con RP MIDI Studio 0.34.0): dos señales de la RP por el UART (GP18), al máximo de brillo:
+//        - CC 118 (canal 16, cada 2 s mientras la RP está lista para sonar): cuando empieza a llegar, los 8 LEDs de
+//          abajo parpadean en blanco 5 s = ya se puede tocar. Si deja de llegar 6 s, la próxima vez vuelve a avisar.
+//        - CC 119 (último paso del apagado de la RP): las 8 luces de arriba (tira del metrónomo + tira de estado)
+//          parpadean en rojo hasta quitar la corriente o hasta que la RP vuelva a encender.
+//        - El botón de la Pico 2 GP21 (el antiguo BATOCERA) ahora es GIRAR, igual que el de la Pico 1 GP15
+//          (con CONFIG = 2 jugadores). La Pico 2 no cambia: sigue con la v9.8.
 // v10.1: enlace con la RP por UART (115200 baudios, GND común): GP22 (TX) -> GPIO15 (RX, pin 10) de la RP con TODO
 //        el MIDI, también el canal 16 (APAGAR, volumen); GP18 (RX) <- GPIO14 (TX, pin 8) de la RP con las luces y
 //        avisos (modo, barra, tempo, Estilos). Se quita el pedal (GP18). Por USB sigue saliendo igual (PC/celular).
@@ -369,6 +376,12 @@ bool tema_uso = false;                      // se usó TEMA + tecla (al soltar T
 bool tecla_ignorar[N_KEYS];                 // tecla usada con TEMA: al soltarla no hace nada
 uint8_t toque_v[8];                         // tema «al tocar»: brillo de cada LED de abajo (baja solo)
 uint16_t toque_h[8];                        // y su color
+// v10.2: señales de la RP
+bool rp_lista = false;                      // llega el CC 118 de la RP (lista para sonar)
+unsigned long rp_lista_t = 0;               // último CC 118
+unsigned long blanco_t = 0;                 // cuándo empezó el parpadeo blanco de abajo (0 = nada)
+bool rp_apagada = false;                    // llegó el CC 119: la RP ya se apagó
+const unsigned long BLANCO_MS = 5000, LISTA_PERDIDA_MS = 6000;
 
 // ---------------------------------------------------------------- avisos: LED y zumbador
 unsigned long beep_fin = 0;
@@ -508,6 +521,12 @@ void toque(int k) {
     }
 }
 
+// v10.2: color sin el brillo general (NEO_GRB: verde, rojo, azul en el búfer)
+void pixel_crudo(int i, uint8_t r, uint8_t g, uint8_t b) {
+    uint8_t *p = led.getPixels() + i * 3;
+    p[0] = g; p[1] = r; p[2] = b;
+}
+
 void pintar_led(unsigned long now) {
     static unsigned long ultimo = 0;
     if (now - ultimo < 40) return;
@@ -548,6 +567,18 @@ void pintar_led(unsigned long now) {
     led.setPixelColor(led_modo(LM_MANDO), (aj.led_on && sistema == SIS_MANDO) ? led.Color(0, 60, 255) : 0);
     led.setPixelColor(led_modo(LM_BATOCERA), (aj.led_on && sistema == SIS_BATOCERA) ? led.Color(170, 0, 255) : 0);
     pintar_abajo(now);
+    // v10.2: señales de la RP al máximo de brillo (por encima del brillo general y de LED on/off). Se escriben
+    // directo en el búfer, que ya guarda los colores con el brillo general (setBrightness) aplicado.
+    if (rp_lista && now - rp_lista_t > LISTA_PERDIDA_MS) rp_lista = false;      // la RP se calló
+    if (blanco_t && now - blanco_t > BLANCO_MS) blanco_t = 0;
+    bool destello = (now / 250) % 2;
+    if (blanco_t)
+        for (int i = 0; i < N_ABAJO; i++) pixel_crudo(LED_ABAJO + i, destello ? 255 : 0, destello ? 255 : 0, destello ? 255 : 0);
+    if (rp_apagada)
+        for (int i = 0; i < 4; i++) {
+            pixel_crudo(led_beat(i), destello ? 255 : 0, 0, 0);
+            pixel_crudo(led_modo(i), destello ? 255 : 0, 0, 0);
+        }
     led.show();
 }
 
@@ -1223,6 +1254,16 @@ void midi_entrante(Lector &L, uint8_t b, bool de_esp) {
         else if (L.d[0] == 112) {
             float t = ((msb << 7) | L.d[1]) / 10.0;
             if (t >= 20 && t <= 400) tempo = t;
+        } else if (L.d[0] == 118 && L.d[1] >= 64) {     // v10.2: la RP está lista para sonar (cada 2 s)
+            unsigned long t = millis();
+            if (!rp_lista) blanco_t = t ? t : 1;        // empezó a llegar: parpadeo blanco abajo
+            rp_lista = true;
+            rp_lista_t = t;
+            rp_apagada = false;
+        } else if (L.d[0] == 119 && L.d[1] >= 64) {     // v10.2: la RP terminó de apagarse
+            rp_apagada = true;
+            rp_lista = false;
+            blanco_t = 0;
         } else if (L.d[0] == 116) {                     // v9.4: modo de la RP (color del LED MUSICAL)
             modo_rp = L.d[1] < 5 ? L.d[1] : 0;
         } else if (L.d[0] == 115) {                     // v9.3: progreso de la instalación (0-100, 120 bien, 121 falló, 127 nada)
@@ -1342,9 +1383,12 @@ void extra_cambio(int i, bool abajo) {
                 a_pico2(0xE2, 0);                      // la Pico 2 olvida el BATOCERA del encendido
                 orden_batocera(BOTON_REINICIAR);       // Batocera se reinicia (y vuelve a RP MIDI Studio)
                 avisar(led.Color(170, 0, 255), 3);
+            } else if (sistema != SIS_MUSICAL) {
+                pitido(4);
+            } else if (config_abajo) {                 // v10.2: el botón de la Pico 2 GP21 hace de GIRAR
+                config_uso = true; dos_jugadores();
             } else {
-                if (config_abajo) config_uso = true;
-                pitido(4);                             // v9.9: sin Batocera ni modo mando
+                girar();
             }
             break;
     }

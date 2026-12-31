@@ -540,6 +540,16 @@ function renderSettings() {
   const buf = `${CFG.audio.period}x${CFG.audio.periods}`;
   if (![...$("#audio-buffer").options].some((o) => o.value === buf)) $("#audio-buffer").append(el("option", { value: buf }, buf));
   $("#audio-buffer").value = buf;
+  // 0.33.1: el buffer y la frecuencia que de verdad usa el sinte (la RP los sube sola si la tarjeta no abre o se traba)
+  const r = CFG.audio_real;
+  const real = $("#audio-real");
+  if (real) {
+    if (r && r.auto) {
+      const ms = (r.period * r.periods / r.rate * 1000).toFixed(1);
+      real.textContent = `En uso ahora: ${r.period} × ${r.periods} a ${r.rate} Hz (${ms} ms). La RP lo cambió sola porque la tarjeta no abría o se trababa; pulsa «Guardar ajustes» para volver a intentar con el tuyo.`;
+      real.hidden = false;
+    } else real.hidden = true;
+  }
   $("#audio-poly").value = CFG.audio.polyphony;
   $("#audio-cores").value = String(CFG.audio.cpu_cores);
   $("#wifi-ssid").value = CFG.wifi.ssid;

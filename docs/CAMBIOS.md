@@ -1,5 +1,35 @@
 # Cambios
 
+## 0.34.0
+**Se instala con Ajustes → Actualizar.** Va con el firmware **v10.2** del panel de 30 teclas (`docs/pico/`, solo la
+Pico de abajo: `Pico1_panel_v10.2.uf2`). Trae también lo de la 0.33.1 (buffer de audio y arranque más rápido).
+
+- **Señal de «ya puedes tocar»:** cuando FluidSynth arrancó con el SoundFont y el panel del UART está conectado a él,
+  la RP se lo dice al panel cada 2 s (CC 118 por el GPIO14) y **los 8 LEDs de abajo parpadean en blanco 5 s**, al
+  máximo de brillo. Vuelve a salir si el panel o la RP se reconectan.
+- **Señal de «ya puedes quitar la corriente»:** en el último paso del apagado (discos ya desmontados), el script
+  `rp-panel-apagada` le manda al panel CC 119 por el UART y **las 8 luces de arriba parpadean en rojo** hasta que
+  quites la corriente. Al reiniciar no sale.
+- **Botón GIRAR en la barra:** con el firmware v10.2, el botón de la Pico 2 GP21 (el antiguo BATOCERA) hace GIRAR
+  (con CONFIG = 2 jugadores), sin soldar nada.
+- **Manual:** la sección del panel de 30 teclas ahora describe la versión cajón: conexión por UART, barra de 5
+  botones, luces y señales, APAGAR 10 s y canal 10 de inicio (antes hablaba de la v9.1 con pedales y USB).
+
+## 0.33.1
+**Se instala con Ajustes → Actualizar.**
+
+- **Diagnóstico del panel por UART:** dice si falta `enable_uart=1`, si falta reiniciar la RP para que se active, si el
+  servicio `rp-uart-midi` y el puerto MIDI virtual están listos, y cuántos bytes llegaron por el GPIO15 (si es 0, el
+  cable GP22 → GPIO15, la tierra o el firmware de la Pico 1). Al final muestra la versión de RP MIDI Studio.
+- **El buffer de audio ya no se queda pegado en 512 × 4 (43 ms de latencia):** si la tarjeta no abría o se trababa,
+  la RP subía el buffer sola y lo recordaba para siempre; guardar Ajustes no lo borraba y lo volvía a recordar para el
+  valor nuevo. Ahora «Guardar ajustes» lo olvida y vuelve a intentar con el que elegiste, y Ajustes → Audio avisa en
+  naranja cuando la RP está usando otro buffer o frecuencia, con los milisegundos.
+- **Arranque más rápido:** numpy (solo lo usan Looper, Sampler, Multipistas y WAV) se carga al usarlo y no al encender,
+  y el servicio que apaga los LEDs del metrónomo ya no hace esperar al programa.
+- **Diagnóstico «Arranque por tramos»:** cuánto tarda Linux (kernel y servicios) y a qué segundo arranca el programa,
+  termina de cargarse, ve la tarjeta, FluidSynth queda listo y se cargan los instrumentos.
+
 ## 0.33.0
 **Se instala con Ajustes → Actualizar y después hay que apagar y encender la RP una vez** (el cambio del UART se
 aplica al arrancar). Va con el firmware **v10.1** del panel de 30 teclas (`docs/pico/`, solo la Pico de abajo).

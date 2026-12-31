@@ -19,7 +19,7 @@ import threading
 import time
 import zipfile
 
-import numpy as np
+from .lazynp import np
 
 from . import audioio, sf2
 from .midifile import event_bytes, read_smf, safe_base, write_smf

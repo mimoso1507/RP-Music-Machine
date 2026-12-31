@@ -20,6 +20,8 @@ from .studio import ACTIONS, ACTIONS_WITH_CHANNEL, SLIDER_TARGETS, clamp
 from .styles import QUANTIZE
 from .ui import MODES
 
+log = logging.getLogger("web")
+
 STATIC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static")
 SF_EXT = (".sf2", ".sf3")
 
@@ -62,6 +64,25 @@ def midi_lines(studio):
     return out
 
 
+def boot_lines(studio, analyze=None):
+    """0.33.1: el arranque por tramos, para saber qué lo retrasa (segundos desde que se encendió la RP)."""
+    t = dict(getattr(studio, "boot_times", None) or {})
+    if not t:
+        return []
+    if analyze is None:
+        _, analyze = hardware.run("systemd-analyze", "time", timeout=5)
+    parts = []
+    m = re.search(r"Startup finished in (.*?) = ", analyze or "")
+    if m:
+        parts.append("Linux " + re.sub(r"([\d.]+)s \((\w+)\)", r"\2 \1 s", m.group(1)).replace("userspace", "servicios"))
+    names = [("programa", "programa arrancó"), ("importado", "programa cargado"), ("tarjeta", "tarjeta vista"),
+             ("fluidsynth", "FluidSynth listo"), ("sonidos", "instrumentos cargados")]
+    if getattr(studio, "first_sound_s", None):
+        t.setdefault("fluidsynth", studio.first_sound_s)
+    parts += [f"{label} {t[k]:.1f} s" for k, label in names if t.get(k)]
+    return ["ℹ Arranque por tramos: " + " · ".join(parts) + "."] if parts else []
+
+
 def system_lines(studio):
     """Líneas del Diagnóstico: botón de encendido, pantallita, Bluetooth, Wi-Fi, temperatura y espacio."""
     import os
@@ -71,6 +92,7 @@ def system_lines(studio):
     secs = getattr(studio, "first_sound_s", None)
     if secs:
         out.append(f"✔ Arranque: el sonido quedó listo a los {secs} s de encender la RP.")
+    out += boot_lines(studio)
     found = getattr(studio, "power_button_found", None)
     presses = getattr(studio, "power_presses", 0)
     if found is False:
@@ -572,11 +594,17 @@ def create_app(studio):
     # --- estado ----------------------------------------------------------
     @app.get("/api/diagnostico")
     def diagnostico():
+        from . import __version__
         d = hardware.diagnose()
         d["resumen"] += midi_lines(studio)
+        try:
+            d["resumen"] += hardware.uart_lines()
+        except Exception:
+            log.exception("Diagnóstico del UART")
         d["resumen"] += audio_lines(studio)
         d["resumen"] += metro4_lines(cfg["metro4"].get("enabled"), studio.metro4.view())
         d["resumen"] += system_lines(studio)
+        d["resumen"].append(f"ℹ Versión de RP MIDI Studio: {__version__}")
         return jsonify(d)
 
     @app.post("/api/probar_sonido")
@@ -688,6 +716,12 @@ def create_app(studio):
         d = dict(cfg.data)
         d["profile"] = cfg.profile
         d["wifi"] = dict(d["wifi"], password="", client_password="")      # no se mandan las claves
+        bo, ro = getattr(studio.synth, "buf_override", None), getattr(studio.synth, "rate_override", None)
+        bo = bo if isinstance(bo, (tuple, list)) else None
+        ro = ro if isinstance(ro, int) else None
+        d["audio_real"] = {"period": bo[0] if bo else cfg["audio"]["period"],
+                           "periods": bo[1] if bo else cfg["audio"]["periods"],
+                           "rate": ro or cfg["audio"]["rate"], "auto": bool(bo or ro)}
         return jsonify(config=d, actions=ACTIONS, actions_with_channel=ACTIONS_WITH_CHANNEL,
                        cards=hardware.sound_cards(), soundfonts=list_sf())
 
@@ -1581,6 +1615,16 @@ def create_app(studio):
                 a["card_volume"] = int(num(n["card_volume"], 0, 100, int))
                 if studio.card:
                     hardware.set_card_volume(studio.card["num"], a["card_volume"])
+            # 0.33.1: si la RP había subido el buffer sola (512 x 4 cuando la tarjeta no abría o se trababa), ese buffer
+            # temporal se quedaba para siempre: guardar Ajustes no lo borraba y se volvía a recordar para el valor
+            # nuevo. Ahora guardar el audio lo olvida y se empieza otra vez con el que elegiste.
+            if restart or studio.synth.buf_override or a.get("card_buf"):
+                if studio.synth.buf_override:
+                    log.info("Ajustes de audio: olvido el buffer temporal %s", studio.synth.buf_override)
+                studio.synth.buf_override = None
+                studio.start_fails = 0
+                a["card_buf"] = {}
+                restart = True
             if restart:
                 studio.restart_wanted = True
         if "wifi" in b:

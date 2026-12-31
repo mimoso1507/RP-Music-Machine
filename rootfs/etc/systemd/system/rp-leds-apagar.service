@@ -2,7 +2,8 @@
 Description=RP MIDI Studio: apaga los LEDs del metrónomo al encender y al apagar (si no, se quedan prendidos con la RP apagada)
 DefaultDependencies=no
 After=local-fs.target
-Before=midistudio.service shutdown.target
+# 0.33.1: ya no hace esperar al programa (corre a la par al encender)
+Before=shutdown.target
 Conflicts=shutdown.target
 
 [Service]

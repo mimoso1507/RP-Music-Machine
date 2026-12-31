@@ -210,6 +210,15 @@ def test_web_api(studio, monkeypatch):
     assert c.put("/api/soundfonts/subir?name=x.txt", data=b"1").status_code == 400
     assert c.delete("/api/soundfonts/GeneralUser-GS.sf2").status_code == 400
     assert c.post("/api/settings", json={"wifi": {"password": "corta"}}).status_code == 400
+    # 0.33.1: guardar el audio olvida el buffer que la RP subió sola (antes se quedaba en 512 x 4 para siempre)
+    studio.synth.buf_override = (512, 4)
+    studio.cfg["audio"]["card_buf"] = {"ab13x": {"for": [64, 3], "buf": [512, 4]}}
+    real = c.get("/api/config").get_json()["config"]["audio_real"]
+    assert real["period"] == 512 and real["periods"] == 4 and real["auto"]
+    studio.restart_wanted = False
+    assert c.post("/api/settings", json={"audio": {"period": 64, "periods": 3}}).get_json()["ok"]
+    assert studio.synth.buf_override is None and studio.cfg["audio"]["card_buf"] == {} and studio.restart_wanted
+    assert not c.get("/api/config").get_json()["config"]["audio_real"]["auto"]
     assert safe_name("../../etc/passwd.sf2") == "passwd.sf2"
     assert c.get("/api/status").get_json()["mode"] in ("config", "live")
     from midistudio import __version__
@@ -923,3 +932,73 @@ def test_panel_por_uart_va_directo_al_sinte_y_apaga(studio, monkeypatch):
     assert studio.panel30.uart_on() and studio.panel30.cc(116, 2)
     assert open(tty, "rb").read() == bytes([0xBF, 116, 2])
     os.unlink(tty)
+
+
+def test_diagnostico_del_panel_por_uart(tmp_path):
+    from midistudio import hardware
+    cfg, cmd, drv, ser = tmp_path / "config.txt", tmp_path / "cmdline", tmp_path / "serial", tmp_path / "ttyS0"
+    vm = tmp_path / "PanelUART"
+    cfg.write_text("dtparam=audio=off\n")
+    kw = dict(config_path=str(cfg), cmdline_path=str(cmd), serial_path=str(ser), driver_path=str(drv),
+              virmidi_path=str(vm), service_state="active")
+    assert "falta «enable_uart=1»" in hardware.uart_lines(**kw)[0]
+    cfg.write_text("[all]\nenable_uart=1\n")
+    cmd.write_text("coherent_pool=1M 8250.nr_uarts=0 console=tty1\n")
+    assert "falta reiniciar" in hardware.uart_lines(**kw)[0]
+    cmd.write_text("coherent_pool=1M 8250.nr_uarts=1 console=tty1\n")
+    ser.write_text("")
+    vm.mkdir()
+    drv.write_text("serinfo:1.0 driver revision:\n0: uart:16550 mmio:0x3F215040 irq:29 tx:6 rx:0\n")
+    assert "no ha recibido nada" in hardware.uart_lines(**kw)[-1]
+    drv.write_text("serinfo:1.0 driver revision:\n0: uart:16550 mmio:0x3F215040 irq:29 tx:6 rx:345 RTS|DTR\n")
+    out = hardware.uart_lines(**kw)
+    assert out == ["✔ Panel por UART (ttyS0): llegaron 345 bytes por el GPIO15."]
+    assert any("no está corriendo" in x for x in hardware.uart_lines(**dict(kw, service_state="failed")))
+
+
+def test_arranque_por_tramos():
+    from types import SimpleNamespace
+    from midistudio.web import boot_lines
+    st = SimpleNamespace(boot_times={"programa": 9.4, "importado": 12.1, "tarjeta": 13.0, "sonidos": 21.2},
+                         first_sound_s=19.9)
+    out = boot_lines(st, analyze="Startup finished in 3.112s (kernel) + 12.345s (userspace) = 15.457s\n")
+    assert out == ["ℹ Arranque por tramos: Linux kernel 3.112 s + servicios 12.345 s · programa arrancó 9.4 s · "
+                   "programa cargado 12.1 s · tarjeta vista 13.0 s · FluidSynth listo 19.9 s · instrumentos cargados 21.2 s."]
+    assert boot_lines(SimpleNamespace(boot_times={}), analyze="") == []
+
+
+def test_panel_uart_aviso_lista_cada_2_s(studio, monkeypatch, tmp_path):
+    """0.34.0: con FluidSynth listo (SoundFont cargado) y el panel del UART conectado a él, la RP manda CC 118 = 127
+    por el UART cada 2 s; sin SoundFont o sin el panel, nada."""
+    from midistudio import panel30
+    tty = tmp_path / "tty"
+    tty.write_bytes(b"")
+    p = studio.panel30
+    monkeypatch.setattr(p, "UART_TTY", str(tty))
+    monkeypatch.setattr(studio.synth, "running", lambda: True)
+    monkeypatch.setattr(studio.synth, "sf_ids", {})
+    studio.midi_devices = [{"name": panel30.UART_NAME, "to_synth": True}]
+    p.latido_t = -10
+    assert not p.latido(now=0)                          # sin SoundFont: no está lista
+    studio.synth.sf_ids = {"/x.sf2": 1}
+    assert p.latido(now=3)
+    assert tty.read_bytes() == bytes([0xBF, 118, 127])
+    tty.write_bytes(b"")
+    assert not p.latido(now=4)                          # menos de 2 s después: no repite
+    assert tty.read_bytes() == b""
+    assert p.latido(now=5.1)
+    studio.midi_devices = [{"name": panel30.UART_NAME, "to_synth": False}]
+    assert not p.latido(now=8)
+
+
+def test_aviso_de_apagado_terminado_al_panel(tmp_path):
+    """0.34.0: el script del último paso del apagado manda CC 119 = 127 (canal 16) solo al apagar, no al reiniciar."""
+    import os, subprocess
+    s = os.path.join(os.path.dirname(__file__), "..", "rootfs", "usr", "lib", "systemd", "system-shutdown",
+                     "rp-panel-apagada")
+    assert os.access(s, os.X_OK)
+    txt = open(s).read()
+    assert "\\277\\167\\177" in txt and "poweroff|halt" in txt
+    out = subprocess.run(["sh", "-c", "printf '\\277\\167\\177'"], capture_output=True).stdout
+    assert out == bytes([0xBF, 119, 127])
+    assert subprocess.run(["sh", s, "reboot"]).returncode == 0
