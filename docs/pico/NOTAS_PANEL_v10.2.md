@@ -11,6 +11,9 @@ Dos señales de la RP, al máximo de brillo (aunque los LEDs estén apagados con
   (CC 119 = 127, lo manda en el último paso del apagado): ya se puede quitar la corriente. Siguen hasta quitar la
   corriente o hasta que la RP vuelva a encender. El panel tiene que seguir con sus 5 V para mostrarlo.
 
+**Botón GIRAR en la Pico 2:** el botón de la Pico 2 GP21 (el antiguo BATOCERA) ahora hace GIRAR, igual que el de la
+Pico 1 GP15 (con CONFIG apretado = 2 jugadores). No hay que soldar nada ni grabar la Pico 2.
+
 ## Qué cambió en la v10.1 respecto a la v10.0
 - Enlace con la RP por **UART** (115200 baudios):
   - **GP22 (TX)**: la Pico 1 manda **todo** su MIDI, incluido el canal 16 (APAGAR 10 s, volumen).

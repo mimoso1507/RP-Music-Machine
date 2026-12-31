@@ -3,7 +3,7 @@
 Firmware actual: **v10.2** (`PICO_PANEL_v10.2.ino`): la Pico 1 (`Pico1_panel_v10.2.uf2`) manda su MIDI a la RP
 por **UART** (GP22 → GPIO15 y GPIO14 → GP18, con GND común; sin pedal), sin el USB de datos; las 4 teclas de GPIO dañados de la Pico 2
 se leen en la Pico 1 (v10.0). La Pico 2 sigue con la v9.8 (`Pico2_panel_v9.9.uf2`, idéntica). Barra de 5 botones
-(TEMA GP28, BATOCERA GP21 sin uso, CONFIG GP17, METRÓNOMO GP15, APAGAR GP19 en la Pico 2), 16 LEDs, siempre empieza
+(TEMA GP28, GIRAR GP21 desde la v10.2, CONFIG GP17, METRÓNOMO GP15, APAGAR GP19 en la Pico 2), 16 LEDs, siempre empieza
 en el canal 10. Luces de «RP lista» (8 de abajo en blanco) y «RP apagada» (8 de arriba en rojo) desde la v10.2.
 Cómo se conecta e instala: `NOTAS_PANEL_v10.2.md`.
 

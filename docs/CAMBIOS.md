@@ -10,6 +10,8 @@ Pico de abajo: `Pico1_panel_v10.2.uf2`). Trae también lo de la 0.33.1 (buffer d
 - **Señal de «ya puedes quitar la corriente»:** en el último paso del apagado (discos ya desmontados), el script
   `rp-panel-apagada` le manda al panel CC 119 por el UART y **las 8 luces de arriba parpadean en rojo** hasta que
   quites la corriente. Al reiniciar no sale.
+- **Botón GIRAR en la barra:** con el firmware v10.2, el botón de la Pico 2 GP21 (el antiguo BATOCERA) hace GIRAR
+  (con CONFIG = 2 jugadores), sin soldar nada.
 - **Manual:** la sección del panel de 30 teclas ahora describe la versión cajón: conexión por UART, barra de 5
   botones, luces y señales, APAGAR 10 s y canal 10 de inicio (antes hablaba de la v9.1 con pedales y USB).
 

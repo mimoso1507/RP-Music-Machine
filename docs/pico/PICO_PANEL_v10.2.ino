@@ -5,6 +5,8 @@
 //          abajo parpadean en blanco 5 s = ya se puede tocar. Si deja de llegar 6 s, la próxima vez vuelve a avisar.
 //        - CC 119 (último paso del apagado de la RP): las 8 luces de arriba (tira del metrónomo + tira de estado)
 //          parpadean en rojo hasta quitar la corriente o hasta que la RP vuelva a encender.
+//        - El botón de la Pico 2 GP21 (el antiguo BATOCERA) ahora es GIRAR, igual que el de la Pico 1 GP15
+//          (con CONFIG = 2 jugadores). La Pico 2 no cambia: sigue con la v9.8.
 // v10.1: enlace con la RP por UART (115200 baudios, GND común): GP22 (TX) -> GPIO15 (RX, pin 10) de la RP con TODO
 //        el MIDI, también el canal 16 (APAGAR, volumen); GP18 (RX) <- GPIO14 (TX, pin 8) de la RP con las luces y
 //        avisos (modo, barra, tempo, Estilos). Se quita el pedal (GP18). Por USB sigue saliendo igual (PC/celular).
@@ -1381,9 +1383,12 @@ void extra_cambio(int i, bool abajo) {
                 a_pico2(0xE2, 0);                      // la Pico 2 olvida el BATOCERA del encendido
                 orden_batocera(BOTON_REINICIAR);       // Batocera se reinicia (y vuelve a RP MIDI Studio)
                 avisar(led.Color(170, 0, 255), 3);
+            } else if (sistema != SIS_MUSICAL) {
+                pitido(4);
+            } else if (config_abajo) {                 // v10.2: el botón de la Pico 2 GP21 hace de GIRAR
+                config_uso = true; dos_jugadores();
             } else {
-                if (config_abajo) config_uso = true;
-                pitido(4);                             // v9.9: sin Batocera ni modo mando
+                girar();
             }
             break;
     }
