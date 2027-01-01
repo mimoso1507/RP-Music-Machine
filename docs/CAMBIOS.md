@@ -1,5 +1,27 @@
 # Cambios
 
+## 0.35.0
+**Se instala con Ajustes → Actualizar.** Va con el firmware **v10.3** del panel de 30 teclas (`docs/pico/`, solo la
+Pico de abajo: `Pico1_panel_v10.3.uf2`; la Pico 2 sigue con la v9.8).
+
+- **Subir SoundFonts y estilos desde el celular:** el celular abría la web en su ventanita «Acceder a
+  RP-MIDI-STUDIO», que no abre la lista de archivos. Ahora la RP contesta «conectado» a las pruebas de conexión de
+  Android, iPhone, Windows y Firefox, así que esa ventanita ya no sale y la web se usa en Chrome
+  (http://192.168.4.1). Los botones de subir ya no filtran por tipo (Android escondía los .sf2 y .sty); la RP
+  revisa el archivo al recibirlo. Aviso en Sonidos y Estilos por si la lista no abre.
+- **Piano menos grave con el panel:** la octava más abajo de fábrica (transposición −12, pensada para la Yamaha)
+  hacía sonar muy grave el piano del panel. La primera vez que se conecta un panel se deja en 0 (solo si seguía en
+  −12); después se respeta lo que elijas.
+- **Arranque más rápido:** se apagan más servicios que no se usan (udisks2, console-setup, keyboard-setup,
+  sshswitch, cron).
+- **CONFIG + tecla 6 = siguiente modo** (CC 105): Sintetizador → Estilos → Looper → Sampler → Multipistas → Caja de
+  ritmos, saltando los apagados. El CC 116 manda 5 = Caja de ritmos y el CC 117 nuevo dice si hay algo listo para
+  grabar, grabando o sonando (Looper, Multipistas y Sampler).
+- **Panel v10.3:** tema «al tocar» sin zonas invertidas; TEMA solo = siguiente tema animado y CONFIG + TEMA =
+  siguiente tema fijo; tira del metrónomo con el modo en azul cuando no marca; tira de estado con las señales
+  (CONFIG, grabar acorde, espera, grabar/grabando/sonando); toms del canal 10 al revés en las teclas 8–12.
+- Manual al día.
+
 ## 0.34.0
 **Se instala con Ajustes → Actualizar.** Va con el firmware **v10.2** del panel de 30 teclas (`docs/pico/`, solo la
 Pico de abajo: `Pico1_panel_v10.2.uf2`). Trae también lo de la 0.33.1 (buffer de audio y arranque más rápido).

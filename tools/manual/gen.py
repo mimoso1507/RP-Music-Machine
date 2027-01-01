@@ -76,7 +76,7 @@ TABS = [
    "Pestaña <b>Sonidos</b>.",
    [("Lista", "Cada SoundFont instalado con su tamaño en MB. El de fábrica (GeneralUser GS) no se puede borrar."),
     ("Borrar", "Elimina el SoundFont (pide confirmación)."),
-    ("Subir SoundFont (.sf2 / .sf3)", "Elige un archivo del teléfono o la PC; una barra muestra el avance. Después lo eliges por canal en la pestaña Canales. La imagen de la organeta admite hasta 400 MB por archivo y la completa hasta 600 MB. Con 512 MB de RAM conviene usar SoundFonts de menos de 150 MB; los .sf3 cargan más lento. Desde la 0.29.0 el archivo va directo a la microSD mientras llega: la barra muestra los MB, avisa si no cabe y, si se queda parada 90 s, lo dice.")]),
+    ("Subir SoundFont (.sf2 / .sf3)", "Elige un archivo del teléfono o la PC; una barra muestra el avance. Después lo eliges por canal en la pestaña Canales. La imagen de la organeta admite hasta 400 MB por archivo y la completa hasta 600 MB. Con 512 MB de RAM conviene usar SoundFonts de menos de 150 MB; los .sf3 cargan más lento. Desde la 0.29.0 el archivo va directo a la microSD mientras llega: la barra muestra los MB, avisa si no cabe y, si se queda parada 90 s, lo dice. Desde la 0.35.0 el celular ya no abre la ventanita «Acceder a RP-MIDI-STUDIO» (esa ventanita no deja elegir archivos): abre http://192.168.4.1 en Chrome. El botón ya no filtra por tipo, porque Android escondía los .sf2 y .sty; la RP revisa el archivo al recibirlo.")]),
   ("sonidos-2", "Atajos de Sintetizador",
    "Pestaña <b>Sonidos</b> → «Atajos de Sintetizador» (la última tarjeta).",
    [("Aprender tecla (teclado) / Aprender MIDI (Yamaha u otro)", "Toca la tecla y elige la función. Estos atajos solo valen en el modo Sintetizador. Una función puede tener varios atajos. Una tecla MIDI asignada no suena en ese modo."),
@@ -463,12 +463,12 @@ TOPICS = """
 <div class="box">Sin pantalla en el HDMI, todo queda en la pantallita. El tema de colores se elige en Ajustes → Pantallita y HDMI. <b>HDMI ligero (0.29.0):</b> la salida HDMI va a 640 × 480 y copia la pantallita al doble, así casi no gasta a la RP.</div></article>
 </section>
 
-<section id="panel-30"><h2>Panel de 30 teclas (firmware v10.2, versión cajón)</h2>
+<section id="panel-30"><h2>Panel de 30 teclas (firmware v10.3, versión cajón)</h2>
 <p class="lead">La RP va escondida dentro de la caja del panel. Las dos Pico van unidas: la Pico 2 (teclas de arriba y barra de 5 botones) manda todo por UART a la Pico 1, y la Pico 1 le pasa el MIDI a la RP por <b>UART</b> (sin el USB de datos). El panel siempre empieza en el canal 10. Todo se maneja con <b>CONFIG</b>: mantenlo apretado y toca una tecla.</p>
 <article><h3>Instalar el firmware</h3><ol>
-<li>Solo se graba la <b>Pico 1</b>: <code>Pico1_panel_v10.2.uf2</code>. La Pico 2 se queda con la v9.8 (<code>Pico2_panel_v9.9.uf2</code> es idéntica).</li>
+<li>Solo se graba la <b>Pico 1</b>: <code>Pico1_panel_v10.3.uf2</code>. La Pico 2 se queda con la v9.8 (<code>Pico2_panel_v9.9.uf2</code> es idéntica).</li>
 <li>Mantén BOOTSEL de la Pico 1 y conéctala a la PC: aparece el disco RPI-RP2. Arrastra el .uf2; el disco se cierra solo.</li>
-<li>La v10.2 va con RP MIDI Studio <b>0.34.0</b> o más nueva (las luces de «lista» y «apagada» las manda la RP).</li></ol>
+<li>La v10.3 va con RP MIDI Studio <b>0.35.0</b> o más nueva (las luces de «lista», «apagada», del modo y de grabación las manda la RP).</li></ol>
 <div class="scroll"><table><tr><th>Pico 1</th><th>RP Zero 2 W</th></tr>
 <tr><td>GP22 (TX)</td><td>GPIO15 (RX): todo el MIDI del panel, también APAGAR y el volumen (canal 16)</td></tr>
 <tr><td>GP18 (RX)</td><td>GPIO14 (TX): luces y avisos de la RP (modo, metrónomo, Estilos, «lista», «apagada»)</td></tr>
@@ -481,7 +481,7 @@ TOPICS = """
 <tr><td>GP15</td><td>GIRAR</td></tr><tr><td>GP16</td><td>16 LEDs WS2812B (330 Ω en DIN, 1000 µF en 5 V)</td></tr>
 <tr><td>GP17</td><td>zumbador activo</td></tr><tr><td>GP27 / GP28</td><td>TX / RX con la Pico 2</td></tr></table></div>
 <div class="scroll"><table><tr><th>Barra de 5 botones (Pico 2)</th><th>Qué hace</th></tr>
-<tr><td>TEMA (GP28)</td><td>Solo = siguiente tema de los 8 LEDs de abajo. TEMA + tecla 1–30 = ese tema (1–10 fijos, 11–30 mezclas y animaciones; 14 = «al tocar»).</td></tr>
+<tr><td>TEMA (GP28)</td><td>Solo = siguiente tema <b>animado</b> (11–30). CONFIG + TEMA = siguiente tema <b>fijo</b> (1–10). TEMA + tecla 1–30 = ese tema (14 = «al tocar»: se prenden los LEDs de abajo más cerca de la tecla).</td></tr>
 <tr><td>GIRAR (GP21, el antiguo BATOCERA)</td><td>Gira el panel 90°; con CONFIG apretado = 2 jugadores. Hace lo mismo que el GIRAR de la Pico 1 (GP15).</td></tr>
 <tr><td>CONFIG (GP17)</td><td>Mantener + tecla = función (mapa abajo).</td></tr>
 <tr><td>METRÓNOMO (GP15)</td><td>Prende o apaga las luces del metrónomo.</td></tr>
@@ -490,9 +490,10 @@ TOPICS = """
 <tr><td><b>8 de abajo parpadean en blanco (5 s)</b></td><td>La RP está lista para sonar: FluidSynth arrancó con el SoundFont y el panel está conectado a él. Ya puedes tocar. Sale al encender, y otra vez si el panel o la RP se reconectan.</td></tr>
 <tr><td>8 de abajo se llenan</td><td>La RP recibió la orden de APAGAR.</td></tr>
 <tr><td><b>8 de arriba parpadean en rojo</b></td><td>La RP terminó de apagarse: ya puedes quitar la corriente. Siguen parpadeando hasta que la quites (el panel necesita sus 5 V para mostrarlo).</td></tr>
-<tr><td>Tira del metrónomo (4)</td><td>El tiempo del compás: el 1 en rojo, los demás en verde.</td></tr>
-<tr><td>AVISO</td><td>Verde normal · azul CONFIG · amarillo esperando opción · rojo grabando acorde · rojo rápido al APAGAR · morado bloqueo · cian Estilos · naranja canal 10 · naranja parpadeando = la Pico 2 no contesta.</td></tr>
-<tr><td>MUSICAL</td><td>Color del modo de la RP: verde Sintetizador, naranja Estilos, rojo Looper, amarillo Sampler, rosa Multipistas.</td></tr>
+<tr><td>Tira del metrónomo (4)</td><td>Cuando marca: el tiempo del compás, el 1 en rojo y los demás en verde. Cuando no marca: el modo de la RP en azul: Sintetizador 1 · Estilos 1+2 · Looper 1+2+3 · Sampler 1+3 · Multipistas las 4 · Caja de ritmos 1+4.</td></tr>
+<tr><td>Tira de estado (las 4 juntas)</td><td>Señales mientras duran: verde con parpadeo rápido = CONFIG apretado · morado parpadeando = grabando acorde · naranja = esperando la tecla de la opción · rojo parpadeando = la RP lista para grabar · rojo fijo = grabando · verde fijo = reproduciendo.</td></tr>
+<tr><td>AVISO (sin señal)</td><td>Verde normal · azul CONFIG · amarillo esperando opción · rojo grabando acorde · rojo rápido al APAGAR · morado bloqueo · cian Estilos · naranja canal 10 · naranja parpadeando = la Pico 2 no contesta.</td></tr>
+<tr><td>MUSICAL</td><td>Color del modo de la RP: verde Sintetizador, naranja Estilos, rojo Looper, amarillo Sampler, rosa Multipistas, celeste Caja de ritmos.</td></tr>
 <tr><td>8 de abajo (normal)</td><td>El tema elegido con TEMA.</td></tr></table></div>
 <p>Las dos señales de la RP (blanco y rojo) salen al máximo de brillo aunque los LEDs estén apagados con Config.</p></article>
 <article><h3>Mapa de Config</h3><img loading="lazy" src="/static/manual/panel-30-config.png" alt="Mapa de funciones con Config y baterías">
@@ -501,7 +502,7 @@ TOPICS = """
 <tr><td>4</td><td>Split → 1–10</td><td>Acorde on/off</td><td>Grabar acorde</td><td>Girar</td><td>Guardar → 1–16</td><td>Cargar → 1–16</td></tr>
 <tr><td>3</td><td>Volumen −</td><td>Volumen +</td><td>Sustain −</td><td>Sustain +</td><td>Canal → 1–16</td><td>Escala → 1–30</td></tr>
 <tr><td>2</td><td>Transp. − izq.</td><td>Transp. + izq.</td><td>Rasgueo → 1–5</td><td>Transp. − der.</td><td>Transp. + der.</td><td>Layer → 1–16</td></tr>
-<tr><td>1 (abajo)</td><td>Octava − izq.</td><td>Octava + izq.</td><td>Arpegiador → 1–6</td><td>Octava − der.</td><td>Octava + der.</td><td>(libre)</td></tr></table></div>
+<tr><td>1 (abajo)</td><td>Octava − izq.</td><td>Octava + izq.</td><td>Arpegiador → 1–6</td><td>Octava − der.</td><td>Octava + der.</td><td>Siguiente modo de la RP</td></tr></table></div>
 <p>«→» = dos pasos: Config + función, sueltas las dos y tocas la tecla de la opción (tienes 8 s; un toque de Config cancela). Las teclas se cuentan como notas: la 1 es la de abajo a la izquierda.</p></article>
 <article><h3>Guía ilustrada</h3><img loading="lazy" src="/static/manual/guia-panel-30.png" alt="Guía ilustrada del panel de 30 teclas"></article>
 <article><h3>Detalles</h3><table><tr><th>Función</th><th>Cómo es</th></tr>
@@ -511,7 +512,8 @@ TOPICS = """
 <tr><td>Octava y transposición</td><td>Sin split, las de cualquier lado mueven todo el panel; con split, solo su mitad.</td></tr>
 <tr><td>Acordes</td><td>30 por canal (480), hasta 4 notas, guardados en la Pico. Grabar → destino → notas; se guarda al llegar a 4 o al tocar otra vez el destino. Destino dos veces sin notas = borrar ese acorde. Config + Grabar 5 s = borrar los del canal. En el canal 10, un acorde son golpes juntos.</td></tr>
 <tr><td>Escalas</td><td>30: cromática, mayor, menores (natural, armónica, melódica), pentatónicas, blues, modos griegos, flamenca, árabe, húngara, persa, japonesas, china, pelog, tonos enteros, disminuidas, bebop, lidia dominante, alterada y hexatónica.</td></tr>
-<tr><td>Canal 10</td><td>30 percusiones en todo el panel (latinas incluidas); en split, 15 en su mitad.</td></tr>
+<tr><td>Canal 10</td><td>30 percusiones en todo el panel (latinas incluidas); en split, 15 en su mitad. Toms en las teclas 8–12, del más agudo al más grave (el más grave a la derecha).</td></tr>
+<tr><td>Modo de la RP</td><td>CONFIG + tecla 6 = siguiente modo: Sintetizador → Estilos → Looper → Sampler → Multipistas → Caja de ritmos (salta los apagados). La tira del metrónomo lo muestra en azul.</td></tr>
 <tr><td>Sustain</td><td>De 0 a 10 s en pasos de 0,4 s; se desvanece desde que sueltas la última tecla.</td></tr>
 <tr><td>Rasgueo / Arpegiador</td><td>Rasgueo 1 = apagado, 2–5 = 10/20/40/80 ms. Arpegiador 1 = apagado, 2–6 = negras, corcheas, semicorcheas y tresillos, al tempo de la RP.</td></tr>
 <tr><td>Memorias</td><td>16, con canal, escala, octavas, transposición, sustain, giro, acorde, split, layer, fuerza, rasgueo y arpegiador.</td></tr>

@@ -6,7 +6,7 @@ el canal 16 del mismo USB MIDI:
   Panel -> RP   CC 102 = 65 / 63   volumen general + / −
                 CC 103 = 127       apagado seguro (APAGAR 10 s)
                 CC 104             (firmware v9.3–v9.8: modo mando Bluetooth, quitado en la 0.32.0; se ignora)
-                CC 105 = 127       siguiente modo (CONFIG + tecla 6, firmware v10.2+)
+                CC 105 = 127       siguiente modo (CONFIG + tecla 6, firmware v10.3+)
                 Nota (canal 16)    en Estilos: número de tecla 0–29 (la RP pone el acorde de esa tecla)
                 SysEx F0 7D 02 ... respaldo de acordes y memorias (respuesta a una petición)
   RP -> Panel   CC 110 = 127 / 0   Estilos «solo acordes» encendido / apagado
@@ -14,7 +14,7 @@ el canal 16 del mismo USB MIDI:
                 CC 116             modo de la RP para los LEDs de modo (v9.4+): 0 Sintetizador,
                                    1 Estilos, 2 Looper, 3 Sampler, 4 Multipistas, 5 Caja de ritmos (0.33.1: el
                                    Sintetizador con la caja de ritmos sonando)
-                CC 117             grabación (0.33.1, firmware v10.2+, en los LEDs del metrónomo si no marca):
+                CC 117             grabación (0.33.1, firmware v10.3+, en los LEDs del metrónomo si no marca):
                                    0 nada, 1 listo para grabar, 2 grabando, 3 reproduciendo
                 CC 115             barra de los 8 LEDs de abajo (0–100; 127 = nada): la RP la llena al recibir APAGAR
                 CC 118 = 127       0.34.0, solo por el UART, cada 2 s: «lista para tocar» (FluidSynth con SoundFont y
@@ -208,7 +208,22 @@ class Panel30:
         self.rec_sent = None
         self.styles_on = None
         self.modo_sent = None
+        self.octava_panel()
         self.sync(force=True)
+
+    def octava_panel(self):
+        """0.35.0: la octava más abajo de fábrica (transposición -12, pensada para la Yamaha) hacía que el piano del
+        panel sonara muy grave: el panel ya trae su propia octava (CONFIG + teclas 4 y 5). La primera vez que se
+        conecta un panel se deja la transposición en 0 (solo si seguía en -12); después se respeta lo que se elija."""
+        cfg = getattr(self.s, "cfg", None)
+        if cfg is None or cfg.data.get("panel_tr_035"):
+            return False
+        cfg.data["panel_tr_035"] = True
+        if int(cfg.data.get("transpose", 0)) == -12:
+            self.s.set_transpose(0)
+            return True
+        cfg.save()
+        return False
 
     # --- entrada ------------------------------------------------------------
     def handle(self, ev):

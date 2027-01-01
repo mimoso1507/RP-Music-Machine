@@ -117,12 +117,13 @@
       <h2>SoundFonts</h2>
       <div id="sf-list" class="list"></div>
       <label class="upload">
-        <input type="file" id="sf-file" accept=".sf2,.sf3">
+        <input type="file" id="sf-file">
         <span>Subir SoundFont (.sf2 / .sf3)</span>
       </label>
       <div id="upload-progress" class="progress hidden"><div></div></div>
       <p id="upload-text" class="hint"></p>
       <p class="hint">Con 512 MB de RAM conviene usar SoundFonts de menos de 150 MB. Los .sf3 (comprimidos) cargan más lento.</p>
+      <p class="hint">Si no se abre la lista de archivos, abre <b>http://192.168.4.1</b> en Chrome y no en la ventanita «Acceder a RP-MIDI-STUDIO».</p>
     </div>
     <div class="card"><h2>Atajos de Sintetizador</h2><div class="atajos" data-mode="synth"></div></div>
   </section>
@@ -280,7 +281,8 @@
     <div class="card"><h2>Estilo</h2><div id="st-now"></div><div id="st-btns" class="row"></div></div>
     <div class="card"><h2>Biblioteca</h2>
       <p class="hint">Sube archivos .sty (Yamaha SFF1 / SFF2). Las voces suenan con el SoundFont del canal 1.</p>
-      <label class="upload"><span>Subir estilo .sty</span><input type="file" id="st-file" accept=".sty,.prs,.sst" multiple></label>
+      <p class="hint">Si no se abre la lista de archivos, abre <b>http://192.168.4.1</b> en Chrome y no en la ventanita «Acceder a RP-MIDI-STUDIO».</p>
+      <label class="upload"><span>Subir estilo .sty</span><input type="file" id="st-file" multiple></label>
       <div id="st-list" class="list"></div></div>
     <div class="card"><h2>Mezcla</h2><div id="st-mix"></div></div>
     <div class="card"><h2>Ajustes</h2><div id="st-set" class="form"></div></div>

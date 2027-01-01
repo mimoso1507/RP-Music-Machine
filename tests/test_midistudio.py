@@ -388,11 +388,13 @@ def test_captive_portal_and_shortcut(studio, monkeypatch):
     from midistudio import hardware, web
     monkeypatch.setattr(hardware, "wifi_ap", lambda *a, **k: True)
     c = web.create_app(studio).test_client()
-    # el teléfono pide la prueba de conexión (Android, iPhone, Windows): se le manda a la página de la RP
-    for host, path in (("connectivitycheck.gstatic.com", "/generate_204"), ("captive.apple.com", "/hotspot-detect.html"),
-                       ("www.msftconnecttest.com", "/connecttest.txt")):
-        r = c.get(path, headers={"Host": host})
-        assert r.status_code == 302 and r.headers["Location"] == "http://192.168.4.1/"
+    # 0.35.0: la prueba de conexión del teléfono recibe «conectado» (sin la ventanita «Acceder a…», que no deja
+    # subir archivos); otros sitios se mandan a la página de la RP
+    assert c.get("/generate_204", headers={"Host": "connectivitycheck.gstatic.com"}).status_code == 204
+    assert b"Success" in c.get("/hotspot-detect.html", headers={"Host": "captive.apple.com"}).data
+    assert c.get("/connecttest.txt", headers={"Host": "www.msftconnecttest.com"}).data == b"Microsoft Connect Test"
+    r = c.get("/algo", headers={"Host": "example.com"})
+    assert r.status_code == 302 and r.headers["Location"] == "http://192.168.4.1/"
     assert c.get("/", headers={"Host": "192.168.4.1"}).status_code == 200
     assert c.get("/", headers={"Host": "midistudio.local"}).status_code == 200
     assert c.get("/", headers={"Host": "192.168.1.50:8080"}).status_code == 200      # en tu red, por IP:puerto
@@ -1030,3 +1032,13 @@ def test_panel_config_tecla6_recorre_los_modos(studio, monkeypatch):
     sent.clear()
     studio.panel30.sync(force=True)
     assert (panel30.CC_MODO, panel30.MODO_CAJA) in sent
+
+
+def test_panel_quita_la_octava_de_la_yamaha_una_vez(studio):
+    """0.35.0: con el panel de 30 el piano sonaba muy grave (transposición -12 de fábrica). La primera conexión
+    del panel la deja en 0; si después se cambia, se respeta."""
+    studio.cfg.data["transpose"] = -12
+    studio.cfg.data.pop("panel_tr_035", None)
+    assert studio.panel30.octava_panel() is True and studio.cfg["transpose"] == 0
+    studio.set_transpose(-12)
+    assert studio.panel30.octava_panel() is False and studio.cfg["transpose"] == -12

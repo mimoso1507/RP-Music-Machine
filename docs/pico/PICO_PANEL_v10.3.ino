@@ -1,5 +1,14 @@
 // ============================================================================
-// Panel de 30 teclas v10.2: UN solo .ino para las dos Pico. Panel independiente (sin cartucho).
+// Panel de 30 teclas v10.3: UN solo .ino para las dos Pico. Panel independiente (sin cartucho).
+// v10.3 (va con RP MIDI Studio 0.35.0): solo cambia la Pico 1 (la Pico 2 sigue con la v9.8).
+//        - Tema «al tocar»: los 8 LEDs de abajo ya no salen invertidos (el 1 está arriba a la izquierda, de frente).
+//        - TEMA solo = siguiente tema ANIMADO (11-30); CONFIG + TEMA = siguiente tema FIJO (1-10).
+//        - CONFIG + tecla 6 = siguiente modo de la RP (CC 105); antes cambiaba DAC / BLE / USB.
+//        - Tira del metrónomo: si no marca, muestra el modo de la RP en azul (Sintetizador 1, Estilos 1+2,
+//          Looper 1-3, Sampler 1+3, Multipistas las 4, Caja de ritmos 1+4). CC 116 acepta 0-5.
+//        - Tira de estado: señales con las 4 luces (CONFIG verde rápido, grabar acorde morado, esperando tecla
+//          naranja, CC 117 de la RP: listo para grabar rojo parpadeando, grabando rojo fijo, reproduciendo verde).
+//        - Canal 10: toms al revés en las teclas 8-12 (50, 48, 47, 45, 43: el más grave a la derecha).
 // v10.2 (va con RP MIDI Studio 0.34.0): dos señales de la RP por el UART (GP18), al máximo de brillo:
 //        - CC 118 (canal 16, cada 2 s mientras la RP está lista para sonar): cuando empieza a llegar, los 8 LEDs de
 //          abajo parpadean en blanco 5 s = ya se puede tocar. Si deja de llegar 6 s, la próxima vez vuelve a avisar.
@@ -165,6 +174,7 @@ uint8_t sistema = SIS_MUSICAL;
 const int N_TEMAS = 31, TEMA_TOCAR = 13, TEMA_APAGADO = 30;
 // Color del LED MUSICAL según el modo de la RP (CC 116): Sintetizador, Estilos, Looper, Sampler, Multipistas
 uint8_t modo_rp = 0;
+uint8_t rec_rp = 0;                         // v10.3: CC 117 (estado de grabación de la RP)
 
 // v9.3: 2 mandos USB para Batocera (32 botones + cruceta; se usan 15 por jugador)
 uint8_t const desc_mando[] = {TUD_HID_REPORT_DESC_GAMEPAD()};
@@ -233,7 +243,7 @@ const Escala ESCALAS[30] = {
 // 30 percusiones en todo el panel (orden de las notas: la 1 abajo a la izquierda, filas de 6).
 const uint8_t BATERIA_30[N_KEYS] = {
     36, 38, 37, 42, 44, 46,      // bombo, tarola, aro, hi-hat cerrado, hi-hat pedal, hi-hat abierto
-    40, 43, 45, 47, 48, 50,      // tarola 2, tom piso 2, tom grave, tom medio, tom medio 2, tom agudo
+    40, 50, 48, 47, 45, 43,      // v10.3: tarola 2, tom agudo, tom medio 2, tom medio, tom grave, tom piso 2
     62, 63, 64, 60, 61, 75,      // conga muda, conga abierta, tumba, bongó agudo, bongó grave, claves
     65, 66, 56, 73, 74, 69,      // timbal agudo, timbal grave, cencerro, güiro corto, güiro largo, güira
     49, 57, 51, 53, 55, 71};     // crash 1, crash 2, ride, campana ride, splash, pito
@@ -506,10 +516,10 @@ int led_beat(int i) { return aj.giro ? LED_TIRA_LADO + i : LED_TIRA_ARRIBA + i; 
 int led_modo(int m) { return aj.giro ? LED_TIRA_ARRIBA + 3 - m : LED_TIRA_LADO + m; }
 
 // Tema «al tocar»: la tecla prende los LEDs de abajo que le quedan más cerca. Los 8 van por debajo, alrededor del
-// panel (visto de frente): el 1 en la esquina de abajo a la izquierda (el que va directo a la Pico), el 2 abajo a la
-// derecha, 3-4 subiendo por la derecha, 5-6 por arriba de derecha a izquierda y 7-8 bajando por la izquierda.
+// panel (visto de frente). v10.3: el 1 arriba a la izquierda (junto al capacitor), el 2 arriba a la derecha, 3-4
+// bajando por la derecha, 5-6 por abajo de derecha a izquierda y 7-8 subiendo por la izquierda.
 // Posición en décimas de tecla: x = columna 0..5 (izquierda a derecha), y = fila 0..4 (de abajo hacia arriba).
-const int8_t POS_ABAJO[8][2] = {{10, -8}, {40, -8}, {58, 10}, {58, 30}, {40, 48}, {10, 48}, {-8, 30}, {-8, 10}};
+const int8_t POS_ABAJO[8][2] = {{10, 48}, {40, 48}, {58, 30}, {58, 10}, {40, -8}, {10, -8}, {-8, 10}, {-8, 30}};
 void toque(int k) {
     int x = (k % 6) * 10, y = (k / 6) * 10;            // posición física de la tecla
     uint16_t h = (uint16_t)(orden[k] * 2184);          // un color por tecla
@@ -553,19 +563,36 @@ void pintar_led(unsigned long now) {
 
     // Beat 1-4: el tiempo actual se enciende y se apaga en 200 ms (el 1 en rojo, los demás en verde)
     unsigned long dt = now - beat_t;
+    // v10.3: si el metrónomo no marca (parado, apagado o sin pulsos hace 2 s), la tira muestra el modo en azul
+    static const uint8_t PATRON_MODO[6] = {0b0001, 0b0011, 0b0111, 0b0101, 0b1111, 0b1001};
+    bool marcando = aj.metro_on && beat != 0 && dt < 2000;
     for (int i = 0; i < 4; i++) {
         uint32_t b = 0;
-        if (aj.led_on && aj.metro_on && beat == i + 1 && dt < 200) {
+        if (aj.led_on && marcando && beat == i + 1 && dt < 200) {
             uint8_t v = (uint8_t)(255 - dt * 255 / 200);
             b = (i == 0) ? led.Color(v, 0, 0) : led.Color(0, v, 0);
+        } else if (aj.led_on && !marcando && (PATRON_MODO[modo_rp < 6 ? modo_rp : 0] >> i) & 1) {
+            b = led.Color(0, 40, 255);
         }
         led.setPixelColor(led_beat(i), b);
     }
     // Modo: MUSICAL con el color del modo de la RP, MANDO BT azul, BATOCERA morado
-    static const uint32_t COLOR_MODO[5] = {0x008C00, 0xFF6400, 0xFF0000, 0xC8B400, 0xFF1E8C};
-    led.setPixelColor(led_modo(LM_MUSICAL), (aj.led_on && sistema == SIS_MUSICAL) ? COLOR_MODO[modo_rp < 5 ? modo_rp : 0] : 0);
+    static const uint32_t COLOR_MODO[6] = {0x008C00, 0xFF6400, 0xFF0000, 0xC8B400, 0xFF1E8C, 0x00B4FF};
+    led.setPixelColor(led_modo(LM_MUSICAL), (aj.led_on && sistema == SIS_MUSICAL) ? COLOR_MODO[modo_rp < 6 ? modo_rp : 0] : 0);
     led.setPixelColor(led_modo(LM_MANDO), (aj.led_on && sistema == SIS_MANDO) ? led.Color(0, 60, 255) : 0);
     led.setPixelColor(led_modo(LM_BATOCERA), (aj.led_on && sistema == SIS_BATOCERA) ? led.Color(170, 0, 255) : 0);
+    // v10.3: señales en las 4 luces de la tira de estado mientras duran (APAGAR y reinicio siguen en AVISO)
+    uint32_t sen = 0;
+    bool hay = true, rapido = (now / 100) % 2;
+    if (config_abajo) sen = rapido ? led.Color(0, 255, 0) : 0;
+    else if (grabando) sen = parpadeo ? led.Color(170, 0, 255) : 0;
+    else if (espera != F_NADA || espera_pedal != 255) sen = led.Color(255, 120, 0);
+    else if (rec_rp == 1) sen = parpadeo ? led.Color(255, 0, 0) : 0;
+    else if (rec_rp == 2) sen = led.Color(255, 0, 0);
+    else if (rec_rp == 3) sen = led.Color(0, 255, 0);
+    else hay = false;
+    if (aj.led_on && hay && !apagar_t && !reiniciando)
+        for (int m = 0; m < 4; m++) led.setPixelColor(led_modo(m), sen);
     pintar_abajo(now);
     // v10.2: señales de la RP al máximo de brillo (por encima del brillo general y de LED on/off). Se escriben
     // directo en el búfer, que ya guarda los colores con el brillo general (setBrightness) aplicado.
@@ -966,7 +993,7 @@ void funcion(uint8_t f) {
         case F_ACORDE: aj.acorde = !aj.acorde; pitido(aj.acorde ? 1 : 2); break;
         case F_GRABAR: grabando = !grabando; graba_dest = -1; pitido(grabando ? 1 : 2); break;
         case F_GIRAR: girar(); return;
-        case F_MODO: cambiar_modo(); break;
+        case F_MODO: a_rp_cc(105, 127); pitido(1); break;   // v10.3: siguiente modo de la RP
         case F_LED: aj.led_on = !aj.led_on; break;
         case F_ZUMB: aj.zumb_on = !aj.zumb_on; if (aj.zumb_on) pitido(1); break;
         case F_FUERZA_M: aj.fuerza = max(10, aj.fuerza - 15); pitido(1); break;
@@ -1265,7 +1292,9 @@ void midi_entrante(Lector &L, uint8_t b, bool de_esp) {
             rp_lista = false;
             blanco_t = 0;
         } else if (L.d[0] == 116) {                     // v9.4: modo de la RP (color del LED MUSICAL)
-            modo_rp = L.d[1] < 5 ? L.d[1] : 0;
+            modo_rp = L.d[1] < 6 ? L.d[1] : 0;          // v10.3: 5 = Caja de ritmos
+        } else if (L.d[0] == 117) {                     // v10.3: grabación en la RP: 0 nada, 1 lista, 2 grabando, 3 suena
+            rec_rp = L.d[1] <= 3 ? L.d[1] : 0;
         } else if (L.d[0] == 115) {                     // v9.3: progreso de la instalación (0-100, 120 bien, 121 falló, 127 nada)
             progreso = (L.d[1] == 127) ? -1 : L.d[1];
             progreso_t = millis();
@@ -1367,7 +1396,10 @@ void extra_cambio(int i, bool abajo) {
     if (i == 0) {                                      // v9.4: TEMA solo (al soltarlo) = siguiente tema
         if (abajo) { tema_uso = false; return; }
         if (!tema_uso) {
-            aj.tema = (aj.tema + 1) % N_TEMAS; progreso = (progreso >= 120) ? -1 : progreso;
+            // v10.3: solo = siguiente animado (10-29); con CONFIG = siguiente fijo (0-9)
+            if (config_abajo) { config_uso = true; aj.tema = (aj.tema < 9) ? aj.tema + 1 : 0; }
+            else aj.tema = (aj.tema >= 10 && aj.tema < 29) ? aj.tema + 1 : 10;
+            progreso = (progreso >= 120) ? -1 : progreso;
             pitido(1); guardar_pronto();
         }
         return;
