@@ -1,5 +1,35 @@
 # Cambios
 
+## 0.36.0
+**Se instala con Ajustes → Actualizar.** Va con el firmware **v10.4** del panel de 30 teclas (`docs/pico/`, solo la
+Pico de abajo: `Pico1_panel_v10.4.uf2`; la Pico 2 sigue con la v9.8).
+
+- **Multipistas con las 30 teclas del panel.** Las 18 de abajo son **platos** (cajitas con una grabación cada una)
+  y las 12 de arriba son **órdenes**. La regla es una sola: **primero la orden, después el plato.**
+  - Fila de arriba (25–30): **Grabar**, **Stop**, **Solo**, **Mute**, **Deshacer**, **Vaciar** (se mantiene 2 s).
+  - Segunda fila (19–24): **Platos / Teclas**, **Tocar todo**, **Loop**, **Copiar**, **Sonido**, **MIDI / Voz**.
+  - **Grabar → plato:** las 18 de abajo pasan a ser el instrumento y graba desde tu primera nota. **Grabar** otra
+    vez termina y guarda; las teclas vuelven a ser platos.
+  - **Copiar → plato grabado → plato vacío** (nunca pisa uno lleno). **Sonido → plato → una de las 18** elige el
+    instrumento (piano, piano eléctrico, órgano, guitarras, bajos, violín, cuerdas, coro, trompeta, saxo, flauta,
+    sintetizador, pad, marimba, acordeón, batería). **Loop → plato:** se repite hasta que termina la canción.
+  - Un plato sin orden antes solo queda elegido. La misma orden otra vez la cancela.
+  - Cada plato graba con el **canal** que tenga el panel (CONFIG + tecla 17) y se queda con su instrumento: la
+    batería del canal 10 sigue sonando como batería aunque después grabes el piano en el canal 1.
+  - En Multipistas el botón **METRÓNOMO** es el **Clic**.
+  - Todo se remapea en la web: Multipistas → **Teclas del panel de 30**.
+- **Luces y zumbador del panel en Multipistas:** tira de estado naranja intermitente = espera el plato, rojo
+  intermitente = lista para grabar, rojo fijo = grabando, verde = sonando, morado = Loop en el plato elegido. La tira
+  del metrónomo marca el compás al grabar y al reproducir. Zumbador: 1 pitido = orden, 2 = hecho o guardado, 4 = no
+  se puede, largo = vaciado. No pita mientras graba.
+- **18 platos** en lugar de 9 (también en la web y en la pantallita, en 6 × 3). Los proyectos de antes se abren
+  igual.
+- **Do central siempre:** al encender, la tecla 1 del panel es la nota 60 (el panel pone su octava y transposición
+  en 0 y la RP su transposición en 0 la primera vez que ve el panel). Después se cambia como siempre.
+- **Batería básica en canal 10 dentro de Multipistas:** 1–6 = bombo, tarola, aro, hi-hat cerrado, pedal y abierto;
+  7 = tarola 2; 8–12 = toms (del más agudo al más grave); 13–18 = crash 1, crash 2, ride, campana, splash y palmas.
+- Manual al día.
+
 ## 0.35.0
 **Se instala con Ajustes → Actualizar.** Va con el firmware **v10.3** del panel de 30 teclas (`docs/pico/`, solo la
 Pico de abajo: `Pico1_panel_v10.3.uf2`; la Pico 2 sigue con la v9.8).

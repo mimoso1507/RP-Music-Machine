@@ -1,6 +1,6 @@
 """Pantallas del Multipistas en la pantallita (320x240).
 
-Inicio: arriba el proyecto, el BPM y el tiempo; en medio los 9 platos (3 × 3); abajo ▶/❚❚, ■, SOLO, MUTE y Más.
+Inicio: arriba el proyecto, el BPM y el tiempo; en medio los 18 platos (6 × 3; 9 en 3 × 3 hasta la 0.35); abajo ▶/❚❚, ■, SOLO, MUTE y Más.
 - Tocar un plato: queda esperando (rojo intermitente) y graba con la primera nota. Tocarlo otra vez: graba ya.
   Tocar el que graba: para y guarda.
 - Dejar presionado un plato 2 segundos: sus opciones (tipo, instrumento, nombre, volumen, efecto, deshacer…).
@@ -18,9 +18,12 @@ CTRL = (174, 202)
 CONTROLS = (("mpc:play", "▶"), ("mpc:stop", "■"), ("mpc:solo", "SOLO"), ("mpc:mute", "MUTE"), ("mpc:mas", "Más ▸"))
 
 
+COLS = 6                          # 0.36.0: 18 platos en 6 columnas × 3 filas
+
+
 def plato_rect(i):
-    c, r = i % 3, i // 3
-    w, h = 320 // 3, (GRID_BOTTOM - GRID_TOP) // 3
+    c, r = i % COLS, i // COLS
+    w, h = 320 // COLS, (GRID_BOTTOM - GRID_TOP) // 3
     return (c * w + 2, GRID_TOP + r * h + 1, c * w + w - 2, GRID_TOP + r * h + h - 2)
 
 
@@ -88,24 +91,24 @@ def draw_home(ui, d, info):
             outline = U.BLUE
         d.rounded_rectangle(r, 5, fill=fill, outline=outline, width=2)
         dim = not p["audible"] and not p["empty"]
-        d.text((r[0] + 5, r[1] + 3), f"{i + 1} " + U.fit(p["label"], 10), font=U.font(12, True),
+        d.text((r[0] + 4, r[1] + 3), f"{i + 1}" + (" " + U.fit(p["name"], 4) if p.get("name") else ""), font=U.font(11, True),
                fill=U.DIM if dim else U.TEXT)
         kind = (p["kind"] or p["want"]).upper()
         if rec and v["state"] == "rec":
-            sub = "● REC " + _mmss(v["pos"])
+            sub = "●" + _mmss(v["pos"])
         elif rec and v["state"] == "armed":
-            sub = "toca 1.ª nota" if kind == "MIDI" else "toca otra vez"
+            sub = "nota" if kind == "MIDI" else "toca"
         elif rec and v["state"] == "count":
-            sub = "cuenta…"
+            sub = "cuenta"
         elif p["empty"]:
-            sub = "vacío · " + kind
+            sub = "vacío" if kind == "MIDI" else "voz"
         else:
-            sub = kind + " " + _mmss(p["length"])
-        d.text((r[0] + 5, r[1] + 20), sub, font=U.font(10), fill=U.DIM if p["empty"] or dim else U.GREEN)
+            sub = ("↻" if p.get("loop") else "") + _mmss(p["length"])
+        d.text((r[0] + 4, r[1] + 20), sub, font=U.font(10), fill=U.DIM if p["empty"] or dim else U.GREEN)
         if p["mute"]:
-            d.text((r[2] - 5, r[1] + 20), "M", font=U.font(11, True), fill=U.RED, anchor="ra")
+            d.text((r[2] - 3, r[1] + 3), "M", font=U.font(10, True), fill=U.RED, anchor="ra")
         if p["solo"]:
-            d.text((r[2] - (17 if p["mute"] else 5), r[1] + 20), "S", font=U.font(11, True), fill=U.AMBER, anchor="ra")
+            d.text((r[2] - (13 if p["mute"] else 3), r[1] + 3), "S", font=U.font(10, True), fill=U.AMBER, anchor="ra")
     sel = v["platos"][v["sel"]]
     for k, (cid, lab) in enumerate(CONTROLS):
         r = (k * 64 + 2, CTRL[0], k * 64 + 62, CTRL[1])

@@ -1,8 +1,33 @@
-# Panel de 30 teclas v10.3: MIDI a la RP por UART
+# Panel de 30 teclas v10.4: MIDI a la RP por UART
 
-Va con RP MIDI Studio **0.35.0**. Solo se graba la **Pico 1** (`Pico1_panel_v10.3.uf2`); la Pico 2 sigue con la v9.8.
+Va con RP MIDI Studio **0.36.0**. Solo se graba la **Pico 1** (`Pico1_panel_v10.4.uf2`); la Pico 2 sigue con la v9.8.
 
-## Qué cambia respecto a la v10.2
+## Qué cambia respecto a la v10.3
+- **Do central siempre al encender**: la tecla 1 es la nota 60 (octava y transposición en 0, aunque se hubieran
+  guardado otras). Después se cambian con CONFIG como siempre. El canal sigue empezando en el 10.
+- **Multipistas con las teclas** (la RP manda CC 120):
+  - **Platos** (de fábrica): las 30 teclas no suenan; mandan su número a la RP (nota 0–29 del canal 16). Las 18 de
+    abajo son los platos 1–18 y las 12 de arriba las órdenes (Grabar, Stop, Solo, Mute, Deshacer, Vaciar; Platos /
+    Teclas, Tocar todo, Loop, Copiar, Sonido, MIDI / Voz). Se remapean en la web de la RP.
+  - **Teclas** (mientras graba un plato MIDI, o con Platos / Teclas): las 18 de abajo tocan el instrumento; las 12
+    de arriba siguen siendo órdenes.
+  - En **canal 10** las 18 de abajo llevan la batería básica: 1–6 = 36, 38, 37, 42, 44, 46; 7 = 40; 8–12 = 50, 48,
+    47, 45, 43; 13–18 = 49, 57, 51, 53, 55, 39 (platillos y palmas).
+  - Sin split ni 2 jugadores mientras dura (vuelven al salir de Multipistas). CONFIG + tecla sigue igual
+    (CONFIG + tecla 17 = canal); el panel avisa su canal a la RP (CC 106) para que el plato se grabe con ese canal.
+  - **METRÓNOMO** en Multipistas = Clic sí/no de la RP (CC 107). La tira del metrónomo marca el compás que manda la
+    RP (CC 114) al grabar y al reproducir.
+  - **Tira de estado**: naranja intermitente = espera el plato; rojo intermitente = lista, graba con la primera
+    nota; rojo fijo = grabando; verde = reproduciendo; morado = Loop en el plato elegido (CC 117 = 0–5).
+  - **Zumbador** por orden de la RP (CC 121): 1 pitido = orden tocada, 2 = hecho o guardado, 4 = no se puede,
+    largo = vaciado. La RP no lo hace pitar mientras graba.
+
+Compilado con arduino-pico 6.5.0 y Adafruit NeoPixel 1.16.0, USB Stack «Adafruit TinyUSB», `ROL_PICO 1`. Sin probar
+en el panel.
+
+# Lo anterior (v10.3)
+
+## Qué cambió en la v10.3 respecto a la v10.2
 - **Tema «al tocar»**: los 8 LEDs de abajo ya no salen invertidos (el 1 arriba a la izquierda de frente, junto al
   capacitor, y sigue a la derecha).
 - **TEMA solo** = siguiente tema **animado** (11–30). **CONFIG + TEMA** = siguiente tema **fijo** (1–10).

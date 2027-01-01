@@ -308,6 +308,23 @@ def register(app, studio, ok, body, num):
     def mp_state():
         return jsonify(studio.multi.view())
 
+    # 0.36.0: qué hace cada una de las 30 teclas del panel en Multipistas
+    @app.get("/api/multipistas/teclas")
+    def mp_teclas_get():
+        from . import mp_teclas
+        return jsonify({"teclas": mp_teclas.teclas_validas(studio.cfg["multipistas"].get("teclas")),
+                        "fabrica": mp_teclas.DEFAULT, "acciones": mp_teclas.ACCIONES,
+                        "sonidos": [n for n, _, _ in mp_teclas.SONIDOS]})
+
+    @app.post("/api/multipistas/teclas")
+    def mp_teclas_set():
+        from . import mp_teclas
+        b = body()
+        lst = mp_teclas.DEFAULT if b.get("fabrica") else mp_teclas.teclas_validas(b.get("teclas"))
+        studio.cfg.data["multipistas"]["teclas"] = [] if lst == mp_teclas.DEFAULT else list(lst)
+        studio.cfg.save()
+        return ok(teclas=mp_teclas.teclas_validas(studio.cfg["multipistas"].get("teclas")))
+
     @app.post("/api/multipistas/plato/<int:i>/<op>")
     def mp_plato(i, op):
         """op: tocar (como en la pantallita), elegir, mute, solo, deshacer, vaciar, ajustes."""
@@ -329,6 +346,9 @@ def register(app, studio, ok, body, num):
                 return bad("No hay toma anterior")
         elif op == "vaciar":
             mp.clear_plato(i)
+        elif op == "copiar":                                 # 0.36.0: a un plato vacío (nunca pisa)
+            if not mp.copy_plato(i, _plato(b.get("a", 0))):
+                return bad("Solo se copia un plato grabado a uno vacío")
         elif op == "ajustes":
             kw = {}
             if "name" in b:
@@ -340,6 +360,8 @@ def register(app, studio, ok, body, num):
                     kw[k] = int(num(b[k], lo, hi, int))
             if b.get("fx") in mpmod.FX:
                 kw["fx"] = b["fx"]
+            if "loop" in b:                                  # 0.36.0
+                kw["loop"] = bool(b["loop"])
             if b.get("kind") in ("midi", "voz"):
                 if not mp.platos[i].empty and b["kind"] != mp.platos[i].kind:
                     return bad("El tipo solo se cambia con el plato vacío")

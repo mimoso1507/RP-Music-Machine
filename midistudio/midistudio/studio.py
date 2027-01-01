@@ -254,6 +254,7 @@ class Studio(V21Mixin, ModesMixin):
             try:
                 if self.panel30.present():
                     self.panel30.send_rec_state()
+                    self.mp_teclas.enviar_rol()     # 0.36.0: platos / teclas del Multipistas (CC 120)
             except Exception:
                 log.exception("Estado de grabación al panel")
                 time.sleep(5)
@@ -768,6 +769,8 @@ class Studio(V21Mixin, ModesMixin):
     def button_notes(self):
         """Teclas de un teclado MIDI usadas como botón (apagado): no suenan. [(canal 0-15 o None, nota)]"""
         out = []
+        if self.pmode == "recorder" and self.panel30.present():
+            out += [(panel30mod.CH, n) for n in range(30)]   # 0.36.0: platos y órdenes del panel (canal 16) no suenan
         ps = self.cfg["power_shortcut"]
         if ps.get("kind") == "midi" and ps.get("type") == "note":
             ch = int(ps.get("ch", 0))

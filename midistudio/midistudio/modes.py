@@ -9,6 +9,7 @@ import threading
 import time
 
 from . import arp as arpmod, audioio, chord as chordmod, looper as loopmod, multipistas as mpmod, sampler as sampmod
+from .mp_teclas import MpTeclas
 from . import hardware, stylefile
 from .midiclock import ClockFollower
 from .config import KIT_DIR, LOOP_DIR, MP_DIR, REC_DIR, SAMPLE_DIR, STYLE_DIR
@@ -61,7 +62,7 @@ ACTIONS_MODES = {
     "pad_tune_up": "Sampler: afinar +", "pad_tune_down": "Sampler: afinar -", "pad_quant": "Sampler: cuantización",
     "kit_next": "Sampler: kit siguiente", "kit_prev": "Sampler: kit anterior", "kit_save": "Sampler: guardar kit",
     # multipistas
-    **{f"mp_{i}": f"Multipistas: plato {i}" for i in range(1, 10)},
+    **{f"mp_{i}": f"Multipistas: plato {i}" for i in range(1, 19)},
     "mp_play": "Multipistas: reproducir / pausa", "mp_stop": "Multipistas: stop (vuelve al inicio)",
     "mp_next": "Multipistas: plato siguiente", "mp_prev": "Multipistas: plato anterior",
     "mp_mute": "Multipistas: MUTE del plato elegido", "mp_solo": "Multipistas: SOLO del plato elegido",
@@ -95,6 +96,7 @@ class ModesMixin:
         self.transport.listeners.append(self._on_tick)
         self.capture = None
         self.multi = mpmod.Multipistas(MP_DIR, self.synth, self.transport)
+        self.mp_teclas = MpTeclas(self)          # 0.36.0: Multipistas con las 30 teclas del panel
         self._init_multi()
         # Reloj MIDI de la Yamaha (si lo manda): el metrónomo y los LEDs siguen su tempo y su tiempo
         self.midi_clock = ClockFollower(self.transport)
@@ -142,6 +144,7 @@ class ModesMixin:
         mp = self.multi
         mp.sf_path = self.sf_path
         mp.transpose = lambda: self.cfg["transpose"]
+        mp.channel_sound = self._mp_channel_sound
         mp.get_capture = self._mp_capture
         mp.on_state = self._multi_changed
         mp.mic_card = self._mic_card
@@ -188,9 +191,25 @@ class ModesMixin:
         self.ui.dirty = True
 
     def _mp_src(self):
-        """Canal (1-16) del teclado que graba el Multipistas: el de la primera zona, o el 1."""
+        """Canal (1-16) del teclado que graba el Multipistas: el del panel de 30 (0.36.0, el que tenga elegido), o el
+        de la primera zona, o el 1."""
+        p30 = getattr(self, "panel30", None)
+        if p30 is not None and getattr(p30, "canal", 0) and p30.present():
+            return int(p30.canal)
         z = self.cfg["zones"]
         return (int(z[0].get("in", 0)) if z else 0) or 1
+
+    def _mp_channel_sound(self):
+        """0.36.0: (canal, SoundFont, banco, programa) del canal con que se graba: el plato vacío toma ese sonido."""
+        ch = self._mp_src()
+        chans = self.cfg["channels"]
+        if not 1 <= ch <= len(chans):
+            return None
+        c = chans[ch - 1]
+        bank = int(c.get("bank", 0))
+        if ch == 10 and bank != 128:
+            bank = 128
+        return ch, c.get("sf", ""), bank, int(c.get("prog", 0))
 
     def _multi_changed(self):
         mp = self.multi
@@ -272,6 +291,9 @@ class ModesMixin:
         self.style.tick(pos, bar_start)
         if self.multi.state == "rec":
             self.multi.tick(pos, bar_start)
+        if (self.pmode == "recorder" and pos % SUBS == 0 and (self.multi.playing or self.multi.state in ("rec", "count"))
+                and self.panel30.present()):        # 0.36.0: la tira del metrónomo del panel marca el compás
+            threading.Thread(target=self.panel30.cc, args=(114, (pos // SUBS) % 4 + 1), daemon=True).start()
         n = self.leds.metro_n
         beat, sub = pos // SUBS, pos % SUBS
         idx = pos if n == 8 else beat
@@ -323,7 +345,7 @@ class ModesMixin:
                 elif self.sampler.pads[i].audio is not None:
                     out[i] = (BLU, False)
         elif pm == "recorder":
-            for i, p in enumerate(mp.platos):
+            for i, p in enumerate(mp.platos[:11]):
                 if mp.rec_i == i:
                     out[i] = rec
                 elif not p.empty:
@@ -946,6 +968,7 @@ class ModesMixin:
                 self._stop_loops()                 # al salir del Looper se paran (decidido por Ilmer)
         if old == "recorder":
             self.multi.stop()                     # al salir se para (lo grabado ya quedó guardado)
+            self.mp_teclas.salir()
         self.apply_router()
         self._maybe_stop_transport()
 

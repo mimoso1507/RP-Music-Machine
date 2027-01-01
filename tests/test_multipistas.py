@@ -162,7 +162,7 @@ def test_projects_and_import_of_old_takes(tmp_path):
     name = mp.new_project()
     assert name == "Cancion 2" and set(mp.projects()) >= {"Grabador toma1", "Cancion 2"}
     with open(os.path.join(mp.project_dir(), "proyecto.json")) as f:
-        assert len(json.load(f)["platos"]) == 9
+        assert len(json.load(f)["platos"]) == 18
 
 
 def test_old_recorder_actions_are_migrated():

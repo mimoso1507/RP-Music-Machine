@@ -7,6 +7,9 @@ el canal 16 del mismo USB MIDI:
                 CC 103 = 127       apagado seguro (APAGAR 10 s)
                 CC 104             (firmware v9.3–v9.8: modo mando Bluetooth, quitado en la 0.32.0; se ignora)
                 CC 105 = 127       siguiente modo (CONFIG + tecla 6, firmware v10.3+)
+                CC 106 = 0-15      canal del panel (v10.4+, al entrar a Multipistas y al cambiarlo)
+                CC 107 = 127       botón METRÓNOMO en Multipistas = Clic sí/no (v10.4+)
+                Nota (canal 16)    en Multipistas (v10.4+): número de tecla 0-29 = plato u orden (mp_teclas.py)
                 Nota (canal 16)    en Estilos: número de tecla 0–29 (la RP pone el acorde de esa tecla)
                 SysEx F0 7D 02 ... respaldo de acordes y memorias (respuesta a una petición)
   RP -> Panel   CC 110 = 127 / 0   Estilos «solo acordes» encendido / apagado
@@ -16,6 +19,10 @@ el canal 16 del mismo USB MIDI:
                                    Sintetizador con la caja de ritmos sonando)
                 CC 117             grabación (0.33.1, firmware v10.3+, en los LEDs del metrónomo si no marca):
                                    0 nada, 1 listo para grabar, 2 grabando, 3 reproduciendo
+                CC 114 = 1-4       tiempo del compás (Multipistas grabando o sonando, tira del metrónomo)
+                CC 120             Multipistas (v10.4+): 0 normal, 1 las 18 de abajo son platos, 2 son el instrumento
+                CC 121             zumbador del panel (v10.4+): 1-9 pitidos, 10 pitido largo
+                CC 117 (v10.4+)    además 4 = esperando el plato (naranja), 5 = Loop en el plato elegido (morado)
                 CC 115             barra de los 8 LEDs de abajo (0–100; 127 = nada): la RP la llena al recibir APAGAR
                 CC 118 = 127       0.34.0, solo por el UART, cada 2 s: «lista para tocar» (FluidSynth con SoundFont y
                                    el panel conectado a él). Al empezar a llegar, los 8 LEDs de abajo parpadean en blanco.
@@ -39,6 +46,7 @@ CC_MANDO, CC_PROGRESO, CC_MODO = 104, 115, 116
 CC_LISTA, CC_APAGADA = 118, 119
 LATIDO_SEG = 2
 CC_MANDO, CC_SIG_MODO, CC_PROGRESO, CC_MODO = 104, 105, 115, 116
+CC_CANAL, CC_CLIC = 106, 107  # 0.36.0 (panel v10.4): canal del panel y Clic del Multipistas
 CC_GRABA = 117                # 0 nada, 1 listo para grabar, 2 grabando, 3 reproduciendo
 MODO_CAJA = 5                 # CC 116 para «Caja de ritmos» (Sintetizador con la caja sonando)
 MODOS_PANEL = ["synth", "styles", "looper", "sampler", "recorder"]   # orden del CC 116
@@ -95,6 +103,7 @@ class Panel30:
         self.runner = runner
         self.port = None
         self.styles_on = None
+        self.canal = 0                # 0.36.0: canal (1-16) que tiene elegido el panel (0 = no se sabe)
 
     # --- salida -------------------------------------------------------------
     UART_TTY = "/dev/serial0"
@@ -152,6 +161,9 @@ class Panel30:
         if force or modo != getattr(self, "modo_sent", None):
             if self.cc(CC_MODO, modo):
                 self.modo_sent = modo
+        mt = getattr(self.s, "mp_teclas", None)
+        if mt:
+            mt.enviar_rol(force=True)               # 0.36.0: Multipistas con las teclas (CC 120)
 
     def lista(self):
         """0.34.0: la RP puede sonar con el panel del UART: FluidSynth corre con un SoundFont cargado y el puerto del
@@ -192,7 +204,11 @@ class Panel30:
             states.add({"rec": 2, "armed": 1}.get(sp.cap_state, 0))
             if sp.playing:
                 states.add(3)
-        for v in (2, 1, 3):
+        mt = getattr(s, "mp_teclas", None)
+        luz = mt.estado_luz() if mt else None       # 0.36.0: 4 = esperando el plato, 5 = Loop
+        if luz:
+            states.add(luz)
+        for v in (2, 1, 4, 3, 5):
             if v in states:
                 return v
         return 0
@@ -212,25 +228,38 @@ class Panel30:
         self.sync(force=True)
 
     def octava_panel(self):
-        """0.35.0: la octava más abajo de fábrica (transposición -12, pensada para la Yamaha) hacía que el piano del
-        panel sonara muy grave: el panel ya trae su propia octava (CONFIG + teclas 4 y 5). La primera vez que se
-        conecta un panel se deja la transposición en 0 (solo si seguía en -12); después se respeta lo que se elija."""
+        """0.36.0: Do central siempre: la primera vez que se conecta el panel desde que se encendió la RP, la
+        transposición de la RP vuelve a 0 (el panel v10.4 también pone su octava y transposición en 0 al encender),
+        así la tecla 1 suena como la nota 60. Después se respeta lo que se elija (CONFIG o la web) hasta apagar.
+        (0.35.0 solo quitaba una vez el -12 de fábrica.)"""
         cfg = getattr(self.s, "cfg", None)
-        if cfg is None or cfg.data.get("panel_tr_035"):
+        if cfg is None or getattr(self, "do_central", False):
             return False
+        self.do_central = True
         cfg.data["panel_tr_035"] = True
-        if int(cfg.data.get("transpose", 0)) == -12:
+        if int(cfg.data.get("transpose", 0)) != 0:
             self.s.set_transpose(0)
             return True
-        cfg.save()
         return False
 
     # --- entrada ------------------------------------------------------------
     def handle(self, ev):
         """Eventos del canal 16 del panel. Devuelve True si eran mensajes para la RP."""
         if ev.get("ch") != CH:
+            if ev.get("type") == "note_on" and ev.get("val", 0) > 0:
+                self.set_canal(int(ev["ch"]) + 1)   # el canal con que toca el panel
             return False
         t = ev["type"]
+        if t == "cc" and ev["num"] == CC_CANAL:
+            self.set_canal(int(ev["val"]) % 16 + 1)
+            return True
+        if t == "cc" and ev["num"] == CC_CLIC and ev["val"] >= 64:
+            if self.s.pmode == "recorder":
+                self.s.mp_teclas.clic()
+            return True
+        if t in ("note_on", "note_off") and self.s.pmode == "recorder":
+            self.s.mp_teclas.tecla(int(ev["num"]), t == "note_on" and ev.get("val", 1) > 0)
+            return True
         if t == "cc" and ev["num"] == CC_VOL:
             self.s.do("gain_up" if ev["val"] >= 64 else "gain_down")
             return True
@@ -257,6 +286,14 @@ class Panel30:
             self.s.panel_chord(int(ev["num"]))
             return True
         return t in ("note_on", "note_off")
+
+    def set_canal(self, ch):
+        """0.36.0: el panel cambió de canal (CONFIG + tecla 17): en Multipistas el instrumento en vivo lo sigue."""
+        if ch == self.canal:
+            return
+        self.canal = ch
+        if self.s.pmode == "recorder" and self.s.multi.state == "idle":
+            threading.Thread(target=self.s.apply_router, daemon=True).start()
 
     # --- respaldo -------------------------------------------------------------
     def backup(self, timeout=4):
