@@ -34,7 +34,7 @@
     head.append(el("b", {}, v.project || "—"), el("span", { class: "mp-time" }, `${mmss(v.pos)} / ${mmss(v.length)}`),
       el("span", { class: "mp-bpm" }, `${Math.round(v.bpm)} BPM`), el("span", { class: "mp-st " + v.state }, st));
     if (v.warning) head.append(el("div", { class: "mp-warn" }, "⚠ " + v.warning));
-    // los 9 platos (no se redibujan mientras un dedo está encima)
+    // los 18 platos (no se redibujan mientras un dedo está encima)
     const grid = $("#mp-grid");
     if (pressing === null) grid.innerHTML = "";
     v.platos.forEach((p, i) => {
@@ -45,7 +45,7 @@
       if (i === v.sel) cls.push("sel");
       if (rec) cls.push(v.state);
       const kind = (p.kind || p.want).toUpperCase();
-      let sub = p.empty ? "vacío · " + kind : `${kind} ${mmss(p.length)}`;
+      let sub = p.empty ? "vacío · " + kind : `${p.loop ? "↻ " : ""}${kind} ${mmss(p.length)}`;
       if (rec && v.state === "rec") sub = "● REC " + mmss(v.pos);
       else if (rec && v.state === "armed") sub = kind === "MIDI" ? "toca la 1.ª nota (o toca otra vez)" : "toca otra vez para grabar";
       else if (rec && v.state === "count") sub = "cuenta previa…";
@@ -124,6 +124,12 @@
     vol.addEventListener("change", () => set({ vol: +vol.value }));
     const pan = el("input", { type: "range", min: 0, max: 127, value: p.pan });
     pan.addEventListener("change", () => set({ pan: +pan.value }));
+    if (!p.empty && p.kind === "midi")
+      box.append(chk("Loop: se repite hasta que termina la canción", !!p.loop, (l) => set({ loop: l })));
+    if (!p.empty) {
+      const libres = v.platos.filter((q) => q.empty);
+      if (libres.length) box.append(field("Copiar a un plato vacío", sel([["", "—"], ...libres.map((q) => [q.i, `Plato ${q.i + 1}`])], "", (k) => k !== "" && post(`plato/${i}/copiar`, { a: +k }))));
+    }
     box.append(field("Volumen", vol), field("Paneo (izquierda · derecha)", pan),
       el("div", { class: "row" },
         el("button", { class: "primary", onclick: () => post(`plato/${i}/tocar`) }, v.rec_i === i && v.state === "rec" ? "■ Parar y guardar" : "● Grabar"),
@@ -176,7 +182,34 @@
     box.append(list);
   }
 
-  document.querySelectorAll('#tabs button[data-tab="multipistas"]').forEach((b) => b.addEventListener("click", () => setTimeout(refresh, 30)));
+  // --- teclas del panel de 30 (0.36.0) -------------------------------------------------------------------
+  // Las 30 teclas como se ven de frente: arriba la fila 25-30, abajo la 1-6. Cada una con su acción.
+  let TK = null;
+  async function renderTeclas() {
+    const box = $("#mp-teclas");
+    if (!box) return;
+    if (!TK) TK = await api("/api/multipistas/teclas");
+    box.innerHTML = "";
+    const grid = el("div", { class: "mp-tk-grid" });
+    for (let fila = 4; fila >= 0; fila--) {
+      for (let c = 0; c < 6; c++) {
+        const k = fila * 6 + c;
+        const s = sel(Object.entries(TK.acciones), TK.teclas[k], async (a) => {
+          const lst = TK.teclas.slice();
+          lst[k] = a;
+          const j = await api("/api/multipistas/teclas", { teclas: lst });
+          if (j.teclas) TK.teclas = j.teclas;
+          renderTeclas();
+        });
+        grid.append(el("label", { class: "mp-tk" + (TK.teclas[k] === TK.fabrica[k] ? "" : " cambiada") }, el("b", {}, String(k + 1)), s));
+      }
+    }
+    box.append(grid,
+      el("p", { class: "hint" }, "Primero la orden y después el plato: por ejemplo Mute y luego el plato 3. Tocar la misma orden otra vez la cancela. Grabar → plato: las 18 de abajo pasan a ser el instrumento y graba con tu primera nota; Grabar otra vez termina y guarda. Copiar → plato grabado → plato vacío. Sonido → plato → una de las 18 de abajo: " + TK.sonidos.map((n, i) => `${i + 1} ${n}`).join(", ") + ". Vaciar se mantiene 2 s y luego el plato. En Multipistas el botón METRÓNOMO es el Clic."),
+      el("div", { class: "row" }, el("button", { onclick: async () => { const j = await api("/api/multipistas/teclas", { fabrica: true }); if (j.teclas) TK.teclas = j.teclas; renderTeclas(); } }, "Volver a las de fábrica")));
+  }
+
+  document.querySelectorAll('#tabs button[data-tab="multipistas"]').forEach((b) => b.addEventListener("click", () => { setTimeout(refresh, 30); TK = null; setTimeout(renderTeclas, 60); }));
   setInterval(() => { if (!document.hidden && on()) refresh().catch(() => {}); }, 700);
   window.mpRefresh = refresh;
 })();

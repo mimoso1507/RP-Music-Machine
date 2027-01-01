@@ -830,3 +830,15 @@ def test_panel30_avisa_el_modo_para_el_led_musical(st):
     n = len(enviados)
     st.panel30.sync()
     assert not any(e.startswith("BF74") for e in enviados[n:])   # sin cambio no se repite
+
+
+def test_web_teclas_del_panel_en_multipistas(client, st):
+    """0.36.0: las 30 teclas del panel en Multipistas se remapean en la web."""
+    j = client.get("/api/multipistas/teclas").get_json()
+    assert j["teclas"][24] == "grabar" and len(j["teclas"]) == 30 and len(j["sonidos"]) == 18
+    lst = list(j["teclas"])
+    lst[24], lst[25] = lst[25], lst[24]
+    assert client.post("/api/multipistas/teclas", json={"teclas": lst}).get_json()["teclas"][24] == "stop"
+    assert st.cfg["multipistas"]["teclas"][24] == "stop"
+    assert client.post("/api/multipistas/teclas", json={"fabrica": True}).get_json()["teclas"][24] == "grabar"
+    assert st.cfg["multipistas"]["teclas"] == []

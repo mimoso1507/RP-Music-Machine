@@ -17,7 +17,7 @@ log = logging.getLogger("synth")
 
 SHELL_PORT = 9800
 DRUM_CH = 9
-MIDI_CHANNELS = 64     # 0-15 teclado y estilos, 16-31 looper, 32-47 sampler, 48-56 multipistas
+MIDI_CHANNELS = 66     # 0-15 teclado y estilos, 16-31 looper, 32-47 sampler, 48-65 multipistas (0.36: 18 platos)
 
 
 def _cut(lo, hi, holes):

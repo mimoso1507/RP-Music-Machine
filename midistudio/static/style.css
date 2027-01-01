@@ -302,3 +302,11 @@ button.queued { outline: 2px dashed var(--accent); }
 .mp-ms { position: absolute; right: 10px; bottom: 8px; font-weight: 700; color: var(--warn); }
 .mp-ctl { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
 .mp-ctl button { padding: 12px 4px; font-weight: 700; } .mp-ctl button.on { background: #1e6b45; border-color: var(--ok); }
+/* 0.36.0: 18 platos (6 columnas; 3 en pantallas angostas) y las 30 teclas del panel */
+.mp-grid { grid-template-columns: repeat(6, 1fr); gap: 6px; }
+@media (max-width: 640px) { .mp-grid { grid-template-columns: repeat(3, 1fr); } }
+.mp-tk-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.mp-tk { display: flex; flex-direction: column; font-size: 12px; }
+.mp-tk select { font-size: 12px; padding: 2px; min-width: 0; }
+.mp-tk.cambiada b { color: #f5a623; }
+.mp-cell { min-height: 56px; } .mp-cell b { font-size: 14px; }

@@ -1,5 +1,15 @@
 // ============================================================================
-// Panel de 30 teclas v10.3: UN solo .ino para las dos Pico. Panel independiente (sin cartucho).
+// Panel de 30 teclas v10.4: UN solo .ino para las dos Pico. Panel independiente (sin cartucho).
+// v10.4 (va con RP MIDI Studio 0.36.0): solo cambia la Pico 1 (la Pico 2 sigue con la v9.8).
+//        - Al encender siempre empieza en Do central: tecla 1 = nota 60 (octava y transposición en 0).
+//        - Multipistas con las teclas (CC 120 de la RP): 0 = normal; 1 = PLATOS: las 30 teclas mandan su número
+//          (0-29, canal 16) y no suenan; 2 = TECLAS: las 18 de abajo tocan el instrumento y las 12 de arriba siguen
+//          mandando su número (son las órdenes). En canal 10 las 18 de abajo llevan la batería básica (BATERIA_18).
+//        - El panel avisa su canal a la RP (CC 106 = canal - 1) al entrar a Multipistas y al cambiarlo.
+//        - En Multipistas el botón METRÓNOMO manda CC 107 (Clic sí/no de la RP) en lugar de apagar los LEDs Beat,
+//          y la tira del metrónomo marca el compás que manda la RP (CC 114) aunque los LEDs Beat estén apagados.
+//        - Zumbador por orden de la RP (CC 121): 1-9 = pitidos, 10 = pitido largo.
+//        - CC 117 suma 4 = esperando el plato (naranja intermitente) y 5 = Loop en el plato elegido (morado).
 // v10.3 (va con RP MIDI Studio 0.35.0): solo cambia la Pico 1 (la Pico 2 sigue con la v9.8).
 //        - Tema «al tocar»: los 8 LEDs de abajo ya no salen invertidos (el 1 está arriba a la izquierda, de frente).
 //        - TEMA solo = siguiente tema ANIMADO (11-30); CONFIG + TEMA = siguiente tema FIJO (1-10).
@@ -247,6 +257,11 @@ const uint8_t BATERIA_30[N_KEYS] = {
     62, 63, 64, 60, 61, 75,      // conga muda, conga abierta, tumba, bongó agudo, bongó grave, claves
     65, 66, 56, 73, 74, 69,      // timbal agudo, timbal grave, cencerro, güiro corto, güiro largo, güira
     49, 57, 51, 53, 55, 71};     // crash 1, crash 2, ride, campana ride, splash, pito
+// v10.4: 18 percusiones básicas para las 3 filas de abajo en Multipistas (canal 10).
+const uint8_t BATERIA_18[18] = {
+    36, 38, 37, 42, 44, 46,      // bombo, tarola, aro, hi-hat cerrado, hi-hat pedal, hi-hat abierto
+    40, 50, 48, 47, 45, 43,      // tarola 2, tom agudo, tom medio 2, tom medio, tom grave, tom piso 2
+    49, 57, 51, 53, 55, 39};     // crash 1, crash 2, ride, campana ride, splash, palmas
 // 15 percusiones en una mitad del split (filas de 3, la 1 abajo a la izquierda de esa mitad).
 const uint8_t BATERIA_15[15] = {
     36, 38, 42,                  // bombo, tarola, hi-hat cerrado
@@ -316,6 +331,8 @@ uint8_t beat = 0;                           // v9.2: tiempo actual 1..4 (0 = sin
 unsigned long beat_t = 0;                   // cuándo llegó ese tiempo
 int reloj_pulsos = -1;                      // reloj MIDI (24 por negra); -1 = parado
 bool estilos = false;                       // la RP está en Estilos «solo acordes»: las teclas mandan su número
+uint8_t multi = 0;                          // v10.4: Multipistas de la RP (CC 120): 0 normal, 1 platos, 2 teclas
+const int MULTI_TECLAS = 18;                // v10.4: las 3 filas de abajo son platos o instrumento
 float tempo = 120.0;
 
 uint8_t espera = F_NADA;                    // función de dos tiempos esperando la tecla (Canal, Escala, Split…)
@@ -565,7 +582,7 @@ void pintar_led(unsigned long now) {
     unsigned long dt = now - beat_t;
     // v10.3: si el metrónomo no marca (parado, apagado o sin pulsos hace 2 s), la tira muestra el modo en azul
     static const uint8_t PATRON_MODO[6] = {0b0001, 0b0011, 0b0111, 0b0101, 0b1111, 0b1001};
-    bool marcando = aj.metro_on && beat != 0 && dt < 2000;
+    bool marcando = (aj.metro_on || multi) && beat != 0 && dt < 2000;
     for (int i = 0; i < 4; i++) {
         uint32_t b = 0;
         if (aj.led_on && marcando && beat == i + 1 && dt < 200) {
@@ -590,6 +607,8 @@ void pintar_led(unsigned long now) {
     else if (rec_rp == 1) sen = parpadeo ? led.Color(255, 0, 0) : 0;
     else if (rec_rp == 2) sen = led.Color(255, 0, 0);
     else if (rec_rp == 3) sen = led.Color(0, 255, 0);
+    else if (rec_rp == 4) sen = parpadeo ? led.Color(255, 120, 0) : 0;      // v10.4: esperando el plato
+    else if (rec_rp == 5) sen = led.Color(170, 0, 255);                      // v10.4: Loop en el plato elegido
     else hay = false;
     if (aj.led_on && hay && !apagar_t && !reiniciando)
         for (int m = 0; m < 4; m++) led.setPixelColor(led_modo(m), sen);
@@ -791,6 +810,12 @@ int nota_escala(int indice, int base) {
 bool tecla_a_nota(int k, uint8_t &canal, uint8_t &nota) {
     int lado = mitad_de[k];
     int ci, cd;                                        // canal de cada mitad
+    if (multi) {                                       // v10.4: Multipistas: un solo canal, sin split ni 2 jugadores
+        canal = aj.canal;
+        if (canal == 10) { nota = BATERIA_18[orden[k] % MULTI_TECLAS]; return true; }
+        nota = nota_escala(orden[k], 60 + 12 * aj.oct[0] + aj.tr[0]);
+        return true;
+    }
     if (aj.dos) {                                      // v9.2: cada jugador su canal, octava y transposición
         int j = jugador_de[k];
         canal = j ? aj.canal2 : aj.canal;
@@ -1017,6 +1042,7 @@ void elegir(uint8_t f, int n) {
             callar_todo();
             if (aj.dos && jugador_elige) aj.canal2 = n;   // 2 jugadores: el canal es del jugador de esa tecla
             else aj.canal = n;
+            if (multi) a_rp_cc(106, aj.canal - 1);      // v10.4: la RP graba el plato con este canal
             break;
         case F_ESCALA: aj.escala = n - 1; break;
         case F_SPLIT:
@@ -1067,6 +1093,12 @@ void atender_arp(unsigned long now) {
 }
 
 // ---------------------------------------------------------------- teclas
+// v10.4: en Multipistas, ¿esta tecla manda su número a la RP (plato u orden) en vez de sonar?
+bool multi_orden(int dest) {
+    if (!multi || dest >= N_KEYS) return false;
+    return multi == 1 || orden[dest] >= MULTI_TECLAS;
+}
+
 void tecla_abajo(int dest) {
     bool es_pedal = dest >= N_KEYS;
     if (config_abajo) {
@@ -1097,7 +1129,7 @@ void tecla_abajo(int dest) {
         if (f != F_NADA) funcion(f);
         return;
     }
-    if (estilos) {                                       // Estilos de la RP: solo acordes, la tecla no suena
+    if (estilos || multi_orden(dest)) {                  // Estilos / Multipistas de la RP: la tecla no suena
         midi3(0x90 | (CANAL_RP - 1), orden[dest], 100);
         return;
     }
@@ -1113,7 +1145,7 @@ void tecla_arriba(int dest) {
         }
         return;
     }
-    if (estilos && dest < N_KEYS) { midi3(0x80 | (CANAL_RP - 1), orden[dest], 0); return; }
+    if ((estilos || multi_orden(dest)) && dest < N_KEYS) { midi3(0x80 | (CANAL_RP - 1), orden[dest], 0); return; }
     if (sonando[dest].n) callar(dest);
 }
 
@@ -1277,6 +1309,16 @@ void midi_entrante(Lector &L, uint8_t b, bool de_esp) {
             bool nuevo = L.d[1] >= 64;
             if (nuevo != estilos) callar_todo();
             estilos = nuevo;
+        } else if (L.d[0] == 120) {                     // v10.4: Multipistas: 0 normal, 1 platos, 2 teclas
+            uint8_t nuevo = L.d[1] <= 2 ? L.d[1] : 0;
+            if (nuevo != multi) {
+                callar_todo();
+                if (!multi) a_rp_cc(106, aj.canal - 1);  // al entrar: la RP sabe con qué canal se graba
+            }
+            multi = nuevo;
+        } else if (L.d[0] == 121) {                     // v10.4: zumbador por orden de la RP
+            if (L.d[1] == 10) pitido_largo();
+            else if (L.d[1] >= 1 && L.d[1] <= 9) pitido(L.d[1]);
         } else if (L.d[0] == 111) msb = L.d[1];
         else if (L.d[0] == 112) {
             float t = ((msb << 7) | L.d[1]) / 10.0;
@@ -1294,7 +1336,7 @@ void midi_entrante(Lector &L, uint8_t b, bool de_esp) {
         } else if (L.d[0] == 116) {                     // v9.4: modo de la RP (color del LED MUSICAL)
             modo_rp = L.d[1] < 6 ? L.d[1] : 0;          // v10.3: 5 = Caja de ritmos
         } else if (L.d[0] == 117) {                     // v10.3: grabación en la RP: 0 nada, 1 lista, 2 grabando, 3 suena
-            rec_rp = L.d[1] <= 3 ? L.d[1] : 0;
+            rec_rp = L.d[1] <= 5 ? L.d[1] : 0;          // v10.4: 4 espera el plato, 5 Loop
         } else if (L.d[0] == 115) {                     // v9.3: progreso de la instalación (0-100, 120 bien, 121 falló, 127 nada)
             progreso = (L.d[1] == 127) ? -1 : L.d[1];
             progreso_t = millis();
@@ -1407,7 +1449,9 @@ void extra_cambio(int i, bool abajo) {
     if (!abajo) return;
     if (bloqueo && sistema == SIS_MUSICAL) { pitido(4); return; }
     switch (i) {
-        case 3: aj.metro_on = !aj.metro_on; pitido(aj.metro_on ? 1 : 2); guardar_pronto(); break;
+        case 3:
+            if (multi) { a_rp_cc(107, 127); break; }   // v10.4: en Multipistas = Clic sí/no (pita la RP)
+            aj.metro_on = !aj.metro_on; pitido(aj.metro_on ? 1 : 2); guardar_pronto(); break;
         case 1:                                        // BATOCERA
             if (sistema == SIS_BATOCERA) {             // reiniciar la RP en el modo musical
                 if (reiniciando) return;
@@ -1478,6 +1522,9 @@ void setup() {
     // v9.3: la Pico 2 dice en su latido si se encendió con BATOCERA apretado (espera hasta 0,8 s)
     // v9.9: siempre empieza en el canal 10 (el canal que elijas dura hasta apagar)
     aj.canal = 10;
+    // v10.4: y siempre en Do central (tecla 1 = nota 60); después se cambia con CONFIG como siempre
+    aj.oct[0] = aj.oct[1] = 0;
+    aj.tr[0] = aj.tr[1] = 0;
     if (aj.canal2 == aj.canal) aj.canal2 = (aj.canal % 16) + 1;
     unsigned long t0 = millis();
     uint8_t prev = 0;

@@ -214,11 +214,11 @@ TABS = [
    [("Aprender tecla (teclado) / Aprender MIDI (Yamaha u otro)", "Toca la tecla y elige la función: primero salen las de Sampler, luego las generales. Solo valen en este modo. Puedes poner varios atajos a la misma función; una tecla MIDI asignada no suena en este modo."),
     ("Lista / Quitar", "Los atajos de este modo; «Quitar» borra uno.")]),
  ]),
- ("multipistas", "Multipistas", "Grabador de canciones completas con 9 platos (pistas): MIDI con su propio instrumento o voz del micrófono. Reemplaza al Grabador viejo (sus tomas pasaron solas a proyectos). Todo se guarda en la microSD apenas termina cada toma y nada se borra solo.", [
+ ("multipistas", "Multipistas", "Grabador de canciones completas con 18 platos (pistas): MIDI con su propio instrumento o voz del micrófono. Reemplaza al Grabador viejo (sus tomas pasaron solas a proyectos). Todo se guarda en la microSD apenas termina cada toma y nada se borra solo.", [
   ("multipistas-1", "Platos y controles",
    "Pestaña <b>Multipistas</b> → arriba (sin desplazar): lo mismo que la pantallita, en grande y táctil.",
    [("Línea de arriba", "Proyecto, tiempo (posición / largo), BPM de la grabación y estado (esperando, grabando, sonando). Con un plato de voz, una barrita muestra el nivel del micrófono."),
-    ("Platos 1 a 9", "Toque corto: el plato queda <b>esperando</b> (rojo intermitente) y empieza a grabar con la primera nota. Otro toque: <b>graba ya</b> (con cuenta previa si la pusiste; la voz se graba así). Tocar el que graba: <b>para y guarda</b>. Mantener 2 s: elige el plato y baja a sus opciones. Al grabar suena todo lo grabado que no esté en MUTE (o solo lo que esté en SOLO). Una M roja = MUTE, una S = SOLO."),
+    ("Platos 1 a 18", "Toque corto: el plato queda <b>esperando</b> (rojo intermitente) y empieza a grabar con la primera nota. Otro toque: <b>graba ya</b> (con cuenta previa si la pusiste; la voz se graba así). Tocar el que graba: <b>para y guarda</b>. Mantener 2 s: elige el plato y baja a sus opciones. Al grabar suena todo lo grabado que no esté en MUTE (o solo lo que esté en SOLO). Una M roja = MUTE, una S = SOLO."),
     ("▶ Reproducir / ❚❚ Pausa", "Toca todos los platos desde donde quedó."), ("■ Stop", "Para todo (si grababa, guarda) y vuelve al principio."),
     ("SOLO / MUTE", "Del plato elegido (el del borde celeste)."), ("Más ▾", "Baja a Proyecto.")]),
   ("multipistas-2", "Plato",
@@ -229,10 +229,12 @@ TABS = [
     ("Efecto de la voz", "Natural, Cálida, Radio, Sala o Sin efecto. Se aplica a la toma ya grabada (limpieza de ruido, ecualizador, compresor y reverb según el estilo); la original no se toca."),
     ("Volumen / Paneo", "De ese plato en la mezcla y al exportar."),
     ("● Grabar / Deshacer toma / Vaciar plato", "Deshacer devuelve la toma anterior del plato. Vaciar pide confirmar y también se puede deshacer."),
-    ("1 a 9", "Elegir otro plato.")]),
+    ("Loop", "Solo en platos MIDI grabados: se repite hasta que termina la canción (lo más largo que no está en Loop). Una ↻ lo marca."),
+    ("Copiar a un plato vacío", "Copia la toma a un plato vacío (nunca pisa uno lleno)."),
+    ("1 a 18", "Elegir otro plato.")]),
   ("multipistas-3", "Proyecto",
    "Pestaña <b>Multipistas</b> → «Proyecto».",
-   [("Proyecto abierto", "Cambia de canción. Cada proyecto guarda sus 9 platos, su BPM y sus opciones."),
+   [("Proyecto abierto", "Cambia de canción. Cada proyecto guarda sus 18 platos, su BPM y sus opciones."),
     ("Proyecto nuevo / Renombrar / Borrar proyecto", "Borrar pide escribir el nombre: es lo único que borra grabaciones, además de «Vaciar plato»."),
     ("BPM de esta grabación", "Tempo del clic y de los 4 LEDs del metrónomo mientras grabas o reproduces. Si la Yamaha manda reloj MIDI, se toma el suyo."),
     ("Cuenta previa", "0, 1 o 2 compases de clic antes de grabar (cuando grabas con el segundo toque)."),
@@ -243,9 +245,18 @@ TABS = [
    [("Exportar todo", "Hace un MIDI con todas las pistas, un WAV por plato, la mezcla masterizada en WAV y MP3, y un ZIP con todo. Tarda un poco en la RP."),
     ("Solo MIDI", "Solo el archivo .mid."),
     ("Bajar", "Descarga cada archivo al teléfono o la PC.")]),
-  ("multipistas-5", "Atajos del Multipistas",
+  ("multipistas-5", "Teclas del panel de 30",
+   "Pestaña <b>Multipistas</b> → «Teclas del panel de 30» (antes de los atajos). Necesita el panel con el firmware v10.4.",
+   [("Las 30 casillas", "Como se ve el panel de frente: arriba la fila 25–30, abajo la 1–6. Cada una dice qué hace esa tecla en Multipistas; las cambiadas salen con el número en naranja."),
+    ("De fábrica", "Teclas 1–18 = platos 1–18. Fila 19–24: Platos / Teclas, Tocar todo, Loop, Copiar, Sonido, MIDI / Voz. Fila 25–30: Grabar, Stop, Solo, Mute, Deshacer, Vaciar."),
+    ("Primero la orden, después el plato", "Mute y luego el plato 3 calla el plato 3 (repetirlo lo vuelve a activar). Tocar la misma orden otra vez la cancela. Un plato sin orden antes solo queda elegido."),
+    ("Grabar", "Grabar y luego el plato: las 18 de abajo pasan a ser el instrumento y graba desde tu primera nota (oyes lo ya grabado). Grabar otra vez termina y guarda; las teclas vuelven a ser platos. El plato vacío toma el sonido del canal del panel (CONFIG + tecla 17): en el canal 10 la batería básica en las 18 teclas."),
+    ("Copiar / Sonido / Vaciar", "Copiar → plato grabado → plato vacío. Sonido → plato → una de las 18: 1 Piano, 2 Piano eléctrico, 3 Órgano, 4 Guitarra acústica, 5 Guitarra eléctrica, 6 Bajo, 7 Bajo sintético, 8 Violín, 9 Cuerdas, 10 Coro, 11 Trompeta, 12 Saxo, 13 Flauta, 14 Sintetizador, 15 Pad, 16 Marimba, 17 Acordeón, 18 Batería. Vaciar: mantenla 2 s y luego el plato (Deshacer lo recupera)."),
+    ("Platos / Teclas · Tocar todo · Stop", "Platos / Teclas cambia a mano lo que hacen las 18 de abajo (tocar sin grabar). Tocar todo reproduce o pausa. Stop para todo y vuelve al inicio. En Multipistas el botón METRÓNOMO del panel es el Clic."),
+    ("Volver a las de fábrica", "Deja las 30 teclas como vienen.")]),
+  ("multipistas-6", "Atajos del Multipistas",
    "Pestaña <b>Multipistas</b> → «Atajos del Multipistas» (la última tarjeta).",
-   [("Aprender tecla (teclado) / Aprender MIDI (Yamaha u otro)", "Asigna funciones del Multipistas (plato 1 a 9, reproducir, stop, MUTE, SOLO, deshacer, BPM, exportar…) a teclas. Solo valen en este modo; varias por función."),
+   [("Aprender tecla (teclado) / Aprender MIDI (Yamaha u otro)", "Asigna funciones del Multipistas (plato 1 a 18, reproducir, stop, MUTE, SOLO, deshacer, BPM, exportar…) a teclas. Solo valen en este modo; varias por función."),
     ("Lista / Quitar", "Los atajos de este modo.")]),
  ]),
  ("extras", "Extras", "Arpegiador, metrónomo, favoritos y entrada de audio.", [
@@ -455,7 +466,7 @@ TOPICS = """
 <tr><td>Elegir modo</td><td>Lista de 2 columnas con los modos y los módulos encendidos, incluidos Caja de ritmos y Música.</td></tr>
 <tr><td>Mezcla 1–4</td><td>En Elegir modo. Volumen de los canales 1 a 4 del teclado: toca o arrastra la barra; hasta abajo = MUTE. Abajo de cada barra sale su instrumento.</td></tr>
 <tr><td>Estilos (solo acordes)</td><td>El acorde que suena en grande, tempo, compás y los botones de parte (Intro, Main A-D, Fill, Ending).</td></tr>
-<tr><td>Multipistas</td><td>Arriba el proyecto, el tiempo y el BPM; en medio los 9 platos; abajo ▶/❚❚, ■, SOLO, MUTE y «Más ▸». Toque corto en un plato = espera la primera nota (rojo intermitente); otro toque = graba ya; tocar el que graba = para y guarda. <b>Mantener 2 s</b> = opciones del plato (Grabar, Tipo MIDI/Voz, Instrumento ▸ con lista, Batería, Nombre, Deshacer toma, Volumen, MUTE, SOLO, Vaciar, Plato siguiente). «Más ▸»: proyecto anterior/siguiente/nuevo, exportar, BPM, cuenta previa, clic, escuchar la voz, micrófono, deshacer y Stop.</td></tr>
+<tr><td>Multipistas</td><td>Arriba el proyecto, el tiempo y el BPM; en medio los 18 platos (6 × 3); abajo ▶/❚❚, ■, SOLO, MUTE y «Más ▸». Toque corto en un plato = espera la primera nota (rojo intermitente); otro toque = graba ya; tocar el que graba = para y guarda. <b>Mantener 2 s</b> = opciones del plato (Grabar, Tipo MIDI/Voz, Instrumento ▸ con lista, Batería, Nombre, Deshacer toma, Volumen, MUTE, SOLO, Vaciar, Plato siguiente). «Más ▸»: proyecto anterior/siguiente/nuevo, exportar, BPM, cuenta previa, clic, escuchar la voz, micrófono, deshacer y Stop.</td></tr>
 <tr><td>Sistema → Probar botones</td><td>Muestra en vivo si la RP ve apretados el botón de encendido (GPIO3) y el de brillo (GPIO16), y cuántas veces.</td></tr>
 <tr><td>Caja de ritmos</td><td>La misma cuadrícula de 8 × 16 de la web: tocas las casillas con el dedo; Tocar, A/B y Relleno abajo.</td></tr>
 <tr><td>Música</td><td>Carpetas y listas (▸ entra, ◂ vuelve), canción actual, modos, volumen y Bluetooth: «Buscar» empareja solo los audífonos o la bocina que estén en modo de emparejamiento.</td></tr>
@@ -463,12 +474,12 @@ TOPICS = """
 <div class="box">Sin pantalla en el HDMI, todo queda en la pantallita. El tema de colores se elige en Ajustes → Pantallita y HDMI. <b>HDMI ligero (0.29.0):</b> la salida HDMI va a 640 × 480 y copia la pantallita al doble, así casi no gasta a la RP.</div></article>
 </section>
 
-<section id="panel-30"><h2>Panel de 30 teclas (firmware v10.3, versión cajón)</h2>
-<p class="lead">La RP va escondida dentro de la caja del panel. Las dos Pico van unidas: la Pico 2 (teclas de arriba y barra de 5 botones) manda todo por UART a la Pico 1, y la Pico 1 le pasa el MIDI a la RP por <b>UART</b> (sin el USB de datos). El panel siempre empieza en el canal 10. Todo se maneja con <b>CONFIG</b>: mantenlo apretado y toca una tecla.</p>
+<section id="panel-30"><h2>Panel de 30 teclas (firmware v10.4, versión cajón)</h2>
+<p class="lead">La RP va escondida dentro de la caja del panel. Las dos Pico van unidas: la Pico 2 (teclas de arriba y barra de 5 botones) manda todo por UART a la Pico 1, y la Pico 1 le pasa el MIDI a la RP por <b>UART</b> (sin el USB de datos). El panel siempre empieza en el canal 10 y en Do central (la tecla 1 es la nota 60). Todo se maneja con <b>CONFIG</b>: mantenlo apretado y toca una tecla.</p>
 <article><h3>Instalar el firmware</h3><ol>
-<li>Solo se graba la <b>Pico 1</b>: <code>Pico1_panel_v10.3.uf2</code>. La Pico 2 se queda con la v9.8 (<code>Pico2_panel_v9.9.uf2</code> es idéntica).</li>
+<li>Solo se graba la <b>Pico 1</b>: <code>Pico1_panel_v10.4.uf2</code>. La Pico 2 se queda con la v9.8 (<code>Pico2_panel_v9.9.uf2</code> es idéntica).</li>
 <li>Mantén BOOTSEL de la Pico 1 y conéctala a la PC: aparece el disco RPI-RP2. Arrastra el .uf2; el disco se cierra solo.</li>
-<li>La v10.3 va con RP MIDI Studio <b>0.35.0</b> o más nueva (las luces de «lista», «apagada», del modo y de grabación las manda la RP).</li></ol>
+<li>La v10.4 va con RP MIDI Studio <b>0.36.0</b> o más nueva (las luces de «lista», «apagada», del modo y de grabación las manda la RP).</li></ol>
 <div class="scroll"><table><tr><th>Pico 1</th><th>RP Zero 2 W</th></tr>
 <tr><td>GP22 (TX)</td><td>GPIO15 (RX): todo el MIDI del panel, también APAGAR y el volumen (canal 16)</td></tr>
 <tr><td>GP18 (RX)</td><td>GPIO14 (TX): luces y avisos de la RP (modo, metrónomo, Estilos, «lista», «apagada»)</td></tr>
@@ -484,14 +495,14 @@ TOPICS = """
 <tr><td>TEMA (GP28)</td><td>Solo = siguiente tema <b>animado</b> (11–30). CONFIG + TEMA = siguiente tema <b>fijo</b> (1–10). TEMA + tecla 1–30 = ese tema (14 = «al tocar»: se prenden los LEDs de abajo más cerca de la tecla).</td></tr>
 <tr><td>GIRAR (GP21, el antiguo BATOCERA)</td><td>Gira el panel 90°; con CONFIG apretado = 2 jugadores. Hace lo mismo que el GIRAR de la Pico 1 (GP15).</td></tr>
 <tr><td>CONFIG (GP17)</td><td>Mantener + tecla = función (mapa abajo).</td></tr>
-<tr><td>METRÓNOMO (GP15)</td><td>Prende o apaga las luces del metrónomo.</td></tr>
+<tr><td>METRÓNOMO (GP15)</td><td>Prende o apaga las luces del metrónomo. En Multipistas: Clic sí/no.</td></tr>
 <tr><td>APAGAR (GP19)</td><td>Mantener 10 s = apagado seguro de la RP (pita cada segundo; soltar antes cancela).</td></tr></table></div></article>
 <article><h3>Luces y señales</h3><div class="scroll"><table><tr><th>Luz</th><th>Qué dice</th></tr>
 <tr><td><b>8 de abajo parpadean en blanco (5 s)</b></td><td>La RP está lista para sonar: FluidSynth arrancó con el SoundFont y el panel está conectado a él. Ya puedes tocar. Sale al encender, y otra vez si el panel o la RP se reconectan.</td></tr>
 <tr><td>8 de abajo se llenan</td><td>La RP recibió la orden de APAGAR.</td></tr>
 <tr><td><b>8 de arriba parpadean en rojo</b></td><td>La RP terminó de apagarse: ya puedes quitar la corriente. Siguen parpadeando hasta que la quites (el panel necesita sus 5 V para mostrarlo).</td></tr>
 <tr><td>Tira del metrónomo (4)</td><td>Cuando marca: el tiempo del compás, el 1 en rojo y los demás en verde. Cuando no marca: el modo de la RP en azul: Sintetizador 1 · Estilos 1+2 · Looper 1+2+3 · Sampler 1+3 · Multipistas las 4 · Caja de ritmos 1+4.</td></tr>
-<tr><td>Tira de estado (las 4 juntas)</td><td>Señales mientras duran: verde con parpadeo rápido = CONFIG apretado · morado parpadeando = grabando acorde · naranja = esperando la tecla de la opción · rojo parpadeando = la RP lista para grabar · rojo fijo = grabando · verde fijo = reproduciendo.</td></tr>
+<tr><td>Tira de estado (las 4 juntas)</td><td>Señales mientras duran: verde con parpadeo rápido = CONFIG apretado · morado parpadeando = grabando acorde · naranja = esperando la tecla de la opción · rojo parpadeando = la RP lista para grabar · rojo fijo = grabando · verde fijo = reproduciendo. En Multipistas además: naranja parpadeando = espera el plato · morado fijo = Loop en el plato elegido.</td></tr>
 <tr><td>AVISO (sin señal)</td><td>Verde normal · azul CONFIG · amarillo esperando opción · rojo grabando acorde · rojo rápido al APAGAR · morado bloqueo · cian Estilos · naranja canal 10 · naranja parpadeando = la Pico 2 no contesta.</td></tr>
 <tr><td>MUSICAL</td><td>Color del modo de la RP: verde Sintetizador, naranja Estilos, rojo Looper, amarillo Sampler, rosa Multipistas, celeste Caja de ritmos.</td></tr>
 <tr><td>8 de abajo (normal)</td><td>El tema elegido con TEMA.</td></tr></table></div>
@@ -518,8 +529,10 @@ TOPICS = """
 <tr><td>Rasgueo / Arpegiador</td><td>Rasgueo 1 = apagado, 2–5 = 10/20/40/80 ms. Arpegiador 1 = apagado, 2–6 = negras, corcheas, semicorcheas y tresillos, al tempo de la RP.</td></tr>
 <tr><td>Memorias</td><td>16, con canal, escala, octavas, transposición, sustain, giro, acorde, split, layer, fuerza, rasgueo y arpegiador.</td></tr>
 <tr><td>Estilos</td><td>Con «Solo acordes» encendido, las teclas no suenan: cada una pone su acorde del mapa (Estilos → Solo acordes).</td></tr>
-<tr><td>Zumbador</td><td>1 pitido hecho · 2 guardado o apagado · 3 pánico o máximo · 4 no se puede · largo = confirmado.</td></tr>
-<tr><td>Canal</td><td>Siempre empieza en el canal 10 (batería). Config + Canal lo cambia mientras esté encendido.</td></tr></table></article>
+<tr><td>Zumbador</td><td>1 pitido hecho · 2 guardado o apagado · 3 pánico o máximo · 4 no se puede · largo = confirmado. En Multipistas lo maneja la RP: 1 = orden tocada · 2 = hecho o guardado · 4 = no se puede · largo = vaciado; no pita mientras graba.</td></tr>
+<tr><td>Canal</td><td>Siempre empieza en el canal 10 (batería). Config + Canal lo cambia mientras esté encendido.</td></tr>
+<tr><td>Do central</td><td>Al encender, octava y transposición en 0: la tecla 1 es la nota 60. Después se cambian con Config.</td></tr>
+<tr><td>Multipistas</td><td>Las 18 de abajo son platos (no suenan) y las 12 de arriba órdenes; al grabar, las 18 de abajo son el instrumento. En canal 10: 1–6 bombo, tarola, aro, hi-hat cerrado, pedal y abierto · 7 tarola 2 · 8–12 toms · 13–18 crash 1, crash 2, ride, campana, splash y palmas. Sin split ni 2 jugadores mientras dura. Ver Multipistas → Teclas del panel de 30.</td></tr></table></article>
 </section>
 
 <section id="cartucho-esp32"><h2>Cartucho ESP32 (sobre todo batería)</h2>

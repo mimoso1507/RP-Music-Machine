@@ -1,4 +1,5 @@
-"""Multipistas (0.29.0): grabador de canciones completas con 9 platos (pistas), en lugar del Grabador viejo.
+"""Multipistas (0.29.0): grabador de canciones completas con 18 platos (pistas; 9 hasta la 0.35), en lugar del
+Grabador viejo.
 
 - Cada plato es una pista MIDI (lo que tocas, con su propio instrumento) o de voz (micrófono de una tarjeta USB).
 - Un toque en un plato vacío o grabado lo deja esperando (rojo intermitente): la grabación empieza sola con la
@@ -6,7 +7,9 @@
 - Al grabar suena todo lo ya grabado que no esté en MUTE (o solo lo que esté en SOLO).
 - Cada toma se guarda en la microSD apenas termina; nada se borra si no lo pides. «Deshacer» devuelve la toma
   anterior del plato.
-- Las pistas MIDI se tocan por FluidSynth (canales 48-56, uno por plato). La voz se convierte en un SoundFont de una
+- 0.36.0: un plato en Loop se repite hasta que termina la canción (lo más largo que no está en Loop). «Copiar»
+  pasa un plato grabado a uno vacío. Un plato vacío toma el instrumento del canal con que se graba (el del panel).
+- Las pistas MIDI se tocan por FluidSynth (canales 48-65, uno por plato). La voz se convierte en un SoundFont de una
   sola muestra que FluidSynth toca desde el principio (como el Looper): el audio nunca sale por Python.
 - Efectos de voz y masterizado se hacen después de grabar, con ffmpeg (prioridad baja).
 """
@@ -26,8 +29,8 @@ from .midifile import event_bytes, read_smf, safe_base, write_smf
 
 log = logging.getLogger("multipistas")
 
-N_PLATOS = 9
-BASE_CH = 48                      # canales de FluidSynth de los platos (48-56)
+N_PLATOS = 18
+BASE_CH = 48                      # canales de FluidSynth de los platos (48-65)
 MIN_FREE_MB = 80
 NAMES = ["Piano", "Bajo", "Batería", "Guitarra", "Cuerdas", "Voz", "Coros", "Melodía", "Acordes", "Teclado", "Pads"]
 # Cadena de efectos de ffmpeg por estilo de voz (después de grabar)
@@ -64,6 +67,9 @@ class Plato:
         self.audio = None             # voz: numpy (en memoria solo mientras hace falta)
         self.has_undo = False
         self.want = "midi"            # tipo que tendrá cuando se grabe (si está vacío)
+        self.loop = False             # 0.36.0: se repite hasta que termina la canción
+        self.src_ch = 0               # 0.36.0: canal (1-16) con que se grabó
+        self.sound_set = False        # 0.36.0: el instrumento se eligió a mano (no se copia el del canal)
 
     @property
     def ch(self):
@@ -80,13 +86,17 @@ class Plato:
     def label(self):
         return self.name or (f"Plato {self.i + 1}")
 
+    KEYS = ("name", "kind", "want", "sf", "bank", "prog", "vol", "pan", "mute", "solo", "fx", "length", "loop",
+            "src_ch", "sound_set")
+
     def meta(self):
-        return {k: getattr(self, k) for k in ("name", "kind", "want", "sf", "bank", "prog", "vol", "pan", "mute",
-                                              "solo", "fx", "length")}
+        return {k: getattr(self, k) for k in self.KEYS}
 
     def load_meta(self, d):
+        if "sound_set" not in d:                # proyecto de antes de la 0.36: un instrumento distinto del de fábrica
+            d = dict(d, sound_set=bool(d.get("sf") or d.get("bank") or d.get("prog")))   # se eligió a mano
         for k, v in d.items():
-            if k in ("name", "kind", "want", "sf", "bank", "prog", "vol", "pan", "mute", "solo", "fx", "length"):
+            if k in self.KEYS:
                 setattr(self, k, v)
 
 
@@ -119,6 +129,7 @@ class Multipistas:
         # Ganchos que pone el estudio
         self.sf_path = lambda name: name
         self.transpose = lambda: 0
+        self.channel_sound = lambda: None   # 0.36.0: (canal 1-16, sf, banco, programa) con que se va a grabar
         self.get_capture = lambda: None
         self.capture_latency = lambda: 0.0
         self.on_state = lambda: None
@@ -295,9 +306,11 @@ class Multipistas:
     def set_plato(self, i, **kw):
         with self.lock:
             p = self.platos[i]
-            for k in ("name", "sf", "bank", "prog", "vol", "pan", "mute", "solo", "fx"):
+            for k in ("name", "sf", "bank", "prog", "vol", "pan", "mute", "solo", "fx", "loop"):
                 if k in kw and kw[k] is not None:
                     setattr(p, k, kw[k])
+            if any(kw.get(k) is not None for k in ("sf", "bank", "prog")):
+                p.sound_set = True           # elegido a mano: ya no se copia el del canal al grabar
             if kw.get("kind") in ("midi", "voz") and p.empty:
                 p.want = kw["kind"]          # el tipo se elige mientras el plato está vacío
             self.save_meta()
@@ -327,7 +340,13 @@ class Multipistas:
         return self.pos
 
     def length(self):
-        return max([p.length for p in self.platos if not p.empty] + [0.0])
+        """Largo de la canción: lo más largo que no está en Loop (si todo está en Loop, el Loop más largo)."""
+        fijos = [p.length for p in self.platos if not p.empty and not self.loops(p)]
+        return max(fijos or [p.length for p in self.platos if not p.empty] or [0.0])
+
+    @staticmethod
+    def loops(p):
+        return bool(p.loop) and p.kind == "midi" and p.length > 0.05
 
     def set_bpm(self, bpm):
         self.bpm = max(30.0, min(300.0, float(bpm)))
@@ -372,6 +391,7 @@ class Multipistas:
         self.stop_play()
         self.rec_i = i
         self.state = "armed"
+        self._take_channel_sound(i)
         if self.want_kind(i) == "voz":
             cap = self.get_capture()
             if cap is None:
@@ -382,6 +402,51 @@ class Multipistas:
             if not cap.running:
                 cap.start()
             self._monitor(True)
+        self.on_state()
+        return True
+
+    def _take_channel_sound(self, i):
+        """0.36.0: un plato vacío MIDI suena (y queda) con el instrumento del canal con que se graba, por ejemplo la
+        batería del canal 10 del panel. Si el instrumento se eligió a mano, se respeta."""
+        p = self.platos[i]
+        if self.want_kind(i) != "midi":
+            return
+        try:
+            cs = self.channel_sound()
+        except Exception:
+            cs = None
+        if not cs:
+            return
+        ch, sf, bank, prog = cs
+        p.src_ch = int(ch)
+        if p.empty and not p.sound_set:
+            p.sf, p.bank, p.prog = sf or "", int(bank), int(prog)
+            self.apply_instruments()
+
+    def copy_plato(self, src, dst):
+        """0.36.0: copia un plato grabado a un plato vacío (nunca pisa uno lleno). Devuelve True si copió."""
+        if src == dst or not (0 <= src < N_PLATOS and 0 <= dst < N_PLATOS):
+            return False
+        with self.lock:
+            a, b = self.platos[src], self.platos[dst]
+            if a.empty or not b.empty or self.state != "idle":
+                return False
+            self._backup(dst)
+            q = Plato(dst)
+            q.load_meta(a.meta())
+            q.mute = q.solo = False
+            q.name = a.name
+            if a.kind == "midi":
+                q.events = list(a.events)
+                self._write_events(dst, q.events)
+            else:
+                for suf in ("wav", "fx.wav"):
+                    if os.path.exists(self._file(src, suf)):
+                        shutil.copyfile(self._file(src, suf), self._file(dst, suf))
+            q.has_undo = True
+            self.platos[dst] = q
+            self.save_meta()
+        self.apply_instruments()
         self.on_state()
         return True
 
@@ -645,14 +710,40 @@ class Multipistas:
         self.stop_play()
         self.on_state()
 
+    def _looped(self, p, end):
+        """Eventos de un plato en Loop repetidos hasta «end» segundos (cada vuelta cierra sus notas)."""
+        L = p.length
+        out, r = [], 0
+        while r * L < end and r < 2000:
+            base = r * L
+            held = set()
+            for t, d in p.events:
+                tt = base + t
+                if tt >= end:
+                    break
+                out.append((tt, d))
+                if d[0] & 0xF0 == 0x90 and d[2] > 0:
+                    held.add(d[1])
+                elif d[0] & 0xF0 == 0x80 or d[0] & 0xF0 == 0x90:
+                    held.discard(d[1])
+            cut = min(base + L, end) - 0.002
+            out += [(cut, bytes([0x80, n, 0])) for n in held]
+            r += 1
+        return out
+
     def _play_others(self, exclude, start):
         gen = self.gen
         pos = self.pos
         evs = []
+        song = self.length()
+        if self.state != "idle":                 # grabando: los Loops siguen sin fin hasta que pares
+            song = max(song, 3600.0)
         for p in self.platos:
             if p.i == exclude or p.empty:
                 continue
-            if p.kind == "midi":
+            if p.kind == "midi" and self.loops(p):
+                evs += [(t, p.ch, d) for t, d in self._looped(p, song) if t >= pos]
+            elif p.kind == "midi":
                 evs += [(t, p.ch, d) for t, d in p.events if t >= pos]
             elif p.kind == "voz":
                 threading.Thread(target=self._start_voice, args=(p, pos, start, gen), daemon=True,
@@ -892,7 +983,8 @@ class Multipistas:
                 (0.0, bytes([0xB0 | ch, 7, int(p.vol) & 0x7F])), (0.0, bytes([0xB0 | ch, 10, int(p.pan) & 0x7F]))]
         if not p.drums and p.bank:
             init[0] = (0.0, bytes([0xB0 | ch, 0, p.bank & 0x7F]))
-        return init + [(t * k, bytes([(d[0] & 0xF0) | ch]) + d[1:]) for t, d in p.events]
+        evs = self._looped(p, self.length()) if self.loops(p) else p.events     # 0.36.0: el Loop se exporta repetido
+        return init + [(t * k, bytes([(d[0] & 0xF0) | ch]) + d[1:]) for t, d in evs]
 
     def exported(self):
         d = os.path.join(self.project_dir(), "exportado")
