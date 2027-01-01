@@ -43,7 +43,7 @@ class V21Mixin:
         cfg = self.cfg
         self.drums = Drums(self.synth, self.transport)
         self.drums.load(cfg["drums"])
-        self.drums.on_state = self._engine_changed
+        self.drums.on_state = self._drums_changed
         self.music = Player(self.player_device)
         pc = cfg["player"]
         self.music.mode, self.music.folder, self.music.volume = pc["mode"], pc["folder"], pc["volume"]
@@ -125,6 +125,15 @@ class V21Mixin:
         return out
 
     # --- módulos -----------------------------------------------------------
+    def _drums_changed(self):
+        self._engine_changed()
+        # 0.33.1: los LEDs de modo del panel muestran «Caja de ritmos» (1+4) mientras suena en el Sintetizador
+        # (la caja avisa cada 4 pasos: solo se manda cuando arranca o para)
+        p, on = getattr(self, "panel30", None), bool(self.drums.playing)
+        if p and on != getattr(self, "_drums_was", None):
+            self._drums_was = on
+            threading.Thread(target=p.sync, daemon=True).start()
+
     def module_on(self, name):
         return bool(self.cfg["modules"].get(name, MODULE_DEFAULTS.get(name, True)))
 

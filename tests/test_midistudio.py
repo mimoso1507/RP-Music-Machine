@@ -1002,3 +1002,31 @@ def test_aviso_de_apagado_terminado_al_panel(tmp_path):
     out = subprocess.run(["sh", "-c", "printf '\\277\\167\\177'"], capture_output=True).stdout
     assert out == bytes([0xBF, 119, 127])
     assert subprocess.run(["sh", s, "reboot"]).returncode == 0
+def test_panel_config_tecla6_recorre_los_modos(studio, monkeypatch):
+    """0.33.1: CC 105 del canal 16 (CONFIG + tecla 6, firmware v10.2) pasa al siguiente modo; «Caja de ritmos» es el
+    Sintetizador con la caja sonando y el CC 116 manda 5. Se saltan los modos con su módulo apagado."""
+    from midistudio import panel30
+    sent = []
+    monkeypatch.setattr(studio.panel30, "cc", lambda n, v: sent.append((n, v)) or True)
+    monkeypatch.setattr(studio.drums, "start", lambda: setattr(studio.drums, "playing", True))
+    monkeypatch.setattr(studio.drums, "stop", lambda: setattr(studio.drums, "playing", False))
+    studio.drums.playing = False
+    studio.set_panel_mode("synth", quiet=True)
+    for m in ("looper", "sampler", "recorder", "drums", "styles"):
+        studio.cfg.data["modules"][m] = True
+    seen = []
+    for _ in range(6):
+        assert studio.panel30.handle({"type": "cc", "ch": panel30.CH, "num": panel30.CC_SIG_MODO, "val": 127})
+        seen.append("drums" if studio.drums_mode_on() else studio.pmode)
+    assert seen == ["styles", "looper", "sampler", "recorder", "drums", "synth"]
+    assert not studio.drums.playing
+    studio.panel_next_mode()
+    studio.cfg.data["modules"]["looper"] = False
+    studio.panel_next_mode()
+    assert studio.pmode == "sampler"
+    studio.set_panel_mode("recorder", quiet=True)
+    studio.panel_next_mode()
+    assert studio.drums_mode_on()
+    sent.clear()
+    studio.panel30.sync(force=True)
+    assert (panel30.CC_MODO, panel30.MODO_CAJA) in sent
