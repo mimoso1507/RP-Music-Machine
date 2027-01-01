@@ -1,8 +1,22 @@
-# Panel de 30 teclas v10.2: MIDI a la RP por UART
+# Panel de 30 teclas v10.3: MIDI a la RP por UART
 
-Va con RP MIDI Studio **0.34.0**. Solo se graba la **Pico 1** (`Pico1_panel_v10.2.uf2`); la Pico 2 sigue con la v9.8.
+Va con RP MIDI Studio **0.35.0**. Solo se graba la **Pico 1** (`Pico1_panel_v10.3.uf2`); la Pico 2 sigue con la v9.8.
 
-## Qué cambia respecto a la v10.1
+## Qué cambia respecto a la v10.2
+- **Tema «al tocar»**: los 8 LEDs de abajo ya no salen invertidos (el 1 arriba a la izquierda de frente, junto al
+  capacitor, y sigue a la derecha).
+- **TEMA solo** = siguiente tema **animado** (11–30). **CONFIG + TEMA** = siguiente tema **fijo** (1–10).
+  TEMA + tecla sigue eligiendo el tema directo.
+- **CONFIG + tecla 6** = siguiente modo de la RP: Sintetizador → Estilos → Looper → Sampler → Multipistas → Caja de
+  ritmos (salta los que estén apagados). Manda CC 105 por el canal 16.
+- **Tira del metrónomo**: cuando no marca, muestra el modo en azul: Sintetizador 1; Estilos 1+2; Looper 1+2+3;
+  Sampler 1+3; Multipistas las 4; Caja de ritmos 1+4. Cuando el metrónomo marca, manda el metrónomo.
+- **Tira de estado**: las 4 luces hacen de señal mientras dura: CONFIG apretado verde con parpadeo rápido; grabando
+  acorde morado parpadeando; esperando la segunda tecla naranja; la RP lista para grabar rojo parpadeando, grabando
+  rojo fijo, reproduciendo verde fijo (CC 117). Sin señal queda como antes.
+- **Canal 10**: toms al revés en las teclas 8–12 (50, 48, 47, 45, 43: el más grave a la derecha).
+
+## Qué cambió en la v10.2 respecto a la v10.1
 Dos señales de la RP, al máximo de brillo (aunque los LEDs estén apagados con Config):
 - **Los 8 LEDs de abajo parpadean en blanco 5 s** cuando la RP queda lista para sonar (FluidSynth con el SoundFont
   cargado y el panel conectado a él). La RP manda CC 118 = 127 (canal 16) cada 2 s; si deja de llegar 6 s, la

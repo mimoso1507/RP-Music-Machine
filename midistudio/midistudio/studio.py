@@ -245,6 +245,18 @@ class Studio(V21Mixin, ModesMixin):
         self._safe("monitor MIDI", self.monitor.start)
         threading.Thread(target=self._wifi_watch, daemon=True, name="wifi").start()
         threading.Thread(target=self._bt_watch, daemon=True, name="btusb").start()
+        threading.Thread(target=self._panel_rec_loop, daemon=True, name="panel-graba").start()
+
+    def _panel_rec_loop(self):
+        """0.33.1: avisa al panel (CC 117) si se está grabando o reproduciendo, para sus LEDs del metrónomo."""
+        while True:
+            time.sleep(0.25)
+            try:
+                if self.panel30.present():
+                    self.panel30.send_rec_state()
+            except Exception:
+                log.exception("Estado de grabación al panel")
+                time.sleep(5)
 
     def _bt_start_late(self):
         """El Bluetooth ya no retrasa el sonido (0.29.0): se espera a que bluetoothd esté listo y luego se abre."""
@@ -1185,6 +1197,37 @@ class Studio(V21Mixin, ModesMixin):
         self.ui.dirty = True
         self.cfg.save()
         self.apply_router()
+        threading.Thread(target=self.panel30.sync, daemon=True).start()
+
+    # 0.33.1: CONFIG + tecla 6 del panel (CC 105) recorre los modos. «Caja de ritmos» es el Sintetizador con la caja
+    # sonando: al pasar al siguiente modo se apaga. Se saltan los modos con su módulo apagado.
+    PANEL_STEPS = ["synth", "styles", "looper", "sampler", "recorder", "drums"]
+
+    def drums_mode_on(self):
+        d = getattr(self, "drums", None)
+        return bool(d and d.playing and self.pmode == "synth")
+
+    def panel_next_mode(self):
+        cur = "drums" if self.drums_mode_on() else self.pmode
+        i = self.PANEL_STEPS.index(cur) if cur in self.PANEL_STEPS else 0
+        for k in range(1, len(self.PANEL_STEPS) + 1):
+            step = self.PANEL_STEPS[(i + k) % len(self.PANEL_STEPS)]
+            if step == "drums" and self.module_on("drums"):
+                break
+            if step != "drums" and self.mode_allowed(step):
+                break
+        else:
+            return
+        if cur == "drums" and step != "drums" and self.drums.playing:
+            self.drums.stop()
+            self._maybe_stop_transport()
+        if step == "drums":
+            self.set_panel_mode("synth", quiet=True)
+            if not self.drums.playing:
+                self.drums.start()
+            self.note("Modo: Caja de ritmos (Sintetizador con la caja sonando)")
+        else:
+            self.set_panel_mode(step)
         threading.Thread(target=self.panel30.sync, daemon=True).start()
 
     def active_channels(self):

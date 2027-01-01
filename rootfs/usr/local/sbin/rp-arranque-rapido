@@ -96,4 +96,12 @@ if [ -e /etc/systemd/system/rp-uart-midi.service ] && ! systemctl is-enabled rp-
     CAMBIO=1
 fi
 
+# 7. 0.35.0: más servicios que no usa RP MIDI Studio y que corren al encender (discos por D-Bus, teclado y fuente
+#    de la consola, cron, el archivo «ssh» de la tarjeta)
+for s in console-setup.service keyboard-setup.service sshswitch.service cron.service; do
+    systemctl is-enabled "$s" >/dev/null 2>&1 && { systemctl disable "$s" 2>/dev/null; CAMBIO=1; }
+done
+for s in udisks2.service; do
+    [ "$(systemctl is-enabled "$s" 2>/dev/null)" = masked ] || { systemctl mask "$s" 2>/dev/null; CAMBIO=1; }
+done
 echo "rp-arranque-rapido: listo (cambios: $CAMBIO)"

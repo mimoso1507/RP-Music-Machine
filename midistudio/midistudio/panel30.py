@@ -6,12 +6,16 @@ el canal 16 del mismo USB MIDI:
   Panel -> RP   CC 102 = 65 / 63   volumen general + / −
                 CC 103 = 127       apagado seguro (APAGAR 10 s)
                 CC 104             (firmware v9.3–v9.8: modo mando Bluetooth, quitado en la 0.32.0; se ignora)
+                CC 105 = 127       siguiente modo (CONFIG + tecla 6, firmware v10.3+)
                 Nota (canal 16)    en Estilos: número de tecla 0–29 (la RP pone el acorde de esa tecla)
                 SysEx F0 7D 02 ... respaldo de acordes y memorias (respuesta a una petición)
   RP -> Panel   CC 110 = 127 / 0   Estilos «solo acordes» encendido / apagado
                 CC 111 / 112       tempo (MSB / LSB, en décimas de BPM) para el arpegiador
-                CC 116             modo de la RP para el color del LED MUSICAL (v9.4+): 0 Sintetizador,
-                                   1 Estilos, 2 Looper, 3 Sampler, 4 Multipistas
+                CC 116             modo de la RP para los LEDs de modo (v9.4+): 0 Sintetizador,
+                                   1 Estilos, 2 Looper, 3 Sampler, 4 Multipistas, 5 Caja de ritmos (0.33.1: el
+                                   Sintetizador con la caja de ritmos sonando)
+                CC 117             grabación (0.33.1, firmware v10.3+, en los LEDs del metrónomo si no marca):
+                                   0 nada, 1 listo para grabar, 2 grabando, 3 reproduciendo
                 CC 115             barra de los 8 LEDs de abajo (0–100; 127 = nada): la RP la llena al recibir APAGAR
                 CC 118 = 127       0.34.0, solo por el UART, cada 2 s: «lista para tocar» (FluidSynth con SoundFont y
                                    el panel conectado a él). Al empezar a llegar, los 8 LEDs de abajo parpadean en blanco.
@@ -34,6 +38,9 @@ CC_VOL, CC_OFF, CC_STYLES, CC_TEMPO_MSB, CC_TEMPO_LSB = 102, 103, 110, 111, 112
 CC_MANDO, CC_PROGRESO, CC_MODO = 104, 115, 116
 CC_LISTA, CC_APAGADA = 118, 119
 LATIDO_SEG = 2
+CC_MANDO, CC_SIG_MODO, CC_PROGRESO, CC_MODO = 104, 105, 115, 116
+CC_GRABA = 117                # 0 nada, 1 listo para grabar, 2 grabando, 3 reproduciendo
+MODO_CAJA = 5                 # CC 116 para «Caja de ritmos» (Sintetizador con la caja sonando)
 MODOS_PANEL = ["synth", "styles", "looper", "sampler", "recorder"]   # orden del CC 116
 SYSEX_REQ = bytes([0xF0, 0x7D, 0x01, 0xF7])
 
@@ -92,6 +99,10 @@ class Panel30:
     # --- salida -------------------------------------------------------------
     UART_TTY = "/dev/serial0"
 
+    def present(self):
+        """Hay un panel conectado (por USB o por el UART)."""
+        return any(is_panel(d.get("name", "")) for d in getattr(self.s, "midi_devices", []) or [])
+
     def uart_on(self):
         return any(d.get("name") == UART_NAME for d in getattr(self.s, "midi_devices", []) or [])
 
@@ -136,6 +147,8 @@ class Panel30:
         for num, val in tempo_cc(self.s.transport.bpm):
             self.cc(num, val)
         modo = MODOS_PANEL.index(self.s.pmode) if self.s.pmode in MODOS_PANEL else 0
+        if modo == 0 and self.s.drums_mode_on():
+            modo = MODO_CAJA
         if force or modo != getattr(self, "modo_sent", None):
             if self.cc(CC_MODO, modo):
                 self.modo_sent = modo
@@ -160,11 +173,57 @@ class Panel30:
             return False
         return self._send_uart(bytes([0xB0 | CH, CC_LISTA, 127]))
 
+    def rec_state(self):
+        """0.33.1: estado de grabación del Looper, el Multipistas y el Sampler para los LEDs del metrónomo del panel.
+        Grabando manda sobre «listo para grabar», y este sobre «reproduciendo»."""
+        s = self.s
+        states = set()
+        lp = getattr(s, "looper", None)
+        if lp:
+            for t in lp.tracks:
+                states.add({"rec": 2, "over": 2, "armed": 1, "play": 3}.get(t.state, 0))
+        mp = getattr(s, "multi", None)
+        if mp:
+            states.add({"rec": 2, "armed": 1, "count": 1}.get(mp.state, 0))
+            if mp.playing:
+                states.add(3)
+        sp = getattr(s, "sampler", None)
+        if sp:
+            states.add({"rec": 2, "armed": 1}.get(sp.cap_state, 0))
+            if sp.playing:
+                states.add(3)
+        for v in (2, 1, 3):
+            if v in states:
+                return v
+        return 0
+
+    def send_rec_state(self, force=False):
+        v = self.rec_state()
+        if force or v != getattr(self, "rec_sent", None):
+            if self.cc(CC_GRABA, v):
+                self.rec_sent = v
+
     def connected(self):
         self.port = None
+        self.rec_sent = None
         self.styles_on = None
         self.modo_sent = None
+        self.octava_panel()
         self.sync(force=True)
+
+    def octava_panel(self):
+        """0.35.0: la octava más abajo de fábrica (transposición -12, pensada para la Yamaha) hacía que el piano del
+        panel sonara muy grave: el panel ya trae su propia octava (CONFIG + teclas 4 y 5). La primera vez que se
+        conecta un panel se deja la transposición en 0 (solo si seguía en -12); después se respeta lo que se elija."""
+        cfg = getattr(self.s, "cfg", None)
+        if cfg is None or cfg.data.get("panel_tr_035"):
+            return False
+        cfg.data["panel_tr_035"] = True
+        if int(cfg.data.get("transpose", 0)) == -12:
+            self.s.set_transpose(0)
+            return True
+        cfg.save()
+        return False
 
     # --- entrada ------------------------------------------------------------
     def handle(self, ev):
@@ -186,6 +245,9 @@ class Panel30:
             except Exception:
                 log.exception("Zumbador")
             hardware.power("poweroff", note=self.s.note)
+            return True
+        if t == "cc" and ev["num"] == CC_SIG_MODO and ev["val"] >= 64:
+            self.s.panel_next_mode()
             return True
         if t == "cc" and ev["num"] == CC_MANDO:
             if ev["val"] >= 1:                  # 0.32.0: el modo mando Bluetooth se quitó (solo lo musical)

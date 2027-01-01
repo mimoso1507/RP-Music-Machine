@@ -388,11 +388,13 @@ def test_captive_portal_and_shortcut(studio, monkeypatch):
     from midistudio import hardware, web
     monkeypatch.setattr(hardware, "wifi_ap", lambda *a, **k: True)
     c = web.create_app(studio).test_client()
-    # el teléfono pide la prueba de conexión (Android, iPhone, Windows): se le manda a la página de la RP
-    for host, path in (("connectivitycheck.gstatic.com", "/generate_204"), ("captive.apple.com", "/hotspot-detect.html"),
-                       ("www.msftconnecttest.com", "/connecttest.txt")):
-        r = c.get(path, headers={"Host": host})
-        assert r.status_code == 302 and r.headers["Location"] == "http://192.168.4.1/"
+    # 0.35.0: la prueba de conexión del teléfono recibe «conectado» (sin la ventanita «Acceder a…», que no deja
+    # subir archivos); otros sitios se mandan a la página de la RP
+    assert c.get("/generate_204", headers={"Host": "connectivitycheck.gstatic.com"}).status_code == 204
+    assert b"Success" in c.get("/hotspot-detect.html", headers={"Host": "captive.apple.com"}).data
+    assert c.get("/connecttest.txt", headers={"Host": "www.msftconnecttest.com"}).data == b"Microsoft Connect Test"
+    r = c.get("/algo", headers={"Host": "example.com"})
+    assert r.status_code == 302 and r.headers["Location"] == "http://192.168.4.1/"
     assert c.get("/", headers={"Host": "192.168.4.1"}).status_code == 200
     assert c.get("/", headers={"Host": "midistudio.local"}).status_code == 200
     assert c.get("/", headers={"Host": "192.168.1.50:8080"}).status_code == 200      # en tu red, por IP:puerto
@@ -1002,3 +1004,41 @@ def test_aviso_de_apagado_terminado_al_panel(tmp_path):
     out = subprocess.run(["sh", "-c", "printf '\\277\\167\\177'"], capture_output=True).stdout
     assert out == bytes([0xBF, 119, 127])
     assert subprocess.run(["sh", s, "reboot"]).returncode == 0
+def test_panel_config_tecla6_recorre_los_modos(studio, monkeypatch):
+    """0.33.1: CC 105 del canal 16 (CONFIG + tecla 6, firmware v10.2) pasa al siguiente modo; «Caja de ritmos» es el
+    Sintetizador con la caja sonando y el CC 116 manda 5. Se saltan los modos con su módulo apagado."""
+    from midistudio import panel30
+    sent = []
+    monkeypatch.setattr(studio.panel30, "cc", lambda n, v: sent.append((n, v)) or True)
+    monkeypatch.setattr(studio.drums, "start", lambda: setattr(studio.drums, "playing", True))
+    monkeypatch.setattr(studio.drums, "stop", lambda: setattr(studio.drums, "playing", False))
+    studio.drums.playing = False
+    studio.set_panel_mode("synth", quiet=True)
+    for m in ("looper", "sampler", "recorder", "drums", "styles"):
+        studio.cfg.data["modules"][m] = True
+    seen = []
+    for _ in range(6):
+        assert studio.panel30.handle({"type": "cc", "ch": panel30.CH, "num": panel30.CC_SIG_MODO, "val": 127})
+        seen.append("drums" if studio.drums_mode_on() else studio.pmode)
+    assert seen == ["styles", "looper", "sampler", "recorder", "drums", "synth"]
+    assert not studio.drums.playing
+    studio.panel_next_mode()
+    studio.cfg.data["modules"]["looper"] = False
+    studio.panel_next_mode()
+    assert studio.pmode == "sampler"
+    studio.set_panel_mode("recorder", quiet=True)
+    studio.panel_next_mode()
+    assert studio.drums_mode_on()
+    sent.clear()
+    studio.panel30.sync(force=True)
+    assert (panel30.CC_MODO, panel30.MODO_CAJA) in sent
+
+
+def test_panel_quita_la_octava_de_la_yamaha_una_vez(studio):
+    """0.35.0: con el panel de 30 el piano sonaba muy grave (transposición -12 de fábrica). La primera conexión
+    del panel la deja en 0; si después se cambia, se respeta."""
+    studio.cfg.data["transpose"] = -12
+    studio.cfg.data.pop("panel_tr_035", None)
+    assert studio.panel30.octava_panel() is True and studio.cfg["transpose"] == 0
+    studio.set_transpose(-12)
+    assert studio.panel30.octava_panel() is False and studio.cfg["transpose"] == -12

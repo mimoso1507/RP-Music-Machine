@@ -565,14 +565,31 @@ def create_app(studio):
             logging.getLogger("web").exception("gzip")
         return resp
 
+    # 0.35.0: las pruebas de conexión del teléfono reciben «conectado». Antes se desviaban a la página de la RP y el
+    # teléfono la abría en su ventanita «Acceder a RP-MIDI-STUDIO», que no abre el selector de archivos (no se podían
+    # subir SoundFonts ni estilos). Ahora el teléfono se queda en la red sin esa ventanita y la web se abre en Chrome.
+    PRUEBAS = {"/generate_204": ("", 204, "text/plain"), "/gen_204": ("", 204, "text/plain"),
+               "/hotspot-detect.html": ("<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>", 200,
+                                        "text/html"),
+               "/library/test/success.html": ("<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>",
+                                              200, "text/html"),
+               "/connecttest.txt": ("Microsoft Connect Test", 200, "text/plain"),
+               "/ncsi.txt": ("Microsoft NCSI", 200, "text/plain"),
+               "/success.txt": ("success\n", 200, "text/plain"),
+               "/canonical.html": ('<meta http-equiv="refresh" content="0;url=https://support.mozilla.org/kb/captive-portal"/>',
+                                   200, "text/html")}
+
     @app.before_request
     def captive_portal():
-        """En la red propia de la RP todo nombre lleva a la RP (DNS): si el teléfono pide otro sitio (la prueba de
-        conexión de Android, iPhone o Windows), se le manda a la página de la RP y el teléfono la abre solo."""
+        """En la red propia de la RP todo nombre lleva a la RP (DNS). Las pruebas de conexión (Android, iPhone,
+        Windows, Firefox) reciben la respuesta de «conectado»; cualquier otro sitio se manda a la página de la RP."""
         host = request.host.split(":")[0].lower()
         if (re.fullmatch(r"[\d.]+", host) or host in ("localhost", "midistudio") or host.endswith(".local")
                 or host == "midi.studio" or cfg["wifi"].get("mode", "ap") != "ap"):
             return None
+        if request.path in PRUEBAS:
+            body_, code, mime = PRUEBAS[request.path]
+            return Response(body_, status=code, mimetype=mime, headers={"Cache-Control": "no-cache"})
         port = cfg["web"]["port"]
         return redirect(f"http://192.168.4.1{'' if port == 80 else ':' + str(port)}/", 302)
 
