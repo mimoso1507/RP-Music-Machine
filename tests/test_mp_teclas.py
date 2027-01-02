@@ -136,3 +136,19 @@ def test_loop_se_repite_hasta_el_final_de_la_cancion(tmp_path):
     ons = [t for t, d in evs if d[0] == 0x90]
     assert ons == [0.0, 2.0, 4.0, 6.0, 8.0]
     assert mp.copy_plato(1, 2) and mp.platos[2].loop and not mp.copy_plato(0, 2)
+
+
+def test_voz_empieza_al_tocar_otra_vez_su_cajita(studio, monkeypatch, tmp_path):
+    """0.36.1: Grabar → cajita de voz la deja lista; tocar la misma cajita otra vez empieza a grabar."""
+    _prep(studio, monkeypatch, tmp_path)
+    mp = studio.multi
+    mp.platos[4].want = "voz"
+    monkeypatch.setattr(studio, "_ensure_capture", lambda: None)
+    monkeypatch.setattr(mp, "arm", lambda i: setattr(mp, "state", "armed") or setattr(mp, "rec_i", i) or True)
+    called = []
+    monkeypatch.setattr(mp, "record_now", lambda: called.append(True))
+    tecla(studio, 25)
+    tecla(studio, 5)
+    assert mp.state == "armed" and studio.mp_teclas.rol() == 1     # las de abajo siguen siendo cajitas
+    tecla(studio, 5)
+    assert called
