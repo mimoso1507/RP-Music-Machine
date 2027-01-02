@@ -5,9 +5,13 @@
 firmware **v10.6** del panel de 30 teclas (`docs/pico/`, solo la Pico de abajo: `Pico1_panel_v10.6.uf2`; la Pico 2
 sigue con la v9.8). Después de actualizar, apaga y enciende la RP una vez.
 
-- **La RP respeta la frecuencia de audio que eliges.** Si la tarjeta decía aceptar solo 48000, la RP la cambiaba
-  sola aunque eligieras 44100. Ahora abre con la tuya (ALSA convierte) y solo si la tarjeta no abre usa la de ella.
-  El aviso de Ajustes dice qué cambió (frecuencia o buffer) y por qué; «Guardar ajustes» vuelve a probar lo tuyo.
+- **La RP ya no cambia sola tu audio.** Antes subía el buffer (hasta 512 × 4) y ponía 48000 Hz por su cuenta cuando
+  la tarjeta tardaba en abrir o se trababa, y lo recordaba. Ahora abre y reintenta **siempre con tu buffer y tu
+  frecuencia** (si la tarjeta trabaja a otra frecuencia, ALSA convierte sin tocar tu ajuste). Si no abre, lo dice
+  claro con el mensaje de FluidSynth y te sugiere subir el buffer; tú decides. Se borran los buffers que versiones
+  viejas habían recordado por tarjeta.
+- **El aviso de Ajustes → Audio ahora es real:** muestra lo que la tarjeta abrió de verdad (leído de la propia
+  tarjeta), no lo que se le pidió. Antes el texto naranja podía no coincidir con lo que sonaba.
 - **Luces de abajo del panel:** TEMA mantenido 1 s las apaga por completo (un toque las prende); dos toques seguidos
   = tema «al tocar»; tienen su brillo propio, de fábrica al máximo. En la web, **Panel → Panel de 30 teclas → Brillo
   de las luces de abajo**: se ve en el panel mientras mueves la barra (CC 122).

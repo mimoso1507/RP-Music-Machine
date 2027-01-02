@@ -544,13 +544,20 @@ function renderSettings() {
   const r = CFG.audio_real;
   const real = $("#audio-real");
   if (real) {
-    if (r && r.auto) {
-      const ms = (r.period * r.periods / r.rate * 1000).toFixed(1);
-      // 0.37.1: dice qué cambió (frecuencia, buffer o los dos) y por qué
-      const por = [];
-      if (r.rate_auto) por.push(`la frecuencia, porque la tarjeta no abrió a ${CFG.audio.rate} Hz`);
-      if (r.buf_auto) por.push("el buffer, porque la tarjeta no abría o se trababa con el tuyo");
-      real.textContent = `En uso ahora: ${r.period} × ${r.periods} a ${r.rate} Hz (${ms} ms). La RP cambió sola ${por.join(" y ") || "el audio"}. Pulsa «Guardar ajustes» para volver a intentar con lo tuyo.`;
+    // 0.38.0: la RP ya no cambia sola tu buffer ni tu frecuencia. Aquí se ve lo que la TARJETA abrió de verdad
+    // (leído de la propia tarjeta, no lo que se le pidió), o por qué no abre.
+    const A = CFG.audio;
+    real.classList.remove("warn");
+    if (r && r.hw) {
+      const h = r.hw, ms = (h.buffer_size / h.rate * 1000).toFixed(1);
+      let t = `La tarjeta abrió: bloques de ${h.period_size} muestras, buffer de ${h.buffer_size} a ${h.rate} Hz (${ms} ms).`;
+      if (h.rate !== A.rate) t += ` La tarjeta trabaja a ${h.rate} Hz: tus ${A.rate} Hz se convierten (no cambia tu ajuste).`;
+      if (h.period_size !== A.period || h.buffer_size !== A.period * A.periods) t += ` La tarjeta redondeó tu ${A.period} × ${A.periods} a lo más cercano que acepta.`;
+      real.textContent = t;
+      real.hidden = false;
+    } else if (r && r.running === false && r.error) {
+      real.classList.add("warn");
+      real.textContent = `La tarjeta no abre con tu audio (${A.period} × ${A.periods} a ${A.rate} Hz). La RP reintenta con lo mismo, sin cambiarlo. FluidSynth dice: ${r.error.trim().split("\n").pop()}`;
       real.hidden = false;
     } else real.hidden = true;
   }
