@@ -376,15 +376,37 @@ def wifi_sees(ssid, wait=30, sleep=time.sleep):
         sleep(3)
 
 
+# 0.38.1: por qué falló el último intento de conectar a una red (se muestra en Inicio y en el Diagnóstico)
+wifi_last_error = ""
+
+
+def wifi_reason(out, seen=True):
+    """Traduce la respuesta de «nmcli device wifi connect» a una explicación corta."""
+    t = (out or "").lower()
+    if not seen or "no network with ssid" in t:
+        return "no vio esa red al buscarla (apagada, muy lejos o con el nombre escrito distinto)"
+    if "secrets were required" in t or "psk" in t or "802-1x" in t or "no secrets" in t or "(7)" in t:
+        return "la red rechazó la clave (revisa mayúsculas y números con «Ver clave»)"
+    if "ip configuration" in t or "ip-config" in t or "dhcp" in t:
+        return "se conectó pero la red no le dio dirección IP (el módem no respondió a tiempo)"
+    if "timeout" in t or "timed out" in t:
+        return "la red no respondió a tiempo (señal débil o el módem tardó)"
+    last = [ln.strip() for ln in (out or "").splitlines() if ln.strip()]
+    return "error: " + (last[-1][:160] if last else "desconocido")
+
+
 def wifi_client(ssid, password="", timeout=45, attempts=3, sleep=time.sleep):
     """Conecta la RP a una red Wi-Fi existente (apaga antes su propio punto de acceso). Espera a ver la red y lo
     intenta varias veces: una zona Wi-Fi de laptop o celular puede tardar en aparecer después de encender."""
+    global wifi_last_error
     run("rfkill", "unblock", "wifi")
     run("nmcli", "radio", "wifi", "on")
     run("nmcli", "connection", "down", AP_CONNECTION)
     out = ""
+    seen = False
     for i in range(attempts):
-        if not wifi_sees(ssid, sleep=sleep):
+        seen = wifi_sees(ssid, sleep=sleep)
+        if not seen:
             log.warning("La red %s no aparece todavía (intento %d)", ssid, i + 1)
         run("nmcli", "connection", "delete", ssid)      # perfil viejo (clave que cambió)
         cmd = ["nmcli", "-w", str(timeout), "device", "wifi", "connect", ssid]
@@ -392,10 +414,21 @@ def wifi_client(ssid, password="", timeout=45, attempts=3, sleep=time.sleep):
             cmd += ["password", password]
         code, out = run(*cmd, timeout=timeout + 15)
         if code == 0:
+            wifi_last_error = ""
             return True
         log.warning("No se pudo conectar a la red %s (intento %d): %s", ssid, i + 1, out.strip())
         sleep(3)
+    wifi_last_error = wifi_reason(out, seen)
     return False
+
+
+def wifi_visible(rescan=True):
+    """Nombres de las redes que la RP ve ahora (vacío si no puede buscar, por ejemplo con su red propia encendida)."""
+    code, out = run("nmcli", "-t", "-f", "SSID", "device", "wifi", "list", "--rescan", "yes" if rescan else "no",
+                    timeout=30)
+    if code != 0:
+        return set()
+    return {ln.replace("\\:", ":").replace("\\\\", "\\") for ln in out.splitlines() if ln.strip()}
 
 
 def wifi_ap_clients(iface="wlan0"):
@@ -580,6 +613,43 @@ def system_info():
     info["throttled"] = int(m.group(1), 16) if code == 0 and m else 0
     return info
 
+
+
+# --- LED verde afuera del cajón (0.38.0 / 0.39.0): estado para el Diagnóstico -------------
+def act_led_lines(config_path=None, dt_gpios="/proc/device-tree/leds/led-act/gpios"):
+    """Qué pin usa el LED verde (ACT) en este arranque y qué pide config.txt. En la 0.38.0 el «dtparam=act_led_gpio»
+    quedaba debajo de un «dtoverlay=…» y se le aplicaba a ese overlay (no a la placa): el LED no se movía."""
+    config_path = config_path or os.environ.get("MIDISTUDIO_BOOT_CONFIG", "/boot/firmware/config.txt")
+    cfg = _read(config_path)
+    want = None
+    base = True                                       # ¿los dtparam de esa línea van a la placa?
+    for ln in cfg.splitlines():
+        k = ln.strip()
+        if k.startswith("dtoverlay="):
+            base = (k == "dtoverlay=")
+        m = re.match(r"dtparam=act_led_gpio=(\d+)", k)
+        if m:
+            want = (int(m.group(1)), base)
+    pin = None
+    try:
+        with open(dt_gpios, "rb") as f:
+            raw = f.read()
+        if len(raw) >= 8:
+            pin = int.from_bytes(raw[4:8], "big")
+    except OSError:
+        pass
+    out = []
+    if want is None:
+        out.append("LED de afuera: config.txt no tiene «dtparam=act_led_gpio» (se pone solo al actualizar a la 0.38.0 o más nueva).")
+    elif not want[1]:
+        out.append(f"✘ LED de afuera: «dtparam=act_led_gpio={want[0]}» está debajo de otro dtoverlay y no aplica.")
+    else:
+        out.append(f"LED de afuera: config.txt pide el GPIO{want[0]}.")
+    if pin is not None:
+        ok = want is not None and pin == want[0]
+        out.append(("✔" if ok else "⚠") + f" LED verde en uso en este arranque: GPIO{pin}"
+                   + ("" if ok else " (apaga y enciende la RP para que tome el de config.txt)") + ".")
+    return out
 
 
 # --- Panel por UART (0.33.0): estado para el Diagnóstico ---------------------------

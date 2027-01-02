@@ -296,7 +296,8 @@ DEFAULTS = {
     "sampler": {"quant": "instant", "threshold": 0.08, "auto_trim": True, "auto_norm": True, "kit": ""},
     "audio_in": {"device": "", "channels": 1, "latency_ms": 12},
     "arp": {"on": False, "pattern": "up", "rate": "1/8", "octaves": 1, "gate": 0.6, "hold": False, "ch": 0},
-    "metronome": {"on": False, "volume": 100, "accent": True, "seguir_reloj": True},
+    "metronome": {"on": False, "volume": 100, "accent": True, "seguir_reloj": True,
+                  "luces": False},   # 0.39.0: luces del metrónomo del panel (marcan el compás sin que suene)
     "favorites": [],
     # Asignaciones directas por modo: una tecla HID o un evento MIDI a una acción, solo en un modo
     # {"id", "kind": "key|midi", "key", "device", "type", "ch", "num", "mode": "*|synth|styles|...", "action", "arg"}

@@ -348,28 +348,68 @@ class Studio(V21Mixin, ModesMixin):
         self.note("Modo CONFIG: Wi-Fi encendido" if mode == "config"
                   else "Modo LIVE: Wi-Fi apagado, prioridad a Bluetooth")
 
+    KNOWN_MAX = 20                 # recuerda todas las redes a las que se conectó (hasta 20)
+
+    def known_networks(self):
+        """0.38.1: redes guardadas [{ssid, password}], la elegida primero. Antes solo se guardaba una y al pasar a la
+        zona Wi-Fi del celular se perdía la de la casa."""
+        w = self.cfg.data["wifi"]
+        known = [n for n in w.get("known") or [] if isinstance(n, dict) and n.get("ssid")]
+        cur = w.get("client_ssid")
+        if cur and not any(n["ssid"] == cur for n in known):
+            known.insert(0, {"ssid": cur, "password": w.get("client_password", "")})
+        known.sort(key=lambda n: n["ssid"] != cur)
+        w["known"] = known[:self.KNOWN_MAX]
+        return w["known"]
+
+    def remember_network(self, ssid, password):
+        w = self.cfg.data["wifi"]
+        known = [n for n in self.known_networks() if n["ssid"] != ssid]
+        w["known"] = ([{"ssid": ssid, "password": password}] + known)[:self.KNOWN_MAX]
+
     def apply_wifi(self, quick=False):
-        """Enciende el Wi-Fi como se haya elegido: red propia o conectada a la tuya. Si tu red falla, vuelve a la propia
-        para que nunca te quedes sin acceso, y luego la sigue buscando sola (ver _wifi_watch)."""
+        """Enciende el Wi-Fi como se haya elegido: red propia o conectada a la tuya. Si tu red falla, prueba las otras
+        redes guardadas que vea; si ninguna funciona vuelve a la propia para que nunca te quedes sin acceso, y luego la
+        sigue buscando sola (ver _wifi_watch)."""
         if not hasattr(self, "_wifi_lock"):
             self._wifi_lock = threading.Lock()
         with self._wifi_lock:
             w = self.cfg["wifi"]
             self.wifi_fallback = False
+            self.wifi_net = None
             if self.mode != "config":
                 hardware.wifi_ap(False)
                 return
             if w.get("mode") == "client" and w.get("client_ssid"):
+                known = self.known_networks()
+                first = known[0]
                 if not quick:
-                    self.note(f"Conectando a la red «{w['client_ssid']}»…")
-                if hardware.wifi_client(w["client_ssid"], w.get("client_password", ""), attempts=1 if quick else 3):
+                    self.note(f"Conectando a la red «{first['ssid']}»…")
+                tried = [first]
+                ok = hardware.wifi_client(first["ssid"], first.get("password", ""), attempts=1 if quick else 3)
+                if not ok:
+                    self.wifi_error = {"ssid": first["ssid"], "why": hardware.wifi_last_error, "t": time.time()}
+                    if len(known) > 1:
+                        seen = hardware.wifi_visible()
+                        for n in known[1:]:
+                            if n["ssid"] in seen:
+                                tried.append(n)
+                                if hardware.wifi_client(n["ssid"], n.get("password", ""), attempts=1):
+                                    ok = True
+                                    break
+                if ok:
+                    net = tried[-1]["ssid"]
                     self.wifi_lost = 0
-                    self.note(f"Conectada a «{w['client_ssid']}»: web en " + ", ".join(
-                        f"http://{ip}:{self.cfg['web']['port']}" for ip in hardware.ip_addresses()))
+                    self.wifi_error = None
+                    self.wifi_net = net
+                    self.note(f"Conectada a «{net}»"
+                              + (" (otra red guardada)" if net != first["ssid"] else "") + ": web en " + ", ".join(
+                                  f"http://{ip}:{self.cfg['web']['port']}" for ip in hardware.ip_addresses()))
                     return
-                if not quick:
-                    self.note(f"No se pudo conectar a «{w['client_ssid']}»: se vuelve a la red propia de la RP y se "
-                              "seguirá buscando tu red sola")
+                if not quick or getattr(self, "_wifi_err_said", None) != self.wifi_error.get("why"):
+                    self._wifi_err_said = self.wifi_error.get("why")
+                    self.note(f"No se pudo conectar a «{first['ssid']}»: {self.wifi_error.get('why') or 'sin motivo'}."
+                              " Se vuelve a la red propia de la RP y se seguirá buscando tu red sola")
                 self.wifi_fallback = True
             hardware.wifi_ap(True, w["ssid"], w["password"])
 
@@ -407,8 +447,11 @@ class Studio(V21Mixin, ModesMixin):
                 if self.mode == "config" and w.get("mode") == "client" and w.get("client_ssid"):
                     if getattr(self, "wifi_fallback", False):
                         self._wifi_wait = getattr(self, "_wifi_wait", 0) + 20
+                        # 0.38.1: antes, si un aparato estaba conectado a la red propia (un celular se conecta solo),
+                        # no volvía a buscar tu red nunca. Ahora solo espera mientras alguien use la web.
+                        web_idle = time.time() - getattr(self, "web_seen", 0) > 300
                         if self._wifi_wait >= min(60 * (1 + getattr(self, "wifi_retries", 0)), 300) \
-                                and not hardware.wifi_ap_clients():
+                                and (web_idle or not hardware.wifi_ap_clients()):
                             self._wifi_wait = 0
                             self.wifi_retries = getattr(self, "wifi_retries", 0) + 1
                             self.apply_wifi(quick=True)
@@ -1449,7 +1492,10 @@ class Studio(V21Mixin, ModesMixin):
             "reverb_on": self.cfg["reverb"]["on"],
             "chorus_on": self.cfg["chorus"]["on"],
             "muted": sorted(self.muted),
-            "net": {"mode": self.cfg["wifi"].get("mode", "ap"), "ssid": self.cfg["wifi"].get("client_ssid", ""),
+            "net": {"mode": self.cfg["wifi"].get("mode", "ap"),
+                    "ssid": getattr(self, "wifi_net", None) or self.cfg["wifi"].get("client_ssid", ""),
+                    "fallback": bool(getattr(self, "wifi_fallback", False)),
+                    "error": (getattr(self, "wifi_error", None) or {}).get("why", ""),
                     "ips": hardware.ip_addresses(), "port": self.cfg["web"]["port"]},
             "usb_app": {"on": bool(self.cfg["usb_app"].get("on")), "active": hardware.usb_gadget_active(),
                         "reboot": bool(self.usb_app_reboot), "ip": hardware.USB_GADGET_IP},

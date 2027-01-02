@@ -338,7 +338,8 @@ def test_wifi_network_and_port(studio, monkeypatch):
     assert r["ok"] and not r["restart"]
     assert ("client", "Casa", "clave12345") in calls and studio.cfg["wifi"]["client_ssid"] == "Casa"
     assert c.get("/api/config").get_json()["config"]["wifi"]["client_password"] == ""          # la clave no sale
-    assert c.get("/api/status").get_json()["net"] == {"mode": "client", "ssid": "Casa", "ips": ["192.168.1.50"], "port": 80}
+    assert c.get("/api/status").get_json()["net"] == {"mode": "client", "ssid": "Casa", "ips": ["192.168.1.50"], "port": 80,
+                                                          "fallback": False, "error": ""}
     # si no logra conectar, vuelve a la red propia
     studio.cfg["wifi"]["client_ssid"] = "Otra"
     calls.clear()
@@ -862,7 +863,9 @@ def test_wifi_watch_retries_home_network(studio, monkeypatch):
     studio.apply_wifi()
     assert studio.wifi_fallback and calls == [("client", 3), "ap"]
     calls.clear()
-    for _ in range(6):                              # alguien conectado a la red propia: no se le corta
+    import time as _t
+    for _ in range(6):                              # alguien conectado a la red propia y usando la web: no se le corta
+        studio.web_seen = _t.time()
         studio._wifi_watch(sleep=lambda s: None, forever=False)
     assert calls == []
     clients[0] = 0
@@ -1072,3 +1075,61 @@ def test_0381_hw_params_reales(tmp_path):
     assert hw.pcm_hw_params(1, base=str(tmp_path)) == {"rate": 48000, "period_size": 128, "buffer_size": 256}
     (d / "hw_params").write_text("closed\n")
     assert hw.pcm_hw_params(1, base=str(tmp_path)) is None
+
+
+def test_wifi_recuerda_redes_y_dice_por_que(studio, monkeypatch):
+    """0.38.1: recuerda todas las redes; si la elegida falla prueba las otras que vea; dice el motivo; y vuelve a
+    buscar aunque un celular esté conectado a la red propia si nadie usa la web."""
+    from midistudio import hardware, web
+    calls = []
+
+    def client(ssid, pw="", **k):
+        calls.append((ssid, pw))
+        hardware.wifi_last_error = "" if ssid == "Zona" else hardware.wifi_reason("Error: Secrets were required")
+        return ssid == "Zona"
+    monkeypatch.setattr(hardware, "wifi_client", client)
+    monkeypatch.setattr(hardware, "wifi_ap", lambda *a, **k: calls.append("ap") or True)
+    monkeypatch.setattr(hardware, "wifi_visible", lambda rescan=True: {"Zona", "Vecino"})
+    monkeypatch.setattr(hardware, "ip_addresses", lambda: ["10.0.0.5"])
+    monkeypatch.setattr(web.threading, "Timer", lambda t, fn: type("T", (), {"start": lambda self: None})())
+    studio.mode = "config"
+    c = web.create_app(studio).test_client()
+    assert c.post("/api/net", json={"mode": "client", "ssid": "Zona", "password": "zona12345"}).get_json()["ok"]
+    assert c.post("/api/net", json={"mode": "client", "ssid": "Casa", "password": "casa12345"}).get_json()["ok"]
+    assert c.get("/api/config").get_json()["config"]["wifi"]["known"] == ["Casa", "Zona"]
+    # volver a la zona sin escribir la clave: usa la guardada (antes quedaba vacía)
+    assert c.post("/api/net", json={"mode": "client", "ssid": "Zona", "password": ""}).get_json()["ok"]
+    assert studio.cfg["wifi"]["client_password"] == "zona12345"
+    assert c.post("/api/net", json={"mode": "client", "ssid": "Casa"}).get_json()["ok"]
+    studio.apply_wifi()
+    assert calls == [("Casa", "casa12345"), ("Zona", "zona12345")] and not studio.wifi_fallback
+    assert c.get("/api/status").get_json()["net"]["ssid"] == "Zona"
+    # ninguna funciona: motivo en Inicio, en el estado y en el Diagnóstico
+    monkeypatch.setattr(hardware, "wifi_visible", lambda rescan=True: set())
+    calls.clear()
+    studio.apply_wifi()
+    assert studio.wifi_fallback and calls == [("Casa", "casa12345"), "ap"]
+    net = c.get("/api/status").get_json()["net"]
+    assert net["fallback"] and "clave" in net["error"]
+    assert any("rechazó la clave" in str(e)
+               for e in studio.events)
+    assert any("no se pudo conectar a «Casa»" in x for x in web.system_lines(studio))
+    assert c.delete("/api/net/known/Casa").status_code == 400            # la elegida no se olvida
+    assert c.delete("/api/net/known/Zona").get_json()["ok"]
+    assert studio.cfg["wifi"]["known"] == [{"ssid": "Casa", "password": "casa12345"}]
+    # celular conectado a la red propia pero nadie en la web: igual vuelve a buscar
+    monkeypatch.setattr(hardware, "wifi_ap_clients", lambda *a: 1)
+    studio.web_seen = 0
+    calls.clear()
+    for _ in range(3):
+        studio._wifi_watch(sleep=lambda s: None, forever=False)
+    assert ("Casa", "casa12345") in calls
+
+
+def test_wifi_reason():
+    from midistudio import hardware
+    assert "no vio esa red" in hardware.wifi_reason("Error: No network with SSID 'Casa' found.")
+    assert "no vio esa red" in hardware.wifi_reason("", seen=False)
+    assert "clave" in hardware.wifi_reason("Error: Connection activation failed: (7) Secrets were required")
+    assert "dirección IP" in hardware.wifi_reason("Error: IP configuration could not be reserved")
+    assert "a tiempo" in hardware.wifi_reason("Error: Timeout expired (45 seconds)")

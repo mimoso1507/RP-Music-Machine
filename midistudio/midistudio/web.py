@@ -127,8 +127,13 @@ def system_lines(studio):
         ips = hardware.ip_addresses()
     except Exception:
         ips = []
-    if w.get("mode") == "client":
-        out.append(f"✔ Wi-Fi conectado a la red de la casa «{w.get('client_ssid', '')}»: " + (", ".join(ips) or "sin IP"))
+    err = getattr(studio, "wifi_error", None) or {}
+    if w.get("mode") == "client" and getattr(studio, "wifi_fallback", False):
+        out.append(f"✘ Wi-Fi: no se pudo conectar a «{err.get('ssid') or w.get('client_ssid', '')}»: "
+                   f"{err.get('why') or 'sin motivo'}. Está en su red propia (192.168.4.1) y la vuelve a buscar sola.")
+    elif w.get("mode") == "client":
+        net = getattr(studio, "wifi_net", None) or w.get("client_ssid", "")
+        out.append(f"✔ Wi-Fi conectado a «{net}»: " + (", ".join(ips) or "sin IP"))
     else:
         out.append("✔ Wi-Fi: la RP crea su propia red (192.168.4.1)" + (" — IP: " + ", ".join(ips) if ips else ""))
     info = hardware.system_info()
@@ -618,6 +623,10 @@ def create_app(studio):
             d["resumen"] += hardware.uart_lines()
         except Exception:
             log.exception("Diagnóstico del UART")
+        try:
+            d["resumen"] += hardware.act_led_lines()
+        except Exception:
+            log.exception("Diagnóstico del LED")
         d["resumen"] += audio_lines(studio)
         d["resumen"] += metro4_lines(cfg["metro4"].get("enabled"), studio.metro4.view())
         d["resumen"] += system_lines(studio)
@@ -732,7 +741,8 @@ def create_app(studio):
     def config():
         d = dict(cfg.data)
         d["profile"] = cfg.profile
-        d["wifi"] = dict(d["wifi"], password="", client_password="")      # no se mandan las claves
+        d["wifi"] = dict(d["wifi"], password="", client_password="",      # no se mandan las claves
+                         known=[n["ssid"] for n in studio.known_networks()])
         bo, ro = getattr(studio.synth, "buf_override", None), getattr(studio.synth, "rate_override", None)
         bo = bo if isinstance(bo, (tuple, list)) else None
         ro = ro if isinstance(ro, int) else None
@@ -1278,7 +1288,10 @@ def create_app(studio):
             return jsonify(ok=False, error="modo inválido"), 400
         ssid = str(b.get("ssid", w.get("client_ssid", "")))[:32]
         pw = b.get("password")
-        pw = w.get("client_password", "") if pw in (None, "") and ssid == w.get("client_ssid") else str(pw or "")
+        if pw in (None, ""):
+            # 0.38.1: clave vacía = la que ya tenía guardada esa red (antes, al cambiar de red se guardaba vacía)
+            pw = next((n.get("password", "") for n in studio.known_networks() if n["ssid"] == ssid), "")
+        pw = str(pw or "")
         if mode == "client" and not ssid:
             return jsonify(ok=False, error="Escribe el nombre (SSID) de tu red"), 400
         if pw and not 8 <= len(pw) <= 63:
@@ -1288,6 +1301,8 @@ def create_app(studio):
             return jsonify(ok=False, error="El puerto debe ser 80 o un número entre 1024 y 65535"), 400
         changed_port = port != cfg["web"]["port"]
         w.update(mode=mode, client_ssid=ssid, client_password=pw)
+        if ssid:
+            studio.remember_network(ssid, pw)
         cfg.data["web"]["port"] = port
         cfg.save_now()
         if changed_port:
@@ -1295,6 +1310,16 @@ def create_app(studio):
         else:
             threading.Timer(2.0, studio.apply_wifi).start()
         return jsonify(ok=True, restart=changed_port, port=port)
+
+    @app.delete("/api/net/known/<path:ssid>")
+    def net_forget(ssid):
+        """0.38.1: olvidar una red guardada (no se puede olvidar la que está elegida)."""
+        w = cfg.data["wifi"]
+        if ssid == w.get("client_ssid"):
+            return jsonify(ok=False, error="Es la red elegida: elige otra antes de olvidarla"), 400
+        w["known"] = [n for n in studio.known_networks() if n["ssid"] != ssid]
+        cfg.save_now()
+        return ok()
 
     @app.post("/api/usb_app")
     def usb_app():

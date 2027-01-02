@@ -122,9 +122,12 @@ dtoverlay=gpio-shutdown,gpio_pin=3,active_low=1,gpio_pull=up
 # 0.33.0: panel de 30 teclas por UART: Pico 1 GP22 (TX) -> GPIO15 (RX, pin 10). El UART del conector queda en
 # /dev/serial0 con el reloj fijo; el Bluetooth interno sigue en el otro UART.
 enable_uart=1
-# 0.38.0: LED verde de la RP afuera del cajón: GPIO24 (pin 18) -> 330 ohm -> LED -> GND (pin 20)
+# 0.39.0: LED verde de la RP afuera del cajón: GPIO24 (pin 18) -> 330 ohm -> LED -> GND (pin 20).
+# «dtoverlay=» vacío: los dtparam siguientes son de la placa (si no, se le aplicarían a gpio-shutdown).
+dtoverlay=
 dtparam=act_led_gpio=24
 dtparam=act_led_activelow=off
+gpio=29=op,dh
 # Bluetooth interno: sin dongle lo usa el BLE-MIDI. Con el dongle USB puesto, RP MIDI Studio lo desconecta y todo
 # (BLE-MIDI, teclados, parlante) va por el dongle.
 EOF

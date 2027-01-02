@@ -1,5 +1,34 @@
 # Cambios
 
+## 0.39.0
+**Se instala con Ajustes → Actualizar** (no hay que grabar la microSD). Va con el panel **v10.7**.
+
+- **Recuerda todas las redes Wi-Fi a las que la conectes** (hasta 20), con su clave. Antes solo guardaba una: al
+  pasarla a la zona Wi-Fi del celular se perdía la de la casa, y si cambiabas de red sin volver a escribir la clave se
+  guardaba vacía. Ahora, si no encuentra la red elegida, prueba las otras guardadas que vea. En Ajustes → Red salen
+  las redes guardadas (tocar una la elige, «Olvidar» la borra).
+- **Vuelve a buscar tu red aunque un celular esté conectado a la red propia** (los celulares se conectan solos a
+  RP-MIDI-STUDIO). Antes, mientras hubiera alguien conectado, no lo volvía a intentar nunca; ahora solo espera si
+  alguien está usando la web.
+- **Dice por qué no se conectó**: la clave no es correcta, no vio la red, la red no le dio dirección IP o no respondió
+  a tiempo. Sale en Inicio, en Ajustes → Red y en el Diagnóstico (antes el Diagnóstico decía «conectado» aunque
+  hubiera vuelto a su red propia).
+- **Casilla «Ver clave»** al escribir la clave del Wi-Fi (la de tu red y la de la red propia).
+- **Metrónomo con el botón METRÓNOMO del panel** (firmware **v10.7**, solo la Pico 1: `Pico1_panel_v10.7.uf2`):
+  un toque = solo las luces (la tira marca el compás sin sonar); dos toques seguidos = luces y sonido; otra vez dos
+  toques = solo el sonido; mantenido 3 s = todo apagado. La RP contesta con pitidos (1, 2, 3 o largo). En
+  Multipistas sigue siendo el Clic, y CONFIG + METRÓNOMO sigue siendo el TAP TEMPO.
+- **La tira del metrónomo del panel marca el compás** en cualquier modo con las luces prendidas. Antes solo marcaba
+  en Multipistas grabando o sonando.
+- **TAP TEMPO más seguro:** si CONFIG y METRÓNOMO llegaban casi juntos, el golpe no contaba (y soltar CONFIG dos
+  veces rápido hacía el «pánico», 3 pitidos).
+- **El sustain del piano ya no calla el metrónomo:** al soltar una nota con sustain, el desvanecido bajaba también el
+  canal 10 (clic y batería) unos segundos. Ahora solo baja los canales con notas sostenidas.
+- **LED verde de la RP afuera (GPIO24):** en la 0.38.0 la línea de config.txt quedaba debajo de otro «dtoverlay» y
+  no se aplicaba a la placa, así que el LED no se movía. Corregido (también en las RP que ya tenían la 0.38.0), y el
+  LED de la placa queda apagado. Después de actualizar, apaga y enciende la RP **una vez**.
+- **Diagnóstico:** muestra qué pin usa el LED verde en este arranque y si config.txt lo pide bien.
+
 ## 0.38.0
 **Se instala con Ajustes → Actualizar** (no hay que grabar la microSD). Trae también todo lo de la 0.37.0. Va con el
 firmware **v10.6** del panel de 30 teclas (`docs/pico/`, solo la Pico de abajo: `Pico1_panel_v10.6.uf2`; la Pico 2
