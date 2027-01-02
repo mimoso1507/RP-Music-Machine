@@ -1,6 +1,13 @@
-# Panel de 30 teclas v10.4: MIDI a la RP por UART
+# Panel de 30 teclas v10.5: MIDI a la RP por UART
 
-Va con RP MIDI Studio **0.36.0**. Solo se graba la **Pico 1** (`Pico1_panel_v10.4.uf2`); la Pico 2 sigue con la v9.8.
+Va con RP MIDI Studio **0.37.0**. Solo se graba la **Pico 1** (`Pico1_panel_v10.5.uf2`); la Pico 2 sigue con la v9.8.
+
+## Qué cambia respecto a la v10.4
+- **TAP TEMPO**: mantén **CONFIG** y golpea **METRÓNOMO** al ritmo, 4 veces. Cada golpe da un pitido y manda CC 108
+  (canal 16); al cuarto, la RP pone ese tempo en todo (Estilos, metrónomo, arpegiador y la canción abierta del
+  Multipistas) y contesta con 2 pitidos. Si sigues golpeando, lo va afinando. METRÓNOMO solo (sin CONFIG) sigue igual.
+
+# Lo anterior (v10.4)
 
 ## Qué cambia respecto a la v10.3
 - **Do central siempre al encender**: la tecla 1 es la nota 60 (octava y transposición en 0, aunque se hubieran

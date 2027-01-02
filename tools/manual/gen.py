@@ -474,12 +474,12 @@ TOPICS = """
 <div class="box">Sin pantalla en el HDMI, todo queda en la pantallita. El tema de colores se elige en Ajustes → Pantallita y HDMI. <b>HDMI ligero (0.29.0):</b> la salida HDMI va a 640 × 480 y copia la pantallita al doble, así casi no gasta a la RP.</div></article>
 </section>
 
-<section id="panel-30"><h2>Panel de 30 teclas (firmware v10.4, versión cajón)</h2>
+<section id="panel-30"><h2>Panel de 30 teclas (firmware v10.5, versión cajón)</h2>
 <p class="lead">La RP va escondida dentro de la caja del panel. Las dos Pico van unidas: la Pico 2 (teclas de arriba y barra de 5 botones) manda todo por UART a la Pico 1, y la Pico 1 le pasa el MIDI a la RP por <b>UART</b> (sin el USB de datos). El panel siempre empieza en el canal 10 y en Do central (la tecla 1 es la nota 60). Todo se maneja con <b>CONFIG</b>: mantenlo apretado y toca una tecla.</p>
 <article><h3>Instalar el firmware</h3><ol>
-<li>Solo se graba la <b>Pico 1</b>: <code>Pico1_panel_v10.4.uf2</code>. La Pico 2 se queda con la v9.8 (<code>Pico2_panel_v9.9.uf2</code> es idéntica).</li>
+<li>Solo se graba la <b>Pico 1</b>: <code>Pico1_panel_v10.5.uf2</code>. La Pico 2 se queda con la v9.8 (<code>Pico2_panel_v9.9.uf2</code> es idéntica).</li>
 <li>Mantén BOOTSEL de la Pico 1 y conéctala a la PC: aparece el disco RPI-RP2. Arrastra el .uf2; el disco se cierra solo.</li>
-<li>La v10.4 va con RP MIDI Studio <b>0.36.0</b> o más nueva (las luces de «lista», «apagada», del modo y de grabación las manda la RP).</li></ol>
+<li>La v10.5 va con RP MIDI Studio <b>0.37.0</b> o más nueva (las luces de «lista», «apagada», del modo y de grabación las manda la RP).</li></ol>
 <div class="scroll"><table><tr><th>Pico 1</th><th>RP Zero 2 W</th></tr>
 <tr><td>GP22 (TX)</td><td>GPIO15 (RX): todo el MIDI del panel, también APAGAR y el volumen (canal 16)</td></tr>
 <tr><td>GP18 (RX)</td><td>GPIO14 (TX): luces y avisos de la RP (modo, metrónomo, Estilos, «lista», «apagada»)</td></tr>
@@ -495,7 +495,7 @@ TOPICS = """
 <tr><td>TEMA (GP28)</td><td>Solo = siguiente tema <b>animado</b> (11–30). CONFIG + TEMA = siguiente tema <b>fijo</b> (1–10). TEMA + tecla 1–30 = ese tema (14 = «al tocar»: se prenden los LEDs de abajo más cerca de la tecla).</td></tr>
 <tr><td>GIRAR (GP21, el antiguo BATOCERA)</td><td>Gira el panel 90°; con CONFIG apretado = 2 jugadores. Hace lo mismo que el GIRAR de la Pico 1 (GP15).</td></tr>
 <tr><td>CONFIG (GP17)</td><td>Mantener + tecla = función (mapa abajo).</td></tr>
-<tr><td>METRÓNOMO (GP15)</td><td>Prende o apaga las luces del metrónomo. En Multipistas: Clic sí/no.</td></tr>
+<tr><td>METRÓNOMO (GP15)</td><td>Prende o apaga las luces del metrónomo. En Multipistas: Clic sí/no. <b>CONFIG + METRÓNOMO</b> golpeado 4 veces al ritmo = <b>TAP TEMPO</b> (tempo general; 2 pitidos al ponerlo).</td></tr>
 <tr><td>APAGAR (GP19)</td><td>Mantener 10 s = apagado seguro de la RP (pita cada segundo; soltar antes cancela).</td></tr></table></div></article>
 <article><h3>Luces y señales</h3><div class="scroll"><table><tr><th>Luz</th><th>Qué dice</th></tr>
 <tr><td><b>8 de abajo parpadean en blanco (5 s)</b></td><td>La RP está lista para sonar: FluidSynth arrancó con el SoundFont y el panel está conectado a él. Ya puedes tocar. Sale al encender, y otra vez si el panel o la RP se reconectan.</td></tr>
@@ -531,6 +531,7 @@ TOPICS = """
 <tr><td>Estilos</td><td>Con «Solo acordes» encendido, las teclas no suenan: cada una pone su acorde del mapa (Estilos → Solo acordes).</td></tr>
 <tr><td>Zumbador</td><td>1 pitido hecho · 2 guardado o apagado · 3 pánico o máximo · 4 no se puede · largo = confirmado. En Multipistas lo maneja la RP: 1 = orden tocada · 2 = hecho o guardado · 4 = no se puede · largo = vaciado; no pita mientras graba.</td></tr>
 <tr><td>Canal</td><td>Siempre empieza en el canal 10 (batería). Config + Canal lo cambia mientras esté encendido.</td></tr>
+<tr><td>Tempo</td><td>CONFIG + METRÓNOMO, 4 golpes al ritmo: Estilos, metrónomo, arpegiador y la canción del Multipistas (si no está grabando ni sonando).</td></tr>
 <tr><td>Do central</td><td>Al encender, octava y transposición en 0: la tecla 1 es la nota 60. Después se cambian con Config.</td></tr>
 <tr><td>Multipistas</td><td>Las 18 de abajo son platos (no suenan) y las 12 de arriba órdenes; al grabar, las 18 de abajo son el instrumento. En canal 10: 1–6 bombo, tarola, aro, hi-hat cerrado, pedal y abierto · 7 tarola 2 · 8–12 toms · 13–18 crash 1, crash 2, ride, campana, splash y palmas. Sin split ni 2 jugadores mientras dura. Ver Multipistas → Teclas del panel de 30.</td></tr></table></article>
 </section>
