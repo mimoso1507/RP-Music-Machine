@@ -1,0 +1,44 @@
+// RP MIDI Studio 0.39.0: LED verde de afuera del cajón (GPIO24) con brillo por software.
+// Solo se carga si se baja el brillo en la web (Ajustes): de fábrica el LED va con «dtparam=act_led_gpio=24» como
+// siempre. PWM por software del kernel (pwm-gpio, hrtimer a 250 Hz) + LED «afuera» (pwm-leds) en /sys/class/leds.
+// Si el kernel no lo cargara, el GPIO24 queda como lo dejó «gpio=24=op,dh» (encendido).
+// Compilar: dtc -@ -I dts -O dtb -o rp-led-brillo.dtbo rp-led-brillo.dts
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "brcm,bcm2835";
+
+	fragment@0 {
+		target = <&gpio>;
+		__overlay__ {
+			rp_led_brillo_pins: rp_led_brillo_pins {
+				brcm,pins = <24>;
+				brcm,function = <1>; /* salida */
+				brcm,pull = <0>;
+			};
+		};
+	};
+
+	fragment@1 {
+		target-path = "/";
+		__overlay__ {
+			rp_led_pwm: rp_led_pwm {
+				compatible = "pwm-gpio";
+				#pwm-cells = <3>;
+				pinctrl-names = "default";
+				pinctrl-0 = <&rp_led_brillo_pins>;
+				gpios = <&gpio 24 0>;
+			};
+			rp_led_brillo {
+				compatible = "pwm-leds";
+				afuera {
+					label = "afuera";
+					pwms = <&rp_led_pwm 0 4000000 0>;
+					max-brightness = <255>;
+					default-state = "on";
+				};
+			};
+		};
+	};
+};

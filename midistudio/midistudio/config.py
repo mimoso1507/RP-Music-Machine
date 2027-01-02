@@ -291,6 +291,7 @@ DEFAULTS = {
     # Multipistas (0.29.0): proyecto abierto. Lo demás (BPM, platos, cuenta, clic) va en cada proyecto.
     "multipistas": {"proyecto": "", "teclas": []},   # 0.36.0: teclas del panel ([] = las de fábrica)
     "panel30": {"brillo_abajo": 127},                # 0.38.0: brillo de los 8 LEDs de abajo del panel (0-127)
+    "led_afuera": {"brillo": 100},                   # 0.39.0: brillo del LED verde de afuera (5-100 %; 100 = de fábrica)
     "looper": {"bars": 0, "count_in": 0, "kind": "audio", "quant": "bar", "latency_ms": 12, "mem_mb": 100,
                "parar_al_salir": True},
     "sampler": {"quant": "instant", "threshold": 0.08, "auto_trim": True, "auto_norm": True, "kit": ""},

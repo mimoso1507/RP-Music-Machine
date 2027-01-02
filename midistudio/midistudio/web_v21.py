@@ -8,7 +8,7 @@ import threading
 
 from flask import Response, jsonify, request
 
-from . import actualizar, config as cfgmod, hdmi as hdmimod, player as playermod
+from . import actualizar, config as cfgmod, hardware, hdmi as hdmimod, player as playermod
 from .config import HW_PROFILES, MODULES
 from .drums import STEPS, VOICES
 from .metro4 import LEVEL_NAMES
@@ -32,7 +32,8 @@ def register(app, studio, ok, body, num):
 
     @app.get("/api/v21")
     def v21_state():
-        return jsonify(**studio.v21_status(), panel30_brillo=(cfg.data.get("panel30") or {}).get("brillo_abajo", 127), hw_profile=cfg.profile, hw_profiles=HW_PROFILES,
+        return jsonify(**studio.v21_status(), panel30_brillo=(cfg.data.get("panel30") or {}).get("brillo_abajo", 127), led_afuera_brillo=(cfg.data.get("led_afuera") or {}).get("brillo", 100),
+                       led_afuera_pwm=studio.led.afuera, hw_profile=cfg.profile, hw_profiles=HW_PROFILES,
                        module_names=MODULES, module_profiles=studio.module_profiles(),
                        audio_order=cfg["audio"].get("order"), metro4_cfg=cfg["metro4"], levels=LEVEL_NAMES,
                        rp_buzzer=cfg["rp_buzzer"], screen=cfg["screen"], themes=THEMES, hdmi_modes=hdmimod.MODES,
@@ -329,6 +330,25 @@ def register(app, studio, ok, body, num):
         if b.get("save"):
             studio.cfg.save()
         return ok(brillo=studio.cfg["panel30"]["brillo_abajo"], enviado=bool(sent))
+
+    @app.post("/api/led_afuera/brillo")
+    def led_afuera_brillo():
+        """0.39.0: brillo del LED verde de afuera del cajón (GPIO24), 5-100 %. Con el LED por PWM (overlay
+        rp-led-brillo ya cargado) se ve al instante; la primera vez que se baja de 100 % se cambia config.txt y se
+        ve tras apagar y encender una vez. 100 % deja config.txt como de fábrica."""
+        b = request.get_json(silent=True) or {}
+        try:
+            v = max(5, min(100, int(b.get("value", 100))))
+        except (TypeError, ValueError):
+            return bad("Brillo no válido")
+        al_instante = studio.led.set_brillo(v)
+        reiniciar, err = False, None
+        if b.get("save"):
+            studio.cfg.data.setdefault("led_afuera", {})["brillo"] = v
+            studio.cfg.save()
+            cambio, err = hardware.led_config_poner(v < 100)
+            reiniciar = cambio and v < 100 and not al_instante
+        return ok(brillo=v, al_instante=al_instante, reiniciar=reiniciar, error=err)
 
     @app.post("/api/panel30/restore")
     def panel30_restore():

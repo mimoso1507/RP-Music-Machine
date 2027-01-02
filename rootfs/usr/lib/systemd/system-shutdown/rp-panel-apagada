@@ -3,6 +3,12 @@
 # lectura, justo antes de cortar). Avisa al panel de 30 teclas por el UART (GPIO14 TX -> GP18 de la Pico 1) con
 # CC 119 = 127 en el canal 16: las 8 luces de arriba parpadean en rojo = ya se puede quitar la corriente.
 # Al reiniciar no se manda (la RP vuelve sola y el panel vuelve a ver el aviso «lista»).
+# 0.39.0: con el brillo del LED de afuera bajado (LED «afuera» por PWM de software) el kernel no lo apaga solo al
+# final: se apaga aquí, igual que hace el LED de siempre (apagado = ya terminó).
+if [ -d /sys/class/leds/afuera ]; then
+    echo none > /sys/class/leds/afuera/trigger 2>/dev/null
+    echo 0 > /sys/class/leds/afuera/brightness 2>/dev/null
+fi
 case "$1" in
     poweroff|halt) ;;
     *) exit 0 ;;

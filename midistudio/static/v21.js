@@ -238,6 +238,26 @@
     c.append(el("h3", {}, "Brillo de las luces de abajo"));
     c.append(el("label", { class: "row" }, br, pct));
     c.append(el("p", { class: "hint" }, "Se ve en el panel mientras mueves la barra. En el panel: TEMA mantenido 1 s las apaga, un toque las prende, dos toques seguidos = «al tocar»."));
+    // 0.39.0: brillo del LED verde de afuera del cajón (GPIO24), por software
+    const lv = V.led_afuera_brillo != null ? V.led_afuera_brillo : 100;
+    const lpct = el("span", {}, lv + " %");
+    const lb = el("input", { type: "range", min: 5, max: 100, step: 5, value: lv });
+    const lmandar = (save) => fetch("/api/led_afuera/brillo", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ value: +lb.value, save }) }).then(r => r.json()).catch(() => ({}));
+    let lult = 0;
+    lb.addEventListener("input", () => {
+      lpct.textContent = lb.value + " %";
+      const t = Date.now(); if (t - lult > 80) { lult = t; lmandar(false); }
+    });
+    lb.addEventListener("change", async () => {
+      V.led_afuera_brillo = +lb.value;
+      const j = await lmandar(true);
+      if (j.error && +lb.value < 100) toast("LED de afuera: " + j.error);
+      else if (j.reiniciar) toast("Listo. Apaga y enciende la RP una vez para que el LED de afuera tome el brillo.");
+    });
+    c.append(el("h3", {}, "Brillo del LED verde de afuera"));
+    c.append(el("label", { class: "row" }, lb, lpct));
+    c.append(el("p", { class: "hint" }, "100 % = como viene de fábrica. La primera vez que lo bajas, apaga y enciende la RP una vez; después se ve al instante mientras mueves la barra. Sigue avisando igual: fijo = lista, rápido = sin tarjeta de audio, lento = CONFIG, y se apaga al terminar de apagarse."));
   }
 
   // ---------- Ritmos ----------

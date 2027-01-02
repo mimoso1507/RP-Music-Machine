@@ -77,7 +77,8 @@ code{background:#171a5a;padding:1px 5px;border-radius:4px;font-size:12.5px}
 <tr><td>GND</td><td>GND</td></tr>
 <tr><td>VSYS</td><td>5 V de la fuente (el panel no se alimenta del USB)</td></tr></table></div>
 <p>El USB de la Pico 1 <b>no</b> va al hub de la RP (cada nota llegaría dos veces). Sí puedes conectarlo a una PC o al celular: sale el mismo MIDI a la vez. Después de actualizar la RP, apágala y enciéndela una vez.</p>
-<p><b>LED verde de la RP afuera del cajón (0.38.0):</b> suelda <b>GPIO24</b> (pin 18) → resistencia de <b>330 Ω</b> → pata larga (+) de un LED, y la pata corta (−) → <b>GND</b> (pin 20, justo al lado). Desde la 0.39.0 la RP pasa ahí su LED verde (el de la placa se queda apagado; en la 0.38.0 no llegaba a moverse): fijo = lista, rápido = sin tarjeta de audio, lento = CONFIG. Se activa solo al actualizar: después apaga y enciende la RP una vez.</p>
+<p><b>LED verde de la RP afuera del cajón (0.38.0):</b> suelda <b>GPIO24</b> (pin 18) → resistencia de <b>330 Ω</b> → pata larga (+) de un LED, y la pata corta (−) → <b>GND</b> (pin 20, justo al lado). La RP pasa ahí su LED verde (el de la placa se queda apagado): fijo = lista, rápido = sin tarjeta de audio, lento = CONFIG. Se activa solo al actualizar: después apaga y enciende la RP una vez.</p>
+<p><b>Brillo del LED de afuera (0.39.0):</b> en la web, Panel → «Brillo del LED verde de afuera», barra de 5 a 100 % (100 % = de fábrica). Sin desoldar la resistencia. La primera vez que lo bajas, apaga y enciende la RP una vez; después se ve al instante mientras mueves la barra y queda guardado. Sigue avisando igual y se apaga al terminar de apagarse. Si algún día no cargara, la RP lo deja encendido normal.</p>
 <div class="scroll"><table><tr><th>Pico 1</th><th>Uso</th></tr>
 <tr><td>GP0–GP14</td><td>teclas 1–15</td></tr>
 <tr><td>GP19 / GP20 / GP21 / GP26</td><td>teclas 17 / 28 / 29 / 30 (pasadas desde la Pico 2)</td></tr>

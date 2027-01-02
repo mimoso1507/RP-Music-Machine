@@ -27,10 +27,16 @@
   veces rápido hacía el «pánico», 3 pitidos).
 - **El sustain del piano ya no calla el metrónomo:** al soltar una nota con sustain, el desvanecido bajaba también el
   canal 10 (clic y batería) unos segundos. Ahora solo baja los canales con notas sostenidas.
-- **LED verde de la RP afuera (GPIO24):** en la 0.38.0 la línea de config.txt quedaba debajo de otro «dtoverlay» y
-  no se aplicaba a la placa, así que el LED no se movía. Corregido (también en las RP que ya tenían la 0.38.0), y el
-  LED de la placa queda apagado. Después de actualizar, apaga y enciende la RP **una vez**.
-- **Diagnóstico:** muestra qué pin usa el LED verde en este arranque y si config.txt lo pide bien.
+- **LED verde de la RP afuera (GPIO24):** config.txt lo pide de forma más segura (un «dtoverlay=» vacío antes, para
+  que la línea sea de la placa y no del botón de apagado), y el LED de la placa queda apagado.
+- **Brillo del LED verde de afuera, por software** (Panel → «Brillo del LED verde de afuera»): barra de 5 a 100 %,
+  sin desoldar nada. 100 % = como viene de fábrica (no cambia nada). La primera vez que lo bajas, apaga y enciende la
+  RP una vez; después se ve al instante mientras mueves la barra y queda guardado. Sigue avisando igual (fijo =
+  lista, rápido = sin tarjeta de audio, lento = CONFIG) y se apaga al terminar de apagarse. Usa el PWM por software
+  del kernel (unos 250 Hz, no pasa por Python ni toca el audio). Si en algún arranque no cargara, la RP lo deja
+  encendido normal y vuelve sola a como venía de fábrica.
+- **Diagnóstico:** muestra qué pin usa el LED verde en este arranque, si config.txt lo pide bien y si el brillo está
+  activo.
 
 ## 0.38.0
 **Se instala con Ajustes → Actualizar** (no hay que grabar la microSD). Trae también todo lo de la 0.37.0. Va con el
