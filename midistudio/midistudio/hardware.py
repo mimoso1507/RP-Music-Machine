@@ -615,6 +615,43 @@ def system_info():
 
 
 
+# --- LED verde afuera del cajón (0.38.0 / 0.39.0): estado para el Diagnóstico -------------
+def act_led_lines(config_path=None, dt_gpios="/proc/device-tree/leds/led-act/gpios"):
+    """Qué pin usa el LED verde (ACT) en este arranque y qué pide config.txt. En la 0.38.0 el «dtparam=act_led_gpio»
+    quedaba debajo de un «dtoverlay=…» y se le aplicaba a ese overlay (no a la placa): el LED no se movía."""
+    config_path = config_path or os.environ.get("MIDISTUDIO_BOOT_CONFIG", "/boot/firmware/config.txt")
+    cfg = _read(config_path)
+    want = None
+    base = True                                       # ¿los dtparam de esa línea van a la placa?
+    for ln in cfg.splitlines():
+        k = ln.strip()
+        if k.startswith("dtoverlay="):
+            base = (k == "dtoverlay=")
+        m = re.match(r"dtparam=act_led_gpio=(\d+)", k)
+        if m:
+            want = (int(m.group(1)), base)
+    pin = None
+    try:
+        with open(dt_gpios, "rb") as f:
+            raw = f.read()
+        if len(raw) >= 8:
+            pin = int.from_bytes(raw[4:8], "big")
+    except OSError:
+        pass
+    out = []
+    if want is None:
+        out.append("LED de afuera: config.txt no tiene «dtparam=act_led_gpio» (se pone solo al actualizar a la 0.38.0 o más nueva).")
+    elif not want[1]:
+        out.append(f"✘ LED de afuera: «dtparam=act_led_gpio={want[0]}» está debajo de otro dtoverlay y no aplica.")
+    else:
+        out.append(f"LED de afuera: config.txt pide el GPIO{want[0]}.")
+    if pin is not None:
+        ok = want is not None and pin == want[0]
+        out.append(("✔" if ok else "⚠") + f" LED verde en uso en este arranque: GPIO{pin}"
+                   + ("" if ok else " (apaga y enciende la RP para que tome el de config.txt)") + ".")
+    return out
+
+
 # --- Panel por UART (0.33.0): estado para el Diagnóstico ---------------------------
 def uart_lines(config_path=None, cmdline_path="/proc/cmdline", serial_path="/dev/serial0",
                driver_path="/proc/tty/driver/serial", virmidi_path="/proc/asound/PanelUART", service_state=None):

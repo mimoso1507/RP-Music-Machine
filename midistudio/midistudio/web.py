@@ -623,6 +623,10 @@ def create_app(studio):
             d["resumen"] += hardware.uart_lines()
         except Exception:
             log.exception("Diagnóstico del UART")
+        try:
+            d["resumen"] += hardware.act_led_lines()
+        except Exception:
+            log.exception("Diagnóstico del LED")
         d["resumen"] += audio_lines(studio)
         d["resumen"] += metro4_lines(cfg["metro4"].get("enabled"), studio.metro4.view())
         d["resumen"] += system_lines(studio)

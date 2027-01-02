@@ -858,3 +858,42 @@ def test_panel30_brillo_de_abajo_desde_la_web(client, st):
     st.panel30.sync(force=True)                       # al conectarse el panel se le repite
     assert "BF7A7F" in enviados[n:]
     assert client.get("/api/v21").get_json()["panel30_brillo"] == 127
+
+
+def test_panel30_metronomo_desde_el_boton(st):
+    """0.39.0 (panel v10.7): METRÓNOMO fuera de Multipistas (CC 109): 1 toque = solo luces, 2 toques = luces y sonido
+    (otra vez = solo sonido), mantenido 3 s = apagado. La tira marca el compás solo con las luces prendidas."""
+    import time as _t
+    enviados = []
+    st.panel30.port = "hw:9,0,0"
+    st.panel30.runner = lambda cmd, **kw: enviados.append(cmd[-1])
+    st.set_panel_mode("synth", quiet=True)
+    m = st.cfg.data["metronome"]
+    m["on"], m["luces"] = False, False
+    cc = lambda v: st.panel30.handle({"type": "cc", "num": 109, "val": v, "ch": 15})
+    assert cc(1) and (m["luces"], m["on"]) == (True, False) and st.transport.running
+    cc(2)
+    assert (m["luces"], m["on"]) == (True, True)
+    cc(2)
+    assert (m["luces"], m["on"]) == (False, True)
+    cc(2)
+    assert (m["luces"], m["on"]) == (True, True)
+    cc(3)
+    assert (m["luces"], m["on"]) == (False, False) and not st.transport.running
+    _t.sleep(0.2)
+    for p in ("BF7901", "BF7902", "BF7903", "BF790A"):
+        assert p in enviados
+
+
+def test_act_led_lines(tmp_path):
+    """0.39.0: el Diagnóstico dice si el dtparam del LED aplica a la placa y qué pin usa el LED en este arranque."""
+    from midistudio import hardware as hw
+    cfgf, dt = tmp_path / "config.txt", tmp_path / "gpios"
+    cfgf.write_text("dtoverlay=gpio-shutdown,gpio_pin=3\ndtparam=act_led_gpio=24\n")
+    dt.write_bytes(bytes([0, 0, 0, 1, 0, 0, 0, 29, 0, 0, 0, 1]))
+    out = hw.act_led_lines(str(cfgf), str(dt))
+    assert out[0].startswith("✘") and "GPIO29" in out[1]
+    cfgf.write_text("dtoverlay=gpio-shutdown,gpio_pin=3\ndtoverlay=\ndtparam=act_led_gpio=24\n")
+    dt.write_bytes(bytes([0, 0, 0, 1, 0, 0, 0, 24, 0, 0, 0, 0]))
+    out = hw.act_led_lines(str(cfgf), str(dt))
+    assert "GPIO24" in out[0] and out[1].startswith("✔")

@@ -1,7 +1,7 @@
 # Cambios
 
 ## 0.39.0
-**Se instala con Ajustes → Actualizar** (no hay que grabar la microSD).
+**Se instala con Ajustes → Actualizar** (no hay que grabar la microSD). Va con el panel **v10.7**.
 
 - **Recuerda todas las redes Wi-Fi a las que la conectes** (hasta 20), con su clave. Antes solo guardaba una: al
   pasarla a la zona Wi-Fi del celular se perdía la de la casa, y si cambiabas de red sin volver a escribir la clave se
@@ -14,6 +14,17 @@
   a tiempo. Sale en Inicio, en Ajustes → Red y en el Diagnóstico (antes el Diagnóstico decía «conectado» aunque
   hubiera vuelto a su red propia).
 - **Casilla «Ver clave»** al escribir la clave del Wi-Fi (la de tu red y la de la red propia).
+- **Metrónomo con el botón METRÓNOMO del panel** (firmware **v10.7**, solo la Pico 1: `Pico1_panel_v10.7.uf2`):
+  un toque = solo las luces (la tira marca el compás sin sonar); dos toques seguidos = luces y sonido; otra vez dos
+  toques = solo el sonido; mantenido 3 s = todo apagado. La RP contesta con pitidos (1, 2, 3 o largo). En
+  Multipistas sigue siendo el Clic, y CONFIG + METRÓNOMO sigue siendo el TAP TEMPO.
+- **La tira del metrónomo del panel marca el compás** en cualquier modo con las luces prendidas. Antes solo marcaba
+  en Multipistas grabando o sonando.
+- **TAP TEMPO más seguro:** si CONFIG y METRÓNOMO llegaban casi juntos, el golpe no contaba (y soltar CONFIG dos
+  veces rápido hacía el «pánico», 3 pitidos).
+- **El sustain del piano ya no calla el metrónomo:** al soltar una nota con sustain, el desvanecido bajaba también el
+  canal 10 (clic y batería) unos segundos. Ahora solo baja los canales con notas sostenidas.
+- **Diagnóstico:** muestra qué pin usa el LED verde en este arranque y si config.txt lo pide bien (LED de afuera).
 
 ## 0.38.0
 **Se instala con Ajustes → Actualizar** (no hay que grabar la microSD). Trae también todo lo de la 0.37.0. Va con el

@@ -269,7 +269,8 @@ class ModesMixin:
     def _transport_users(self):
         return (self.style.playing or self.looper.any_playing() or self.multi.active or self.multi.playing
                 or self.midi_clock.playing
-                or self.cfg["metronome"]["on"] or self.arp.running or self.drums.playing)
+                or self.cfg["metronome"]["on"] or self.cfg["metronome"].get("luces")
+                or self.arp.running or self.drums.playing)
 
     def _engine_changed(self):
         self.ui.dirty = True
@@ -291,8 +292,11 @@ class ModesMixin:
         self.style.tick(pos, bar_start)
         if self.multi.state == "rec":
             self.multi.tick(pos, bar_start)
-        if (self.pmode == "recorder" and pos % SUBS == 0 and (self.multi.playing or self.multi.state in ("rec", "count"))
-                and self.panel30.present()):        # 0.36.0: la tira del metrónomo del panel marca el compás
+        # 0.39.0: la tira del metrónomo del panel marca el compás con las luces del metrónomo prendidas (botón
+        # METRÓNOMO, cualquier modo) y, como antes, en Multipistas grabando o sonando.
+        luces = self.cfg["metronome"].get("luces") or (
+            self.pmode == "recorder" and (self.multi.playing or self.multi.state in ("rec", "count")))
+        if pos % SUBS == 0 and luces and self.panel30.present():
             threading.Thread(target=self.panel30.cc, args=(114, (pos // SUBS) % 4 + 1), daemon=True).start()
         n = self.leds.metro_n
         beat, sub = pos // SUBS, pos % SUBS
@@ -814,6 +818,26 @@ class ModesMixin:
     # --- TAP TEMPO (0.37.0: también CONFIG + METRÓNOMO del panel, CC 108) ----------------------------
     TAP_MIN = 4                  # golpes para poner el tempo (los siguientes lo afinan)
 
+    def metro_panel(self, gesto):
+        """0.39.0 (panel v10.7), botón METRÓNOMO fuera de Multipistas (pedido de Ilmer):
+        un toque = solo las luces; dos toques = luces y sonido (otra vez dos toques = solo el sonido, y así);
+        mantener 3 s = todo apagado. Devuelve (luces, sonido)."""
+        m = self.cfg["metronome"]
+        luces, sonido = bool(m.get("luces")), bool(m["on"])
+        if gesto == "metro_luces":
+            luces, sonido = True, False
+        elif gesto == "metro_doble":
+            luces, sonido = (False, True) if (luces and sonido) else (True, True)
+        else:
+            luces, sonido = False, False
+        m["luces"], m["on"] = luces, sonido
+        if (luces or sonido) and not self.transport.running:
+            self.transport.start(0.0)
+        self._maybe_stop_transport()
+        self.ui.toast("Metrónomo: " + {(True, False): "solo luces", (True, True): "luces y sonido",
+                                       (False, True): "solo sonido", (False, False): "apagado"}[(luces, sonido)])
+        return luces, sonido
+
     def tap_tempo(self, panel=False):
         """Un golpe de tempo. Con 4 golpes seguidos (menos de 2,5 s entre uno y otro) pone el tempo GENERAL: el de
         Estilos, el del metrónomo y el arpegiador, y el de la canción abierta del Multipistas (si no está grabando ni
@@ -880,6 +904,8 @@ class ModesMixin:
             self._maybe_stop_transport()
         elif action == "tap_tempo":
             self.tap_tempo()
+        elif action in ("metro_luces", "metro_doble", "metro_apagar"):
+            self.metro_panel(action)
         elif action in ("fav_toggle", "fav_next", "fav_prev"):
             self._favorites(action)
         elif action in ("sf_next", "sf_prev"):

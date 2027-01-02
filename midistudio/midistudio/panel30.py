@@ -9,6 +9,9 @@ el canal 16 del mismo USB MIDI:
                 CC 105 = 127       siguiente modo (CONFIG + tecla 6, firmware v10.3+)
                 CC 106 = 0-15      canal del panel (v10.4+, al entrar a Multipistas y al cambiarlo)
                 CC 107 = 127       botón METRÓNOMO en Multipistas = Clic sí/no (v10.4+)
+                CC 109 = 1/2/3     botón METRÓNOMO en los demás modos (v10.7+): 1 toque = solo luces, 2 toques = luces y
+                                   sonido (otra vez = solo sonido), 3 = mantenido 3 s, todo apagado. La RP contesta con
+                                   pitidos: 1 solo luces, 2 luces y sonido, 3 solo sonido, largo apagado
                 CC 108 = 127       un golpe de TAP TEMPO: CONFIG + METRÓNOMO (v10.5+); con 4 golpes, tempo general
                 Nota (canal 16)    en Multipistas (v10.4+): número de tecla 0-29 = plato u orden (mp_teclas.py)
                 Nota (canal 16)    en Estilos: número de tecla 0–29 (la RP pone el acorde de esa tecla)
@@ -20,7 +23,7 @@ el canal 16 del mismo USB MIDI:
                                    Sintetizador con la caja de ritmos sonando)
                 CC 117             grabación (0.33.1, firmware v10.3+, en los LEDs del metrónomo si no marca):
                                    0 nada, 1 listo para grabar, 2 grabando, 3 reproduciendo
-                CC 114 = 1-4       tiempo del compás (Multipistas grabando o sonando, tira del metrónomo)
+                CC 114 = 1-4       tiempo del compás (0.39.0: siempre que corra el reloj; tira del metrónomo)
                 CC 120             Multipistas (v10.4+): 0 normal, 1 las 18 de abajo son platos, 2 son el instrumento
                 CC 121             zumbador del panel (v10.4+): 1-9 pitidos, 10 pitido largo
                 CC 122 = 0-127     brillo de los 8 LEDs de abajo (v10.6+, desde la web, se ve al instante)
@@ -50,6 +53,7 @@ LATIDO_SEG = 2
 CC_MANDO, CC_SIG_MODO, CC_PROGRESO, CC_MODO = 104, 105, 115, 116
 CC_CANAL, CC_CLIC = 106, 107  # 0.36.0 (panel v10.4): canal del panel y Clic del Multipistas
 CC_TAP = 108                  # 0.37.0 (panel v10.5): golpe de TAP TEMPO
+CC_METRO = 109                # 0.39.0 (panel v10.7): botón METRÓNOMO: 1 toque, 2 dos toques, 3 mantenido 3 s
 CC_BRILLO = 122               # 0.38.0 (panel v10.6): brillo de los 8 LEDs de abajo (0-127)
 CC_GRABA = 117                # 0 nada, 1 listo para grabar, 2 grabando, 3 reproduciendo
 MODO_CAJA = 5                 # CC 116 para «Caja de ritmos» (Sintetizador con la caja sonando)
@@ -272,6 +276,17 @@ class Panel30:
         if t == "cc" and ev["num"] == CC_CLIC and ev["val"] >= 64:
             if self.s.pmode == "recorder":
                 self.s.mp_teclas.clic()
+            return True
+        if t == "cc" and ev["num"] == CC_METRO and 1 <= ev["val"] <= 3:
+            # 0.39.0 (panel v10.7): METRÓNOMO fuera de Multipistas. 1 = un toque, 2 = dos toques, 3 = mantenido 3 s
+            if self.s.pmode == "recorder":
+                if ev["val"] == 1:
+                    self.s.mp_teclas.clic()
+                return True
+            self.s.do({1: "metro_luces", 2: "metro_doble", 3: "metro_apagar"}[ev["val"]])
+            m = self.s.cfg["metronome"]
+            pit = 10 if not (m.get("luces") or m["on"]) else 2 if (m.get("luces") and m["on"]) else 1 if m.get("luces") else 3
+            threading.Thread(target=self.cc, args=(121, pit), daemon=True).start()
             return True
         if t in ("note_on", "note_off") and self.s.pmode == "recorder":
             self.s.mp_teclas.tecla(int(ev["num"]), t == "note_on" and ev.get("val", 1) > 0)

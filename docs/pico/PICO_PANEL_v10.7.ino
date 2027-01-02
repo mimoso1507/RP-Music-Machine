@@ -1,5 +1,14 @@
 // ============================================================================
-// Panel de 30 teclas v10.6: UN solo .ino para las dos Pico. Panel independiente (sin cartucho).
+// Panel de 30 teclas v10.7: UN solo .ino para las dos Pico. Panel independiente (sin cartucho).
+// v10.7 (va con RP MIDI Studio 0.39.0): solo cambia la Pico 1 (la Pico 2 sigue con la v9.8).
+//        - Botón METRÓNOMO (sin CONFIG, fuera de Multipistas) maneja el metrónomo de la RP con CC 109:
+//          un toque = solo las luces (1); dos toques seguidos = luces y sonido, y otra vez dos toques = solo el sonido
+//          (2); mantenido 3 s = todo apagado (3). La RP contesta con pitidos. En Multipistas sigue siendo el Clic.
+//        - El sustain del piano ya no calla el metrónomo: la expresión (CC 11) del desvanecido iba a todos los canales
+//          usados, también al 10 (clic y batería). Ahora solo a los canales con notas sostenidas.
+//        - La tira del metrónomo marca siempre que la RP mande el compás (CC 114), sin depender de un ajuste del panel.
+//        - TAP TEMPO más seguro: CONFIG y METRÓNOMO llegan juntos de la Pico 2; antes, si METRÓNOMO llegaba en la misma
+//          vuelta que CONFIG, no contaba como golpe (y al soltar CONFIG dos veces rápido saltaba el pánico).
 // v10.6 (va con RP MIDI Studio 0.38.0): solo cambia la Pico 1 (la Pico 2 sigue con la v9.8).
 //        - TEMA mantenido 1 s y soltado (sin tocar tecla) = apaga por completo los 8 LEDs de abajo; un toque a TEMA
 //          los vuelve a prender. TEMA + tecla sigue eligiendo el tema aunque se mantenga.
@@ -419,6 +428,9 @@ bool tema_uso = false;                      // se usó TEMA + tecla (al soltar T
 unsigned long tema_abajo_t = 0;             // v10.6: cuándo se apretó TEMA (mantenido 1 s = apagar los de abajo)
 unsigned long tema_solto_t = 0;             // v10.6: primer toque esperando un segundo (dos toques = «al tocar»)
 bool tema_doble = false;                    // v10.6: este toque es el segundo
+unsigned long metro_abajo_t = 0, metro_solto_t = 0;   // v10.7: toques del botón METRÓNOMO (fuera de Multipistas)
+bool metro_doble = false, metro_largo = false;
+const unsigned long METRO_LARGO_MS = 3000;
 const unsigned long TEMA_LARGO_MS = 1000, TEMA_DOBLE_MS = 400;
 bool tecla_ignorar[N_KEYS];                 // tecla usada con TEMA: al soltarla no hace nada
 uint8_t toque_v[8];                         // tema «al tocar»: brillo de cada LED de abajo (baja solo)
@@ -610,7 +622,7 @@ void pintar_led(unsigned long now) {
     unsigned long dt = now - beat_t;
     // v10.3: si el metrónomo no marca (parado, apagado o sin pulsos hace 2 s), la tira muestra el modo en azul
     static const uint8_t PATRON_MODO[6] = {0b0001, 0b0011, 0b0111, 0b0101, 0b1111, 0b1001};
-    bool marcando = (aj.metro_on || multi) && beat != 0 && dt < 2000;
+    bool marcando = beat != 0 && dt < 2000;            // v10.7: marca siempre que la RP mande el compás
     for (int i = 0; i < 4; i++) {
         uint32_t b = 0;
         if (aj.led_on && marcando && beat == i + 1 && dt < 200) {
@@ -688,10 +700,14 @@ void cc(uint8_t canal, uint8_t num, uint8_t val) { midi3(0xB0 | (canal - 1), num
 
 void a_rp_cc(uint8_t num, uint8_t val) { cc(CANAL_RP, num, val); }
 
+// v10.7: la expresión (CC 11) del sustain va SOLO a los canales con notas sostenidas (nunca al 10). Antes iba a todos
+// los canales usados: el clic del metrónomo (canal 10) y lo demás se callaban unos segundos al soltar el piano.
+uint16_t expr_canales = 0;
 void expresion(uint8_t v) {
     if (v == ultimo_expr) return;
     ultimo_expr = v;
-    for (int c = 0; c < 16; c++) if (canales_usados & (1 << c)) cc(c + 1, 11, v);
+    for (int c = 0; c < 16; c++) if (expr_canales & (1 << c)) cc(c + 1, 11, v);
+    if (v == 127) expr_canales = 0;                    // ya volvieron: la próxima vez solo los que se sostengan
 }
 
 // v10.6: al terminar el desvanecido la expresión NO vuelve a 127 enseguida: las notas sueltas siguen con su cola
@@ -926,7 +942,10 @@ void callar(int dest) {
             if (pend[p].nota == s.nota[i] && pend[p].canal == s.canal[i]) { pend[p] = pend[--pend_n]; break; }
         if (aj.arp) { quitar_arp(s.nota[i], s.canal[i]); continue; }
         bool con_sustain = (aj.sustain > 0 || pedal_sustain) && s.canal[i] != 10;
-        if (con_sustain && sus_n < MAX_SUS) { sus_nota[sus_n] = s.nota[i]; sus_canal[sus_n] = s.canal[i]; sus_n++; }
+        if (con_sustain && sus_n < MAX_SUS) {
+            sus_nota[sus_n] = s.nota[i]; sus_canal[sus_n] = s.canal[i]; sus_n++;
+            expr_canales |= (1 << (s.canal[i] - 1));    // v10.7: solo este canal baja con el desvanecido
+        }
         else nota_off(s.canal[i], s.nota[i]);
     }
     s.n = 0;
@@ -1464,6 +1483,7 @@ void cambiar_sistema(uint8_t nuevo) {
 
 void extra_cambio(int i, bool abajo) {
     unsigned long now = millis();
+    if (i != 2) atender_config(now);                   // v10.7: primero se aplica un CONFIG que llegó en esta vuelta
     extra[i] = abajo;
     if (i == 2) {                                      // CONFIG
         if (abajo && now - arranque_t < 1500 && sistema == SIS_MUSICAL) {   // apretado al encender: Wi-Fi del ESP
@@ -1513,6 +1533,14 @@ void extra_cambio(int i, bool abajo) {
         tema_solto_t = now;                            // un toque: espera por si llega el segundo (atender_tema)
         return;
     }
+    if (i == 3 && !abajo) {                            // v10.7: METRÓNOMO soltado
+        bool contaba = metro_abajo_t != 0;
+        metro_abajo_t = 0;
+        if (!contaba || metro_largo) return;           // fue TAP (con CONFIG), Clic o ya se apagó al mantenerlo
+        if (metro_doble) { metro_doble = false; a_rp_cc(109, 2); return; }   // dos toques: luces y sonido / solo sonido
+        metro_solto_t = now;                           // un toque: espera por si llega el segundo
+        return;
+    }
     if (!abajo) return;
     if (bloqueo && sistema == SIS_MUSICAL) { pitido(4); return; }
     switch (i) {
@@ -1521,7 +1549,10 @@ void extra_cambio(int i, bool abajo) {
                 config_uso = true; a_rp_cc(108, 127); pitido(1); break;
             }
             if (multi) { a_rp_cc(107, 127); break; }   // v10.4: en Multipistas = Clic sí/no (pita la RP)
-            aj.metro_on = !aj.metro_on; pitido(aj.metro_on ? 1 : 2); guardar_pronto(); break;
+            metro_abajo_t = now; metro_largo = false;  // v10.7: los toques se cuentan al soltar (atender_metro)
+            metro_doble = metro_solto_t && now - metro_solto_t < TEMA_DOBLE_MS;
+            if (metro_doble) metro_solto_t = 0;
+            break;
         case 1:                                        // BATOCERA
             if (sistema == SIS_BATOCERA) {             // reiniciar la RP en el modo musical
                 if (reiniciando) return;
@@ -1568,6 +1599,18 @@ void atender_sistema(unsigned long now) {
 }
 
 // v10.6: un toque a TEMA sin segundo toque = siguiente tema animado (se espera TEMA_DOBLE_MS por el segundo).
+// v10.7: METRÓNOMO: un toque sin segundo = solo luces (CC 109 = 1); mantenido 3 s = todo apagado (CC 109 = 3).
+void atender_metro(unsigned long now) {
+    if (metro_abajo_t && !metro_largo && now - metro_abajo_t >= METRO_LARGO_MS) {
+        metro_largo = true; metro_doble = false; metro_solto_t = 0;
+        a_rp_cc(109, 3);
+    }
+    if (metro_solto_t && now - metro_solto_t >= TEMA_DOBLE_MS) {
+        metro_solto_t = 0;
+        a_rp_cc(109, 1);
+    }
+}
+
 void atender_tema(unsigned long now) {
     if (tema_solto_t && now - tema_solto_t >= TEMA_DOBLE_MS) {
         tema_solto_t = 0;
@@ -1732,6 +1775,7 @@ void loop() {
     if (expr_pend && now - expr_t >= EXPR_VOLVER_MS) { expr_pend = false; expresion(127); }
     atender_arp(now);
     atender_tema(now);
+    atender_metro(now);
     atender_pitido(now);
     pintar_led(now);
 

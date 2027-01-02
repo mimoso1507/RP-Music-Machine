@@ -1,8 +1,20 @@
-# Panel de 30 teclas v10.6: MIDI a la RP por UART
+# Panel de 30 teclas v10.7: MIDI a la RP por UART
 
-Va con RP MIDI Studio **0.38.0**. Solo se graba la **Pico 1** (`Pico1_panel_v10.6.uf2`); la Pico 2 sigue con la v9.8.
+Va con RP MIDI Studio **0.39.0**. Solo se graba la **Pico 1** (`Pico1_panel_v10.7.uf2`); la Pico 2 sigue con la v9.8.
 
-## Qué cambia respecto a la v10.5
+## Qué cambia respecto a la v10.6
+- **Botón METRÓNOMO** (sin CONFIG, fuera de Multipistas) maneja el metrónomo de la RP (CC 109):
+  - **un toque** = solo las luces (la tira marca el compás sin sonar), 1 pitido;
+  - **dos toques seguidos** = luces y sonido (2 pitidos); **otra vez dos toques** = solo el sonido (3 pitidos);
+  - **mantenido 3 s** = todo apagado (pitido largo).
+  En Multipistas sigue siendo el Clic de la canción. CONFIG + METRÓNOMO sigue siendo el TAP TEMPO.
+- La tira del metrónomo marca siempre que la RP mande el compás (CC 114).
+- **TAP TEMPO más seguro:** si CONFIG y METRÓNOMO llegaban en la misma vuelta de la Pico 2, el golpe no contaba.
+- **El sustain del piano ya no calla el metrónomo:** la expresión (CC 11) del desvanecido iba a todos los canales
+  usados, también al 10 (clic y batería). Ahora solo a los canales con notas sostenidas.
+
+# Lo anterior (v10.6)
+
 - **TEMA mantenido 1 s** (y soltado sin tocar ninguna tecla): apaga por completo los 8 LEDs de abajo (2 pitidos).
   Un toque a TEMA los vuelve a prender. TEMA + tecla sigue eligiendo el tema directo aunque lo mantengas.
 - **TEMA dos toques seguidos** (menos de 0,4 s entre uno y otro): tema «al tocar» (2 pitidos). Un solo toque sigue
