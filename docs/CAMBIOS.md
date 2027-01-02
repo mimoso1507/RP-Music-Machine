@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.36.1
+**Se instala con Ajustes → Actualizar** (no hay que grabar la microSD ni el panel: sigue la v10.4).
+
+- **Voz con las teclas del panel:** Grabar → cajita de voz la deja lista (rojo parpadeando) y ahora **tocar la misma
+  cajita otra vez empieza a grabar**. Antes la voz solo arrancaba desde la web.
+
 ## 0.36.0
 **Se instala con Ajustes → Actualizar.** Va con el firmware **v10.4** del panel de 30 teclas (`docs/pico/`, solo la
 Pico de abajo: `Pico1_panel_v10.4.uf2`; la Pico 2 sigue con la v9.8).

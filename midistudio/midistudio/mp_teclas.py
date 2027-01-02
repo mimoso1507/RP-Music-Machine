@@ -229,6 +229,8 @@ class MpTeclas:
         if f is None:                              # sin orden: solo se elige
             if mp.state == "idle":
                 mp.sel = i
+            elif mp.state == "armed" and i == mp.rec_i and mp.want_kind(i) == "voz":
+                mp.record_now()                    # 0.36.1: la voz empieza al tocar otra vez su cajita
             return
         p = mp.platos[i]
         if f != "copiar" and mp.state == "idle":
