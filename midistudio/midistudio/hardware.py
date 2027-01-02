@@ -22,11 +22,31 @@ def run(*cmd, timeout=15):
 
 # --- LED ---------------------------------------------------------------------
 class Led:
-    """LED verde de la Pi: parpadeo lento = CONFIG, fijo = LIVE, rápido = sin tarjeta de audio."""
+    """LED verde de la Pi: parpadeo lento = CONFIG, fijo = LIVE, rápido = sin tarjeta de audio.
+    0.39.0: si está el LED «afuera» (overlay rp-led-brillo, solo cuando se bajó el brillo en la web) se usa ese, con
+    el brillo elegido; si no, el ACT de siempre (encendido/apagado, sin niveles)."""
 
-    def __init__(self):
-        paths = [p for p in ("/sys/class/leds/ACT", "/sys/class/leds/led0") if os.path.isdir(p)]
+    def __init__(self, brillo=100):
+        paths = [p for p in ("/sys/class/leds/afuera", "/sys/class/leds/ACT", "/sys/class/leds/led0")
+                 if os.path.isdir(p)]
         self.path = paths[0] if paths else None
+        self.brillo = brillo
+        self._estado = None
+
+    def redetectar(self):
+        """El LED «afuera» aparece cuando el kernel carga pwm-gpio (puede ser después de arrancar el programa).
+        Devuelve True si ya se usa el LED «afuera»."""
+        if not self.afuera and os.path.isdir("/sys/class/leds/afuera"):
+            self.path = "/sys/class/leds/afuera"
+            if self._estado:
+                self.show(*self._estado)
+            else:
+                self.solid()
+        return self.afuera
+
+    @property
+    def afuera(self):
+        return bool(self.path) and self.path.endswith("/afuera")
 
     def _w(self, name, val):
         if not self.path:
@@ -37,22 +57,140 @@ class Led:
         except OSError:
             pass
 
+    def _nivel(self):
+        """Brillo para /sys: con el LED por PWM, 1-255 (curva para que la barra se sienta pareja); si no, 1."""
+        mx = 1
+        try:
+            with open(os.path.join(self.path, "max_brightness")) as f:
+                mx = int(f.read().strip() or 1)
+        except (OSError, ValueError, TypeError):
+            pass
+        return nivel_pwm(self.brillo, mx)
+
     def blink(self, on_ms, off_ms):
         self._w("trigger", "timer")
         self._w("delay_on", on_ms)
         self._w("delay_off", off_ms)
+        self._w("brightness", self._nivel())      # con el timer activo cambia el brillo del parpadeo
 
     def solid(self):
         self._w("trigger", "none")
-        self._w("brightness", 1)
+        self._w("brightness", self._nivel())
 
     def show(self, mode, audio_ok):
+        self._estado = (mode, audio_ok)
         if not audio_ok:
             self.blink(100, 100)
         elif mode == "config":
             self.blink(800, 800)
         else:
             self.solid()
+
+    def set_brillo(self, pct):
+        """Cambia el brillo al instante (solo se nota con el LED «afuera»)."""
+        self.brillo = max(5, min(100, int(pct)))
+        if self._estado:
+            self.show(*self._estado)
+        else:
+            self.solid()
+        return self.afuera
+
+
+def nivel_pwm(pct, mx=255):
+    """Porcentaje de la barra (5-100) -> brillo de /sys. El ojo ve el brillo en curva: 50 % en la barra ≈ 22 % del
+    tiempo encendido."""
+    if mx <= 1:
+        return 1
+    pct = max(5, min(100, int(pct)))
+    return max(1, min(mx, round(mx * (pct / 100.0) ** 2.2)))
+
+
+# --- Brillo del LED de afuera (0.39.0): config.txt ---------------------------------
+LED_MARCA = "# 0.39.0: LED verde de la RP afuera"
+LED_OVERLAY = "rp-led-brillo"
+LED_NORMAL = ["dtparam=act_led_gpio=24", "dtparam=act_led_activelow=off", "gpio=29=op,dh"]
+LED_PWM = [f"dtoverlay={LED_OVERLAY}", "gpio=24=op,dh", "dtoverlay="]
+_LED_QUITAR = re.compile(r"^(dtparam=act_led_gpio=|dtparam=act_led_activelow=|gpio=29=|gpio=24=|dtoverlay=rp-led-brillo)")
+
+
+def led_config_texto(texto, pwm):
+    """Devuelve config.txt con el bloque del LED de afuera en modo normal (pwm=False, como de fábrica) o con brillo
+    (pwm=True). None si no encuentra el bloque de la 0.39.0 (no se toca nada)."""
+    lineas = texto.splitlines()
+    try:
+        i = next(n for n, l in enumerate(lineas) if l.startswith(LED_MARCA))
+    except StopIteration:
+        return None
+    # el «dtoverlay=» vacío que sigue a la marca (y sus comentarios)
+    j = i + 1
+    while j < len(lineas) and lineas[j].startswith("#"):
+        j += 1
+    if j >= len(lineas) or lineas[j].strip() != "dtoverlay=":
+        return None
+    resto = [l for l in lineas[j + 1:] if not _LED_QUITAR.match(l.strip())]
+    # el «dtoverlay=» vacío que deja el modo con brillo al final del bloque
+    while resto[:1] and resto[0].strip() == "dtoverlay=":
+        resto = resto[1:]
+    bloque = LED_PWM if pwm else LED_NORMAL
+    nuevo = lineas[:j + 1] + bloque + resto
+    # no dejar dos «dtoverlay=» vacíos seguidos
+    out = []
+    for l in nuevo:
+        if l.strip() == "dtoverlay=" and out and out[-1].strip() == "dtoverlay=":
+            continue
+        out.append(l)
+    return "\n".join(out) + ("\n" if texto.endswith("\n") else "")
+
+
+def led_config_pwm(config_path=None):
+    """¿config.txt pide el LED de afuera con brillo (overlay rp-led-brillo)?"""
+    config_path = config_path or os.environ.get("MIDISTUDIO_BOOT_CONFIG", "/boot/firmware/config.txt")
+    return any(l.strip() == f"dtoverlay={LED_OVERLAY}" for l in _read(config_path).splitlines())
+
+
+def led_config_poner(pwm, config_path=None, overlays_dir=None):
+    """Cambia config.txt al modo del LED de afuera. Devuelve (cambió, error). Antes copia el overlay a la carpeta
+    de overlays del arranque y deja copia del config.txt anterior (config.txt.rp-antes)."""
+    config_path = config_path or os.environ.get("MIDISTUDIO_BOOT_CONFIG", "/boot/firmware/config.txt")
+    overlays_dir = overlays_dir or os.path.join(os.path.dirname(config_path), "overlays")
+    texto = _read(config_path)
+    if not texto:
+        return False, "no encontré config.txt"
+    nuevo = led_config_texto(texto, pwm)
+    if nuevo is None:
+        return False, "config.txt no tiene el bloque del LED de la 0.39.0 (apaga y enciende la RP una vez)"
+    if nuevo == texto:
+        return False, None
+    try:
+        if pwm:
+            src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "overlays", LED_OVERLAY + ".dtbo")
+            dst = os.path.join(overlays_dir, LED_OVERLAY + ".dtbo")
+            with open(src, "rb") as f:
+                datos = f.read()
+            if _read_bytes(dst) != datos:
+                with open(dst + ".tmp", "wb") as f:
+                    f.write(datos)
+                os.replace(dst + ".tmp", dst)
+        with open(config_path + ".rp-antes", "w", encoding="utf-8") as f:
+            f.write(texto)
+        with open(config_path + ".tmp", "w", encoding="utf-8") as f:
+            f.write(nuevo)
+        os.replace(config_path + ".tmp", config_path)
+        try:
+            os.sync()
+        except AttributeError:
+            pass
+    except OSError as e:
+        return False, str(e)
+    return True, None
+
+
+def _read_bytes(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read()
+    except OSError:
+        return None
 
 
 # --- Botón GPIO --------------------------------------------------------------
@@ -645,6 +783,11 @@ def act_led_lines(config_path=None, dt_gpios="/proc/device-tree/leds/led-act/gpi
         out.append(f"✘ LED de afuera: «dtparam=act_led_gpio={want[0]}» está debajo de otro dtoverlay y no aplica.")
     else:
         out.append(f"LED de afuera: config.txt pide el GPIO{want[0]}.")
+    if led_config_pwm(config_path):
+        out = [f"LED de afuera: config.txt pide el GPIO24 con brillo (overlay {LED_OVERLAY})."]
+        out.append("✔ LED «afuera» con brillo en uso en este arranque." if os.path.isdir("/sys/class/leds/afuera")
+                   else "⚠ El LED «afuera» con brillo no está en este arranque (apaga y enciende la RP una vez).")
+        return out
     if pin is not None:
         ok = want is not None and pin == want[0]
         out.append(("✔" if ok else "⚠") + f" LED verde en uso en este arranque: GPIO{pin}"

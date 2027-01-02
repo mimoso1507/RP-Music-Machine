@@ -897,3 +897,69 @@ def test_act_led_lines(tmp_path):
     dt.write_bytes(bytes([0, 0, 0, 1, 0, 0, 0, 24, 0, 0, 0, 0]))
     out = hw.act_led_lines(str(cfgf), str(dt))
     assert "GPIO24" in out[0] and out[1].startswith("✔")
+
+
+def test_led_afuera_brillo_config(tmp_path):
+    """0.39.0: bajar el brillo cambia el bloque del LED a overlay rp-led-brillo; 100 % lo deja como de fábrica."""
+    from midistudio import hardware as hw
+    fabrica = ("dtparam=spi=on\ndtoverlay=gpio-shutdown,gpio_pin=3\nenable_uart=1\n"
+               "# 0.39.0: LED verde de la RP afuera del cajón: GPIO24 (pin 18) -> 330 ohm -> LED -> GND (pin 20).\n"
+               "# «dtoverlay=» vacío: los dtparam siguientes son de la placa.\n"
+               "dtoverlay=\ndtparam=act_led_gpio=24\ndtparam=act_led_activelow=off\ngpio=29=op,dh\n# Bluetooth\n")
+    cfgf, ov = tmp_path / "config.txt", tmp_path / "overlays"
+    ov.mkdir()
+    cfgf.write_text(fabrica)
+    assert not hw.led_config_pwm(str(cfgf))
+    assert hw.led_config_poner(False, str(cfgf), str(ov)) == (False, None)      # ya está normal: no se toca
+    cambio, err = hw.led_config_poner(True, str(cfgf), str(ov))
+    assert cambio and err is None
+    t = cfgf.read_text()
+    assert hw.led_config_pwm(str(cfgf)) and "act_led_gpio" not in t and "gpio=29" not in t
+    assert "dtoverlay=\ndtoverlay=rp-led-brillo\ngpio=24=op,dh\ndtoverlay=\n# Bluetooth\n" in t
+    assert (ov / "rp-led-brillo.dtbo").read_bytes()[:4] == b"\xd0\x0d\xfe\xed"
+    assert (tmp_path / "config.txt.rp-antes").read_text() == fabrica
+    assert hw.led_config_poner(True, str(cfgf), str(ov)) == (False, None)
+    assert hw.led_config_poner(False, str(cfgf), str(ov))[0]
+    assert cfgf.read_text() == fabrica                                          # vuelve idéntico al de fábrica
+    # sin el bloque de la 0.39.0 no toca nada
+    cfgf.write_text("dtparam=spi=on\n")
+    assert hw.led_config_poner(True, str(cfgf), str(ov))[0] is False
+    assert cfgf.read_text() == "dtparam=spi=on\n"
+    # también con el bloque que pone rp-arranque-rapido (un solo comentario)
+    cfgf.write_text("[all]\n# 0.39.0: LED verde de la RP afuera del cajón\ndtoverlay=\ndtparam=act_led_gpio=24\n"
+                    "dtparam=act_led_activelow=off\ngpio=29=op,dh\n")
+    assert hw.led_config_poner(True, str(cfgf), str(ov))[0] and hw.led_config_pwm(str(cfgf))
+
+
+def test_led_afuera_brillo_sysfs(tmp_path):
+    """0.39.0: el LED «afuera» (PWM) toma el brillo elegido, también al parpadear; el ACT de siempre sigue en 1."""
+    from midistudio import hardware as hw
+    assert hw.nivel_pwm(100) == 255 and hw.nivel_pwm(5) >= 1 and hw.nivel_pwm(50) < 128 and hw.nivel_pwm(50, 1) == 1
+    d = tmp_path / "afuera"
+    d.mkdir()
+    (d / "max_brightness").write_text("255\n")
+    led = hw.Led()
+    led.path = str(d)
+    led.brillo = 40
+    led.show("live", True)
+    assert (d / "trigger").read_text() == "none" and int((d / "brightness").read_text()) == hw.nivel_pwm(40)
+    led.show("config", True)
+    assert (d / "trigger").read_text() == "timer" and (d / "delay_on").read_text() == "800"
+    assert int((d / "brightness").read_text()) == hw.nivel_pwm(40)
+    assert led.set_brillo(100) and (d / "brightness").read_text() == "255"
+    act = tmp_path / "ACT"
+    act.mkdir()
+    (act / "max_brightness").write_text("1\n")
+    led.path = str(act)
+    led.set_brillo(30)
+    assert not led.afuera and (act / "brightness").read_text() == "1"
+
+
+def test_led_afuera_brillo_desde_la_web(client, st, tmp_path, monkeypatch):
+    """0.39.0: la barra guarda el brillo; sin config.txt de la RP (en la PC) no rompe nada."""
+    monkeypatch.setenv("MIDISTUDIO_BOOT_CONFIG", str(tmp_path / "no-hay.txt"))
+    j = client.post("/api/led_afuera/brillo", json={"value": 2}).get_json()
+    assert j["ok"] and j["brillo"] == 5
+    j = client.post("/api/led_afuera/brillo", json={"value": 40, "save": True}).get_json()
+    assert j["brillo"] == 40 and st.cfg.data["led_afuera"]["brillo"] == 40 and j["error"]
+    assert client.get("/api/v21").get_json()["led_afuera_brillo"] == 40

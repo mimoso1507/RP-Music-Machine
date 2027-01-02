@@ -170,7 +170,10 @@ class Studio(V21Mixin, ModesMixin):
         self.muted = set()
         self.midi_log = collections.deque(maxlen=80)
         self.solo = set()
-        self.led = hardware.Led()
+        self.led = hardware.Led(int((cfg.data.get("led_afuera") or {}).get("brillo", 100)))
+        t = threading.Timer(40.0, self._revisar_led_afuera)   # 0.39.0: si el brillo por PWM no cargó, volver a normal
+        t.daemon = True
+        t.start()
         self.gpio = None
         self.pbuttons = None
         pc = cfg["panel"]
@@ -198,6 +201,22 @@ class Studio(V21Mixin, ModesMixin):
         self.lock = threading.RLock()
 
     # --- registro --------------------------------------------------------
+    def _revisar_led_afuera(self):
+        """0.39.0: con el brillo del LED de afuera bajado, config.txt carga el overlay rp-led-brillo. Si en este
+        arranque el kernel no creó el LED «afuera», el LED vuelve a como venía de fábrica (al siguiente arranque) y
+        el GPIO24 se prende ya mismo."""
+        try:
+            if self.led.redetectar():
+                return
+            if not hardware.led_config_pwm():
+                return
+            cambio, err = hardware.led_config_poner(False)
+            hardware.run("pinctrl", "set", "24", "op", "dh", timeout=5)
+            self.note("LED de afuera: el brillo por software no cargó en este arranque; queda encendido normal"
+                      + ("" if cambio else f" ({err or 'config.txt sin cambios'})") + ".")
+        except Exception as e:                    # nunca debe tumbar el programa
+            log.warning("Revisión del LED de afuera: %s", e)
+
     def note(self, msg):
         log.info(msg)
         self.events.appendleft({"t": time.time(), "msg": msg})
