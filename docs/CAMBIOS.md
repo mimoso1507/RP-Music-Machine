@@ -18,6 +18,9 @@
   un toque = solo las luces (la tira marca el compás sin sonar); dos toques seguidos = luces y sonido; otra vez dos
   toques = solo el sonido; mantenido 3 s = todo apagado. La RP contesta con pitidos (1, 2, 3 o largo). En
   Multipistas sigue siendo el Clic, y CONFIG + METRÓNOMO sigue siendo el TAP TEMPO.
+- **Grabar sin tocar una nota:** con la cajita lista (rojo intermitente), **Tocar todo** (tecla 20) empieza a grabar
+  y a sonar lo ya grabado después de un compás de cuenta (o la cuenta que elijas en la web). Antes la grabación solo
+  arrancaba con la primera nota, y esa nota quedaba en la toma. Empezar con la primera nota sigue funcionando.
 - **La tira del metrónomo del panel marca el compás** en cualquier modo con las luces prendidas. Antes solo marcaba
   en Multipistas grabando o sonando.
 - **TAP TEMPO más seguro:** si CONFIG y METRÓNOMO llegaban casi juntos, el golpe no contaba (y soltar CONFIG dos

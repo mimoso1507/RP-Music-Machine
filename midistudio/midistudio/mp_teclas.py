@@ -189,6 +189,18 @@ class MpTeclas:
             mp.stop()
             self.pitido(1)
         elif a == "tocar":
+            if mp.state == "armed":
+                # 0.39.0: con la cajita lista (rojo intermitente), Tocar todo empieza a grabar y a sonar lo ya grabado
+                # sin tocar una tecla del instrumento: cuenta de un compás (o la que elegiste en la web) y graba.
+                self.pend = self.pend_src = None
+                ci = mp.count_in
+                if not ci:
+                    mp.count_in = 1
+                try:
+                    mp.record_now()
+                finally:
+                    mp.count_in = ci
+                return
             if mp.state != "idle":
                 return
             self.pend = self.pend_src = None
