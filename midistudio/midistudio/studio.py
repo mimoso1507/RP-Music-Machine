@@ -632,6 +632,10 @@ class Studio(V21Mixin, ModesMixin):
                         # que elegiste en Ajustes (el temporal se olvida al reconectar la tarjeta).
                         self.start_fails = getattr(self, "start_fails", 0) + 1
                         a = self.cfg["audio"]
+                        native = self._card_rate(card)
+                        if self.start_fails == 2 and not getattr(self, "rate_forced", False) and native != int(a["rate"]):
+                            self.rate_forced = True     # 0.37.1: no abrió con tu frecuencia: se prueba la de la tarjeta
+                            self.note(f"La tarjeta no abrió a {a['rate']} Hz; pruebo a {native} Hz")
                         steps = [(a["period"], a["periods"])] * 3 + [(128, 3), (256, 3), (512, 4)]
                         per, pers = steps[min(self.start_fails, len(steps) - 1)]
                         self.synth.buf_override = None if (per, pers) == (a["period"], a["periods"]) else (per, pers)
@@ -649,6 +653,7 @@ class Studio(V21Mixin, ModesMixin):
                 if not device:
                     self.start_fails = 0
                     self.synth.buf_override = None      # al volver la tarjeta se empieza otra vez con tu buffer
+                    self.rate_forced = False            # y con tu frecuencia
                 if not device:
                     self.card = None
                 ok = self.synth.running()
@@ -680,12 +685,20 @@ class Studio(V21Mixin, ModesMixin):
         """Frecuencia y buffer para esta tarjeta: la que acepta (la Yamaha solo 44100) y el buffer que ya funcionó
         con ella la última vez, mientras no cambies el tuyo en Ajustes."""
         a = self.cfg["audio"]
-        rate = hardware.best_rate(int(a["rate"]), hardware.card_rates(card["num"]))
-        self.synth.rate_override = None if rate == int(a["rate"]) else rate
+        rate = self._card_rate(card)
+        # 0.37.1: con plughw ALSA convierte la frecuencia, así que se abre con la que elegiste en Ajustes. Solo si la
+        # tarjeta no abre con ella (o se comparte con dmix, que no convierte) se usa la que la tarjeta dice aceptar.
+        shared = bool(self.cfg["modules"].get("player"))
+        use = rate if (shared or getattr(self, "rate_forced", False)) else int(a["rate"])
+        self.synth.rate_override = None if use == int(a["rate"]) else use
         if self.synth.buf_override is None:
             mem = (a.get("card_buf") or {}).get(card.get("id"))
             if mem and list(mem.get("for", [])) == [a["period"], a["periods"]]:
                 self.synth.buf_override = tuple(mem["buf"])
+
+    def _card_rate(self, card):
+        """Frecuencia que la tarjeta dice aceptar (la elegida si la acepta)."""
+        return hardware.best_rate(int(self.cfg["audio"]["rate"]), hardware.card_rates(card["num"]))
 
     def _remember_buffer(self, card):
         a = self.cfg["audio"]

@@ -1,5 +1,24 @@
 # Cambios
 
+## 0.38.0
+**Se instala con Ajustes → Actualizar** (no hay que grabar la microSD). Trae también todo lo de la 0.37.0. Va con el
+firmware **v10.6** del panel de 30 teclas (`docs/pico/`, solo la Pico de abajo: `Pico1_panel_v10.6.uf2`; la Pico 2
+sigue con la v9.8). Después de actualizar, apaga y enciende la RP una vez.
+
+- **La RP respeta la frecuencia de audio que eliges.** Si la tarjeta decía aceptar solo 48000, la RP la cambiaba
+  sola aunque eligieras 44100. Ahora abre con la tuya (ALSA convierte) y solo si la tarjeta no abre usa la de ella.
+  El aviso de Ajustes dice qué cambió (frecuencia o buffer) y por qué; «Guardar ajustes» vuelve a probar lo tuyo.
+- **Luces de abajo del panel:** TEMA mantenido 1 s las apaga por completo (un toque las prende); dos toques seguidos
+  = tema «al tocar»; tienen su brillo propio, de fábrica al máximo. En la web, **Panel → Panel de 30 teclas → Brillo
+  de las luces de abajo**: se ve en el panel mientras mueves la barra (CC 122).
+- **Sin «eco» del sustain:** al soltar una nota con sustain se oía otra vez medio segundo después (la expresión volvía
+  a 127 con las notas aún en su cola). Arreglado en el panel v10.6.
+- **Canal 10 en el split del panel:** los toms van de agudo a grave (48, 47, 43), igual que en las 30 teclas y en
+  las 18 del Multipistas (tarola 2 y luego 50, 48, 47, 45, 43).
+- **LED verde de la RP afuera del cajón:** la RP pasa su LED al **GPIO24** (pin 18). Se suelda GPIO24 → 330 Ω → LED
+  (+) y LED (−) → GND (pin 20). Hace lo mismo que el de la placa: fijo = lista, rápido = sin tarjeta de audio.
+- Manual al día.
+
 ## 0.37.0
 **Se instala con Ajustes → Actualizar.** Va con el firmware **v10.5** del panel de 30 teclas (`docs/pico/`, solo la
 Pico de abajo: `Pico1_panel_v10.5.uf2`; la Pico 2 sigue con la v9.8).

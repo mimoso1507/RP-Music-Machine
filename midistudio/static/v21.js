@@ -223,6 +223,21 @@
     });
     c.append(el("div", { class: "row" }, el("a", { class: "btnlink small", href: "/api/panel30/backup" }, "Bajar respaldo"),
       el("label", { class: "upload" }, el("span", {}, "Subir respaldo"), up)));
+    // 0.38.0: brillo de los 8 LEDs de abajo, se ve en el panel mientras mueves la barra (panel v10.6)
+    const bv = V.panel30_brillo != null ? V.panel30_brillo : 127;
+    const pct = el("span", {}, Math.round(bv / 1.27) + " %");
+    const br = el("input", { type: "range", min: 0, max: 127, value: bv });
+    const mandar = (save) => fetch("/api/panel30/brillo", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ value: +br.value, save }) }).catch(() => {});
+    let ult = 0;
+    br.addEventListener("input", () => {
+      pct.textContent = Math.round(br.value / 1.27) + " %";
+      const t = Date.now(); if (t - ult > 60) { ult = t; mandar(false); }
+    });
+    br.addEventListener("change", () => { V.panel30_brillo = +br.value; mandar(true); });
+    c.append(el("h3", {}, "Brillo de las luces de abajo"));
+    c.append(el("label", { class: "row" }, br, pct));
+    c.append(el("p", { class: "hint" }, "Se ve en el panel mientras mueves la barra. En el panel: TEMA mantenido 1 s las apaga, un toque las prende, dos toques seguidos = «al tocar»."));
   }
 
   // ---------- Ritmos ----------

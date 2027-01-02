@@ -32,7 +32,7 @@ def register(app, studio, ok, body, num):
 
     @app.get("/api/v21")
     def v21_state():
-        return jsonify(**studio.v21_status(), hw_profile=cfg.profile, hw_profiles=HW_PROFILES,
+        return jsonify(**studio.v21_status(), panel30_brillo=(cfg.data.get("panel30") or {}).get("brillo_abajo", 127), hw_profile=cfg.profile, hw_profiles=HW_PROFILES,
                        module_names=MODULES, module_profiles=studio.module_profiles(),
                        audio_order=cfg["audio"].get("order"), metro4_cfg=cfg["metro4"], levels=LEVEL_NAMES,
                        rp_buzzer=cfg["rp_buzzer"], screen=cfg["screen"], themes=THEMES, hdmi_modes=hdmimod.MODES,
@@ -316,6 +316,19 @@ def register(app, studio, ok, body, num):
             return bad("El panel de 30 teclas no respondió (¿está conectado por USB?)", 404)
         return Response(base64.b64encode(data), mimetype="text/plain",
                         headers={"Content-Disposition": 'attachment; filename="panel30-respaldo.txt"'})
+
+    @app.post("/api/panel30/brillo")
+    def panel30_brillo():
+        """0.38.0: brillo de los 8 LEDs de abajo del panel, en tiempo real desde la web (se guarda al soltar)."""
+        b = request.get_json(silent=True) or {}
+        try:
+            v = int(b.get("value", 127))
+        except (TypeError, ValueError):
+            return bad("Brillo no válido")
+        sent = studio.panel30.brillo(v)
+        if b.get("save"):
+            studio.cfg.save()
+        return ok(brillo=studio.cfg["panel30"]["brillo_abajo"], enviado=bool(sent))
 
     @app.post("/api/panel30/restore")
     def panel30_restore():

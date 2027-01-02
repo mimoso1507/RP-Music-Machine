@@ -738,7 +738,8 @@ def create_app(studio):
         ro = ro if isinstance(ro, int) else None
         d["audio_real"] = {"period": bo[0] if bo else cfg["audio"]["period"],
                            "periods": bo[1] if bo else cfg["audio"]["periods"],
-                           "rate": ro or cfg["audio"]["rate"], "auto": bool(bo or ro)}
+                           "rate": ro or cfg["audio"]["rate"], "auto": bool(bo or ro),
+                           "buf_auto": bool(bo), "rate_auto": bool(ro)}
         return jsonify(config=d, actions=ACTIONS, actions_with_channel=ACTIONS_WITH_CHANNEL,
                        cards=hardware.sound_cards(), soundfonts=list_sf())
 
@@ -1635,7 +1636,8 @@ def create_app(studio):
             # 0.33.1: si la RP había subido el buffer sola (512 x 4 cuando la tarjeta no abría o se trababa), ese buffer
             # temporal se quedaba para siempre: guardar Ajustes no lo borraba y se volvía a recordar para el valor
             # nuevo. Ahora guardar el audio lo olvida y se empieza otra vez con el que elegiste.
-            if restart or studio.synth.buf_override or a.get("card_buf"):
+            if restart or studio.synth.buf_override or a.get("card_buf") or getattr(studio, "rate_forced", False):
+                studio.rate_forced = False           # 0.37.1: también se vuelve a probar tu frecuencia
                 if studio.synth.buf_override:
                     log.info("Ajustes de audio: olvido el buffer temporal %s", studio.synth.buf_override)
                 studio.synth.buf_override = None

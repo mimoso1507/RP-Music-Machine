@@ -842,3 +842,19 @@ def test_web_teclas_del_panel_en_multipistas(client, st):
     assert st.cfg["multipistas"]["teclas"][24] == "stop"
     assert client.post("/api/multipistas/teclas", json={"fabrica": True}).get_json()["teclas"][24] == "grabar"
     assert st.cfg["multipistas"]["teclas"] == []
+
+
+def test_panel30_brillo_de_abajo_desde_la_web(client, st):
+    """0.38.0: la web manda el brillo de los 8 LEDs de abajo al panel (CC 122) al instante y lo guarda."""
+    enviados = []
+    st.panel30.port = "hw:9,0,0"
+    st.panel30.runner = lambda cmd, **kw: enviados.append(cmd[-1])
+    j = client.post("/api/panel30/brillo", json={"value": 64}).get_json()
+    assert j["ok"] and j["brillo"] == 64
+    assert "BF7A40" in enviados                       # canal 16, CC 122 = 64
+    client.post("/api/panel30/brillo", json={"value": 500, "save": True})
+    assert st.cfg["panel30"]["brillo_abajo"] == 127
+    n = len(enviados)
+    st.panel30.sync(force=True)                       # al conectarse el panel se le repite
+    assert "BF7A7F" in enviados[n:]
+    assert client.get("/api/v21").get_json()["panel30_brillo"] == 127

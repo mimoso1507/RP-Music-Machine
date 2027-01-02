@@ -1042,3 +1042,23 @@ def test_panel_quita_la_octava_de_la_yamaha_una_vez(studio):
     assert studio.panel30.octava_panel() is True and studio.cfg["transpose"] == 0
     studio.set_transpose(-12)
     assert studio.panel30.octava_panel() is False and studio.cfg["transpose"] == -12
+
+
+def test_0381_respeta_la_frecuencia_elegida(studio, monkeypatch):
+    """0.38.0: con plughw la RP abre la tarjeta con la frecuencia que elegiste aunque la tarjeta diga que solo acepta
+    48000 (ALSA convierte). Solo si no abre se usa la de la tarjeta; guardar Ajustes vuelve a probar la tuya."""
+    from midistudio import hardware as hw
+    monkeypatch.setattr(hw, "card_rates", lambda n: [48000])
+    studio.cfg.data["audio"]["rate"] = 44100
+    studio.cfg.data["modules"]["player"] = False
+    card = {"num": 1, "id": "AB13X"}
+    studio.rate_forced = False
+    studio._prepare_card(card)
+    assert studio.synth.rate_override is None                 # 44100, la tuya
+    studio.rate_forced = True                                 # no abrió: se prueba la de la tarjeta
+    studio._prepare_card(card)
+    assert studio.synth.rate_override == 48000
+    studio.rate_forced = False
+    studio.cfg.data["modules"]["player"] = True               # dmix no convierte: la de la tarjeta
+    studio._prepare_card(card)
+    assert studio.synth.rate_override == 48000

@@ -546,7 +546,11 @@ function renderSettings() {
   if (real) {
     if (r && r.auto) {
       const ms = (r.period * r.periods / r.rate * 1000).toFixed(1);
-      real.textContent = `En uso ahora: ${r.period} × ${r.periods} a ${r.rate} Hz (${ms} ms). La RP lo cambió sola porque la tarjeta no abría o se trababa; pulsa «Guardar ajustes» para volver a intentar con el tuyo.`;
+      // 0.37.1: dice qué cambió (frecuencia, buffer o los dos) y por qué
+      const por = [];
+      if (r.rate_auto) por.push(`la frecuencia, porque la tarjeta no abrió a ${CFG.audio.rate} Hz`);
+      if (r.buf_auto) por.push("el buffer, porque la tarjeta no abría o se trababa con el tuyo");
+      real.textContent = `En uso ahora: ${r.period} × ${r.periods} a ${r.rate} Hz (${ms} ms). La RP cambió sola ${por.join(" y ") || "el audio"}. Pulsa «Guardar ajustes» para volver a intentar con lo tuyo.`;
       real.hidden = false;
     } else real.hidden = true;
   }
