@@ -170,3 +170,20 @@ def test_tap_tempo_del_panel(studio, monkeypatch, tmp_path):
     assert studio.panel30.handle(ev)                                     # cuarto golpe: cada 0,5 s = 120 BPM
     assert studio.style.tempo == 120 and studio.multi.bpm == 120 and studio.transport.bpm == 120
     assert pitidos(sent)[-1] == 2
+
+
+def test_tocar_todo_empieza_a_grabar_con_la_cajita_lista(studio, monkeypatch, tmp_path):
+    """0.39.0: con la cajita lista, Tocar todo (tecla 20) empieza a grabar y a sonar lo grabado sin tocar una nota,
+    con un compás de cuenta si en la web no elegiste otra."""
+    _prep(studio, monkeypatch, tmp_path)
+    mp = studio.multi
+    vistos = []
+    monkeypatch.setattr(mp, "record_now", lambda: vistos.append(mp.count_in))
+    tecla(studio, 25)
+    tecla(studio, 2)
+    assert mp.state == "armed"
+    tecla(studio, 20)
+    assert vistos == [1] and mp.count_in == 0               # cuenta de 1 compás, tu ajuste queda igual
+    mp.count_in = 2
+    tecla(studio, 20)
+    assert vistos[-1] == 2
