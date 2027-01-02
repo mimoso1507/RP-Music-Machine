@@ -741,12 +741,36 @@ async function scanNets(rescan) {
   } catch (e) { st.textContent = "No se pudo buscar."; }
 }
 $("#net-scan").addEventListener("click", () => scanNets(true));
+// 0.38.1: casilla «Ver clave» junto a las claves Wi-Fi
+document.querySelectorAll(".ver-clave").forEach((c) => c.addEventListener("change", () => {
+  const i = document.getElementById(c.dataset.for);
+  if (i) i.type = c.checked ? "text" : "password";
+}));
+// 0.38.1: redes guardadas (la RP prueba las otras si no encuentra la elegida)
+function renderKnown() {
+  const box = $("#net-known"), w = CFG.wifi;
+  if (!box) return;
+  box.innerHTML = "";
+  const known = (w.known || []).filter((s) => s !== w.client_ssid);
+  if (!known.length) return;
+  box.append(el("small", { class: "hint" }, "Otras redes guardadas (si no encuentra la elegida, prueba estas):"));
+  for (const ssid of known) {
+    box.append(el("div", { class: "item" },
+      el("button", { class: "grow", onclick: () => { $("#net-ssid").value = ssid; $("#net-pass").value = ""; } }, ssid),
+      el("button", { onclick: async () => {
+        if (!confirm(`¿Olvidar la red «${ssid}» y su clave?`)) return;
+        await api("/api/net/known/" + encodeURIComponent(ssid), null, "DELETE");
+        loadConfig();
+      } }, "Olvidar")));
+  }
+}
 function renderNet() {
   const w = CFG.wifi, mode = $("#net-mode");
   if (!mode) return;
   mode.value = w.mode || "ap";
   $("#net-ssid").value = w.client_ssid || "";
   $("#net-pass").value = "";
+  renderKnown();
   $("#net-port").value = (CFG.web && CFG.web.port) || 80;
   const show = () => {
     $("#net-client").style.display = mode.value === "client" ? "" : "none";
@@ -780,6 +804,10 @@ function netStatus(s) {
   const n = s.net, box = $("#net-info");
   if (!n || !box) return;
   const pp = n.port === 80 ? "" : ":" + n.port;
+  if (n.mode === "client" && n.fallback) {
+    box.textContent = `No se pudo conectar a «${n.ssid}»: ${n.error || "sin motivo"}. La RP está en su red propia (http://192.168.4.1${pp}) y vuelve a buscar tu red sola.`;
+    return;
+  }
   box.textContent = n.ips.length
     ? "Direcciones de la RP: " + n.ips.map((ip) => `http://${ip}${pp}`).join("  ·  ") + (n.mode === "client" ? `  (conectada a «${n.ssid}»)` : "")
     : "La RP todavía no tiene dirección de red.";

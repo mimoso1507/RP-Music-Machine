@@ -310,3 +310,5 @@ button.queued { outline: 2px dashed var(--accent); }
 .mp-tk select { font-size: 12px; padding: 2px; min-width: 0; }
 .mp-tk.cambiada b { color: #f5a623; }
 .mp-cell { min-height: 56px; } .mp-cell b { font-size: 14px; }
+.check { justify-content: flex-start; gap: 8px; }
+.check input { width: auto; }

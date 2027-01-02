@@ -489,6 +489,7 @@
       <div class="form">
         <label>Nombre (SSID) <input type="text" id="wifi-ssid" maxlength="32"></label>
         <label>Clave nueva <input type="password" id="wifi-pass" placeholder="sin cambios" minlength="8" maxlength="63"></label>
+        <label class="check"><input type="checkbox" class="ver-clave" data-for="wifi-pass"> Ver clave</label>
         <label>País <input type="text" id="wifi-country" maxlength="2" placeholder="MX"></label>
       </div>
       <p class="hint">Los cambios de Wi-Fi se aplican la próxima vez que entres a modo CONFIG.</p>
@@ -520,6 +521,8 @@
           <div id="net-found" class="list"></div>
           <label>Nombre de tu red (SSID) <input type="text" id="net-ssid" maxlength="32" autocomplete="off"></label>
           <label>Clave de tu red <input type="password" id="net-pass" autocomplete="new-password" placeholder="(se deja como está si no la cambias)"></label>
+          <label class="check"><input type="checkbox" class="ver-clave" data-for="net-pass"> Ver clave</label>
+          <div id="net-known" class="list"></div>
         </div>
         <label>Puerto de la web <input type="number" id="net-port" min="80" max="65535"></label>
         <div class="row"><button id="net-save" class="primary">Guardar y aplicar</button></div>

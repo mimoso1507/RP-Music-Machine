@@ -376,15 +376,37 @@ def wifi_sees(ssid, wait=30, sleep=time.sleep):
         sleep(3)
 
 
+# 0.38.1: por qué falló el último intento de conectar a una red (se muestra en Inicio y en el Diagnóstico)
+wifi_last_error = ""
+
+
+def wifi_reason(out, seen=True):
+    """Traduce la respuesta de «nmcli device wifi connect» a una explicación corta."""
+    t = (out or "").lower()
+    if not seen or "no network with ssid" in t:
+        return "no vio esa red al buscarla (apagada, muy lejos o con el nombre escrito distinto)"
+    if "secrets were required" in t or "psk" in t or "802-1x" in t or "no secrets" in t or "(7)" in t:
+        return "la red rechazó la clave (revisa mayúsculas y números con «Ver clave»)"
+    if "ip configuration" in t or "ip-config" in t or "dhcp" in t:
+        return "se conectó pero la red no le dio dirección IP (el módem no respondió a tiempo)"
+    if "timeout" in t or "timed out" in t:
+        return "la red no respondió a tiempo (señal débil o el módem tardó)"
+    last = [ln.strip() for ln in (out or "").splitlines() if ln.strip()]
+    return "error: " + (last[-1][:160] if last else "desconocido")
+
+
 def wifi_client(ssid, password="", timeout=45, attempts=3, sleep=time.sleep):
     """Conecta la RP a una red Wi-Fi existente (apaga antes su propio punto de acceso). Espera a ver la red y lo
     intenta varias veces: una zona Wi-Fi de laptop o celular puede tardar en aparecer después de encender."""
+    global wifi_last_error
     run("rfkill", "unblock", "wifi")
     run("nmcli", "radio", "wifi", "on")
     run("nmcli", "connection", "down", AP_CONNECTION)
     out = ""
+    seen = False
     for i in range(attempts):
-        if not wifi_sees(ssid, sleep=sleep):
+        seen = wifi_sees(ssid, sleep=sleep)
+        if not seen:
             log.warning("La red %s no aparece todavía (intento %d)", ssid, i + 1)
         run("nmcli", "connection", "delete", ssid)      # perfil viejo (clave que cambió)
         cmd = ["nmcli", "-w", str(timeout), "device", "wifi", "connect", ssid]
@@ -392,10 +414,21 @@ def wifi_client(ssid, password="", timeout=45, attempts=3, sleep=time.sleep):
             cmd += ["password", password]
         code, out = run(*cmd, timeout=timeout + 15)
         if code == 0:
+            wifi_last_error = ""
             return True
         log.warning("No se pudo conectar a la red %s (intento %d): %s", ssid, i + 1, out.strip())
         sleep(3)
+    wifi_last_error = wifi_reason(out, seen)
     return False
+
+
+def wifi_visible(rescan=True):
+    """Nombres de las redes que la RP ve ahora (vacío si no puede buscar, por ejemplo con su red propia encendida)."""
+    code, out = run("nmcli", "-t", "-f", "SSID", "device", "wifi", "list", "--rescan", "yes" if rescan else "no",
+                    timeout=30)
+    if code != 0:
+        return set()
+    return {ln.replace("\\:", ":").replace("\\\\", "\\") for ln in out.splitlines() if ln.strip()}
 
 
 def wifi_ap_clients(iface="wlan0"):

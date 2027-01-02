@@ -1,5 +1,20 @@
 # Cambios
 
+## 0.39.0
+**Se instala con Ajustes → Actualizar** (no hay que grabar la microSD).
+
+- **Recuerda todas las redes Wi-Fi a las que la conectes** (hasta 20), con su clave. Antes solo guardaba una: al
+  pasarla a la zona Wi-Fi del celular se perdía la de la casa, y si cambiabas de red sin volver a escribir la clave se
+  guardaba vacía. Ahora, si no encuentra la red elegida, prueba las otras guardadas que vea. En Ajustes → Red salen
+  las redes guardadas (tocar una la elige, «Olvidar» la borra).
+- **Vuelve a buscar tu red aunque un celular esté conectado a la red propia** (los celulares se conectan solos a
+  RP-MIDI-STUDIO). Antes, mientras hubiera alguien conectado, no lo volvía a intentar nunca; ahora solo espera si
+  alguien está usando la web.
+- **Dice por qué no se conectó**: la clave no es correcta, no vio la red, la red no le dio dirección IP o no respondió
+  a tiempo. Sale en Inicio, en Ajustes → Red y en el Diagnóstico (antes el Diagnóstico decía «conectado» aunque
+  hubiera vuelto a su red propia).
+- **Casilla «Ver clave»** al escribir la clave del Wi-Fi (la de tu red y la de la red propia).
+
 ## 0.38.0
 **Se instala con Ajustes → Actualizar** (no hay que grabar la microSD). Trae también todo lo de la 0.37.0. Va con el
 firmware **v10.6** del panel de 30 teclas (`docs/pico/`, solo la Pico de abajo: `Pico1_panel_v10.6.uf2`; la Pico 2
