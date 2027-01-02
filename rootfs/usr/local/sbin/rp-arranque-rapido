@@ -104,12 +104,16 @@ done
 for s in udisks2.service; do
     [ "$(systemctl is-enabled "$s" 2>/dev/null)" = masked ] || { systemctl mask "$s" 2>/dev/null; CAMBIO=1; }
 done
-# 8. 0.38.0: el LED verde de la RP (ACT) se ve afuera del cajón: pasa al GPIO24 (pin 18). Se suelda
+# 8. 0.38.0 / 0.39.0: el LED verde de la RP (ACT) se ve afuera del cajón: pasa al GPIO24 (pin 18). Se suelda
 #    GPIO24 -> resistencia 330 ohm -> LED (+, pata larga) y LED (-) -> GND (pin 20). Hace lo mismo que el LED de la
-#    placa (que se queda apagado): fijo = listo, rápido = sin tarjeta de audio, lento = CONFIG.
-if [ -f "$CFG" ] && ! grep -q '^dtparam=act_led_gpio=24' "$CFG"; then
-    sed -i '/^dtparam=act_led_gpio=/d; /^dtparam=act_led_activelow=/d; /LED verde de la RP afuera/d' "$CFG"
-    printf '\n[all]\n# 0.38.0: LED verde de la RP afuera del cajón: GPIO24 (pin 18) -> 330 ohm -> LED -> GND (pin 20)\ndtparam=act_led_gpio=24\ndtparam=act_led_activelow=off\n' >> "$CFG"
+#    placa: fijo = listo, rápido = sin tarjeta de audio, lento = CONFIG.
+#    0.39.0: en la 0.38.0 el dtparam quedaba debajo de «dtoverlay=gpio-shutdown» y se le aplicaba a ese overlay, no
+#    a la placa (el LED no se movía). Un «dtoverlay=» vacío antes vuelve a los parámetros de la placa. Además
+#    «gpio=29=op,dh» deja apagado el LED de la placa (GPIO29, activo en bajo) al arrancar; si el cambio al 24 no
+#    entrara, el LED de la placa lo sigue manejando Linux como siempre. Corrige también los config.txt de la 0.38.0.
+if [ -f "$CFG" ] && ! grep -q '^# 0.39.0: LED verde de la RP afuera' "$CFG"; then
+    sed -i '/^dtparam=act_led_gpio=/d; /^dtparam=act_led_activelow=/d; /^gpio=29=/d; /LED verde de la RP afuera/d' "$CFG"
+    printf '\n[all]\n# 0.39.0: LED verde de la RP afuera del cajón: GPIO24 (pin 18) -> 330 ohm -> LED -> GND (pin 20)\ndtoverlay=\ndtparam=act_led_gpio=24\ndtparam=act_led_activelow=off\ngpio=29=op,dh\n' >> "$CFG"
     CAMBIO=1
 fi
 

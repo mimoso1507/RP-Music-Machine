@@ -24,7 +24,10 @@
   veces rápido hacía el «pánico», 3 pitidos).
 - **El sustain del piano ya no calla el metrónomo:** al soltar una nota con sustain, el desvanecido bajaba también el
   canal 10 (clic y batería) unos segundos. Ahora solo baja los canales con notas sostenidas.
-- **Diagnóstico:** muestra qué pin usa el LED verde en este arranque y si config.txt lo pide bien (LED de afuera).
+- **LED verde de la RP afuera (GPIO24):** en la 0.38.0 la línea de config.txt quedaba debajo de otro «dtoverlay» y
+  no se aplicaba a la placa, así que el LED no se movía. Corregido (también en las RP que ya tenían la 0.38.0), y el
+  LED de la placa queda apagado. Después de actualizar, apaga y enciende la RP **una vez**.
+- **Diagnóstico:** muestra qué pin usa el LED verde en este arranque y si config.txt lo pide bien.
 
 ## 0.38.0
 **Se instala con Ajustes → Actualizar** (no hay que grabar la microSD). Trae también todo lo de la 0.37.0. Va con el
