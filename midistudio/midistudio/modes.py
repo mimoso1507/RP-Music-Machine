@@ -811,6 +811,41 @@ class ModesMixin:
         ui.dirty = True
         return True
 
+    # --- TAP TEMPO (0.37.0: también CONFIG + METRÓNOMO del panel, CC 108) ----------------------------
+    TAP_MIN = 4                  # golpes para poner el tempo (los siguientes lo afinan)
+
+    def tap_tempo(self, panel=False):
+        """Un golpe de tempo. Con 4 golpes seguidos (menos de 2,5 s entre uno y otro) pone el tempo GENERAL: el de
+        Estilos, el del metrónomo y el arpegiador, y el de la canción abierta del Multipistas (si no está grabando ni
+        sonando: lo grabado no se estira). Devuelve el tempo puesto o None."""
+        now = time.monotonic()
+        self.taps = [t for t in self.taps[-7:] if now - t < 2.5] + [now]
+        need = self.TAP_MIN if panel else 3
+        if len(self.taps) < need:
+            return None
+        gaps = [b - a for a, b in zip(self.taps, self.taps[1:])]
+        bpm = int(round(60.0 / (sum(gaps) / len(gaps))))
+        bpm = max(30, min(300, bpm))
+        c = self.cfg.data
+        self.style.set_tempo(bpm)
+        c["styles"]["tempo"] = self.style.tempo
+        bpm = self.style.tempo
+        self.transport.bpm = bpm
+        mp = self.multi
+        mp_ok = True
+        if mp.project:
+            if mp.state == "idle" and not mp.playing:
+                mp.set_bpm(bpm)
+            else:
+                mp_ok = False                       # grabando o sonando: la canción sigue con su tempo
+        self.ui.toast(f"Tempo {bpm}")
+        self.note(f"Tempo general: {bpm} BPM" + ("" if mp_ok else " (la canción del Multipistas no cambia mientras suena)"))
+        if panel and self.panel30.present():
+            threading.Thread(target=self.panel30.cc, args=(121, 2 if mp_ok else 4), daemon=True).start()
+            threading.Thread(target=self.panel30.sync, daemon=True).start()   # tempo al arpegiador del panel
+        self.ui.dirty = True
+        return bpm
+
     # sintetizador y extras
     def _act_synth(self, action, arg):
         c = self.cfg.data
@@ -844,14 +879,7 @@ class ModesMixin:
             ui.toast("Metrónomo " + ("sí" if m["on"] else "no"))
             self._maybe_stop_transport()
         elif action == "tap_tempo":
-            now = time.monotonic()
-            self.taps = [t for t in self.taps if now - t < 2.5] + [now]
-            if len(self.taps) >= 3:
-                gaps = [b - a for a, b in zip(self.taps, self.taps[1:])]
-                bpm = int(round(60.0 / (sum(gaps) / len(gaps))))
-                self.style.set_tempo(bpm)
-                c["styles"]["tempo"] = self.style.tempo
-                ui.toast(f"Tempo {self.style.tempo}")
+            self.tap_tempo()
         elif action in ("fav_toggle", "fav_next", "fav_prev"):
             self._favorites(action)
         elif action in ("sf_next", "sf_prev"):

@@ -152,3 +152,21 @@ def test_voz_empieza_al_tocar_otra_vez_su_cajita(studio, monkeypatch, tmp_path):
     assert mp.state == "armed" and studio.mp_teclas.rol() == 1     # las de abajo siguen siendo cajitas
     tecla(studio, 5)
     assert called
+
+
+def test_tap_tempo_del_panel(studio, monkeypatch, tmp_path):
+    """0.37.0: CONFIG + METRÓNOMO (CC 108) cuatro veces pone el tempo general, también el de la canción."""
+    import midistudio.modes as modes_mod
+    sent = _prep(studio, monkeypatch, tmp_path)
+    studio.multi.set_bpm(90)
+    studio.style.set_tempo(100)
+    clock = [100.0]
+    monkeypatch.setattr(modes_mod.time, "monotonic", lambda: clock[0])
+    ev = {"type": "cc", "ch": panel30.CH, "num": panel30.CC_TAP, "val": 127}
+    for _ in range(3):
+        assert studio.panel30.handle(ev)
+        clock[0] += 0.5
+    assert studio.style.tempo == 100 and studio.multi.bpm == 90          # con 3 golpes todavía no
+    assert studio.panel30.handle(ev)                                     # cuarto golpe: cada 0,5 s = 120 BPM
+    assert studio.style.tempo == 120 and studio.multi.bpm == 120 and studio.transport.bpm == 120
+    assert pitidos(sent)[-1] == 2

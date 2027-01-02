@@ -1,5 +1,8 @@
 // ============================================================================
-// Panel de 30 teclas v10.4: UN solo .ino para las dos Pico. Panel independiente (sin cartucho).
+// Panel de 30 teclas v10.5: UN solo .ino para las dos Pico. Panel independiente (sin cartucho).
+// v10.5 (va con RP MIDI Studio 0.37.0): solo cambia la Pico 1 (la Pico 2 sigue con la v9.8).
+//        - TAP TEMPO: CONFIG + METRÓNOMO, golpeando METRÓNOMO al ritmo (4 golpes). Cada golpe manda CC 108 = 127
+//          por el canal 16 y da un pitido; la RP calcula el tempo general y contesta con 2 pitidos (CC 121).
 // v10.4 (va con RP MIDI Studio 0.36.0): solo cambia la Pico 1 (la Pico 2 sigue con la v9.8).
 //        - Al encender siempre empieza en Do central: tecla 1 = nota 60 (octava y transposición en 0).
 //        - Multipistas con las teclas (CC 120 de la RP): 0 = normal; 1 = PLATOS: las 30 teclas mandan su número
@@ -1450,6 +1453,9 @@ void extra_cambio(int i, bool abajo) {
     if (bloqueo && sistema == SIS_MUSICAL) { pitido(4); return; }
     switch (i) {
         case 3:
+            if (config_abajo) {                         // v10.5: CONFIG + METRÓNOMO = un golpe de TAP TEMPO
+                config_uso = true; a_rp_cc(108, 127); pitido(1); break;
+            }
             if (multi) { a_rp_cc(107, 127); break; }   // v10.4: en Multipistas = Clic sí/no (pita la RP)
             aj.metro_on = !aj.metro_on; pitido(aj.metro_on ? 1 : 2); guardar_pronto(); break;
         case 1:                                        // BATOCERA

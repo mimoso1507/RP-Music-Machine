@@ -9,6 +9,7 @@ el canal 16 del mismo USB MIDI:
                 CC 105 = 127       siguiente modo (CONFIG + tecla 6, firmware v10.3+)
                 CC 106 = 0-15      canal del panel (v10.4+, al entrar a Multipistas y al cambiarlo)
                 CC 107 = 127       botón METRÓNOMO en Multipistas = Clic sí/no (v10.4+)
+                CC 108 = 127       un golpe de TAP TEMPO: CONFIG + METRÓNOMO (v10.5+); con 4 golpes, tempo general
                 Nota (canal 16)    en Multipistas (v10.4+): número de tecla 0-29 = plato u orden (mp_teclas.py)
                 Nota (canal 16)    en Estilos: número de tecla 0–29 (la RP pone el acorde de esa tecla)
                 SysEx F0 7D 02 ... respaldo de acordes y memorias (respuesta a una petición)
@@ -47,6 +48,7 @@ CC_LISTA, CC_APAGADA = 118, 119
 LATIDO_SEG = 2
 CC_MANDO, CC_SIG_MODO, CC_PROGRESO, CC_MODO = 104, 105, 115, 116
 CC_CANAL, CC_CLIC = 106, 107  # 0.36.0 (panel v10.4): canal del panel y Clic del Multipistas
+CC_TAP = 108                  # 0.37.0 (panel v10.5): golpe de TAP TEMPO
 CC_GRABA = 117                # 0 nada, 1 listo para grabar, 2 grabando, 3 reproduciendo
 MODO_CAJA = 5                 # CC 116 para «Caja de ritmos» (Sintetizador con la caja sonando)
 MODOS_PANEL = ["synth", "styles", "looper", "sampler", "recorder"]   # orden del CC 116
@@ -252,6 +254,9 @@ class Panel30:
         t = ev["type"]
         if t == "cc" and ev["num"] == CC_CANAL:
             self.set_canal(int(ev["val"]) % 16 + 1)
+            return True
+        if t == "cc" and ev["num"] == CC_TAP and ev["val"] >= 64:
+            self.s.tap_tempo(panel=True)
             return True
         if t == "cc" and ev["num"] == CC_CLIC and ev["val"] >= 64:
             if self.s.pmode == "recorder":

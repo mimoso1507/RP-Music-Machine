@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.37.0
+**Se instala con Ajustes → Actualizar.** Va con el firmware **v10.5** del panel de 30 teclas (`docs/pico/`, solo la
+Pico de abajo: `Pico1_panel_v10.5.uf2`; la Pico 2 sigue con la v9.8).
+
+- **TAP TEMPO desde el panel:** mantén **CONFIG** y golpea **METRÓNOMO** al ritmo, 4 veces. Cada golpe da un pitido y
+  al cuarto la RP pone ese tempo en todo: Estilos, metrónomo, arpegiador del panel y la canción abierta del
+  Multipistas (2 pitidos). Si la canción está grabando o sonando, esa no cambia (4 pitidos) porque lo grabado no se
+  estira. Seguir golpeando lo afina. El atajo «Tempo con toques» de la web también cambia ahora el tempo general.
+- Manual al día.
+
 ## 0.36.1
 **Se instala con Ajustes → Actualizar** (no hay que grabar la microSD ni el panel: sigue la v10.4).
 
