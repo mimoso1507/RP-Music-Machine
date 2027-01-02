@@ -1,5 +1,14 @@
 // ============================================================================
-// Panel de 30 teclas v10.5: UN solo .ino para las dos Pico. Panel independiente (sin cartucho).
+// Panel de 30 teclas v10.6: UN solo .ino para las dos Pico. Panel independiente (sin cartucho).
+// v10.6 (va con RP MIDI Studio 0.38.0): solo cambia la Pico 1 (la Pico 2 sigue con la v9.8).
+//        - TEMA mantenido 1 s y soltado (sin tocar tecla) = apaga por completo los 8 LEDs de abajo; un toque a TEMA
+//          los vuelve a prender. TEMA + tecla sigue eligiendo el tema aunque se mantenga.
+//        - TEMA dos toques seguidos = tema «al tocar» (se encienden al tocar las teclas).
+//        - Sustain: se quitó el «eco» medio segundo después de soltar. Al terminar el desvanecido la expresión (CC 11)
+//          volvía a 127 con las notas aún en su cola (release); ahora vuelve con la próxima nota o a los 5 s.
+//        - Canal 10 en el split (BATERIA_15): toms de agudo a grave (48, 47, 43), igual que en las 30 y las 18.
+//        - Los 8 LEDs de abajo tienen su propio brillo (de fábrica al máximo, más que el resto). La RP lo manda
+//          desde la web con CC 122 (0-127) y se ve al instante; el panel lo guarda.
 // v10.5 (va con RP MIDI Studio 0.37.0): solo cambia la Pico 1 (la Pico 2 sigue con la v9.8).
 //        - TAP TEMPO: CONFIG + METRÓNOMO, golpeando METRÓNOMO al ritmo (4 golpes). Cada golpe manda CC 108 = 127
 //          por el canal 16 y da un pitido; la RP calcula el tempo general y contesta con 2 pitidos (CC 121).
@@ -269,7 +278,7 @@ const uint8_t BATERIA_18[18] = {
 const uint8_t BATERIA_15[15] = {
     36, 38, 42,                  // bombo, tarola, hi-hat cerrado
     37, 40, 35,                  // aro, tarola 2, bombo 2
-    43, 47, 48,                  // tom grave, tom medio, tom agudo
+    48, 47, 43,                  // v10.6: tom agudo, tom medio, tom grave (de agudo a grave, como en las otras)
     44, 46, 59,                  // hi-hat pedal, hi-hat abierto, ride 2
     49, 51, 57};                 // crash, ride, crash 2
 
@@ -302,6 +311,10 @@ struct Ajustes {
     uint8_t metro_on = 1;        // LEDs Beat encendidos
     // v9.4
     uint8_t marca94 = 0x94;      // si no está, el tema viene numerado como en la v9.3
+    // v10.6
+    uint8_t marca106 = 0xA6;     // si no está, brillo de abajo al máximo y LEDs de abajo prendidos
+    uint8_t brillo_abajo = 255;  // brillo propio de los 8 LEDs de abajo (0-255)
+    uint8_t abajo_apagado = 0;   // TEMA mantenido: los 8 LEDs de abajo apagados por completo
 };
 Ajustes aj;
 
@@ -403,6 +416,10 @@ uint32_t aviso_color = 0;
 unsigned long arranque_t = 0;
 // v9.4
 bool tema_uso = false;                      // se usó TEMA + tecla (al soltar TEMA no pasa al siguiente)
+unsigned long tema_abajo_t = 0;             // v10.6: cuándo se apretó TEMA (mantenido 1 s = apagar los de abajo)
+unsigned long tema_solto_t = 0;             // v10.6: primer toque esperando un segundo (dos toques = «al tocar»)
+bool tema_doble = false;                    // v10.6: este toque es el segundo
+const unsigned long TEMA_LARGO_MS = 1000, TEMA_DOBLE_MS = 400;
 bool tecla_ignorar[N_KEYS];                 // tecla usada con TEMA: al soltarla no hace nada
 uint8_t toque_v[8];                         // tema «al tocar»: brillo de cada LED de abajo (baja solo)
 uint16_t toque_h[8];                        // y su color
@@ -439,6 +456,14 @@ void pitido_largo() {
     beep_rep = 0;
 }
 
+// v10.6: los 8 LEDs de abajo con su propio brillo (no el general): se escriben directo en el búfer.
+void pixel_crudo(int i, uint8_t r, uint8_t g, uint8_t b);
+void abajo_pixel(int i, uint32_t c) {
+    uint16_t b = aj.abajo_apagado ? 0 : aj.brillo_abajo;
+    pixel_crudo(LED_ABAJO + i, (uint8_t)(((c >> 16) & 255) * b / 255), (uint8_t)(((c >> 8) & 255) * b / 255),
+                (uint8_t)((c & 255) * b / 255));
+}
+
 // v9.3: los 8 LEDs de abajo. Con una instalación en curso hacen de barra de progreso.
 void pintar_abajo(unsigned long now) {
     if (progreso >= 0 && now - progreso_t > 120000UL && progreso <= 100) progreso = -1;   // la RP se calló
@@ -452,7 +477,7 @@ void pintar_abajo(unsigned long now) {
                 if (lleno >= (i + 1) * 100) c = led.Color(255, 170, 0);
                 else if (lleno > i * 100) c = ((now / 400) % 2) ? led.Color(255, 170, 0) : led.Color(40, 25, 0);
             }
-            led.setPixelColor(LED_ABAJO + i, c);
+            abajo_pixel(i, c);
         }
         return;
     }
@@ -525,7 +550,7 @@ void pintar_abajo(unsigned long now) {
             case 29: c = led.ColorHSV(26000 + (int)(sin(now / 900.0 + i * 0.6) * 14000), 255, 200); break;  // 30 aurora
             default: c = 0;                                                                         // apagado
         }
-        led.setPixelColor(LED_ABAJO + i, led.gamma32(c));
+        abajo_pixel(i, led.gamma32(c));
     }
 }
 
@@ -649,7 +674,12 @@ void esp_estado() {
     uint8_t d[4] = {0x7D, 0x10, aj.modo, (uint8_t)(wifi ? 1 : 0)};
     esp_sysex(d, 4);
 }
+void expresion(uint8_t v);
+bool expr_pend = false;                      // v10.6: la expresión (CC 11) quedó baja tras el desvanecido del sustain
+unsigned long expr_t = 0;
+const unsigned long EXPR_VOLVER_MS = 5000;   // si no tocas nada, vuelve a 127 cuando ya no queda cola que se oiga
 void nota_on(uint8_t canal, uint8_t nota, uint8_t vel) {
+    if (expr_pend) { expr_pend = false; expresion(127); }   // v10.6: justo antes de la nota nueva, no antes
     midi3(0x90 | (canal - 1), nota, vel);
     canales_usados |= (1 << (canal - 1));
 }
@@ -664,12 +694,16 @@ void expresion(uint8_t v) {
     for (int c = 0; c < 16; c++) if (canales_usados & (1 << c)) cc(c + 1, 11, v);
 }
 
-void sus_soltar_todo() {
+// v10.6: al terminar el desvanecido la expresión NO vuelve a 127 enseguida: las notas sueltas siguen con su cola
+// (release) y al subir la expresión se oía como un eco medio segundo después. Vuelve con la próxima nota o a los 5 s.
+void sus_soltar(bool restaurar) {
     for (int i = 0; i < sus_n; i++) nota_off(sus_canal[i], sus_nota[i]);
     sus_n = 0;
     sus_corriendo = false;
-    expresion(127);
+    if (restaurar) { expr_pend = false; expresion(127); }
+    else if (ultimo_expr != 127) { expr_pend = true; expr_t = millis(); }
 }
+void sus_soltar_todo() { sus_soltar(true); }
 
 void panico() {
     sus_n = 0;
@@ -705,6 +739,8 @@ void validar() {
         aj.tema = (aj.tema < 9) ? de93[aj.tema] : 10;
         aj.marca94 = 0x94; guardar_pronto();
     }
+    if (aj.marca106 != 0xA6) { aj.marca106 = 0xA6; aj.brillo_abajo = 255; aj.abajo_apagado = 0; guardar_pronto(); }
+    if (aj.abajo_apagado > 1) aj.abajo_apagado = 0;
     if (aj.canal < 1 || aj.canal > 16) aj.canal = 10;
     if (aj.tema >= N_TEMAS) aj.tema = 10;
     if (aj.metro_on > 1) aj.metro_on = 1;
@@ -757,7 +793,11 @@ void memoria_guardar(int m) {
 bool memoria_cargar(int m) {
     if (EEPROM.read(EE_MEMORIAS + m * MEM_TAM) != 0xA5) { pitido(4); return false; }
     uint8_t led_on = aj.led_on, zumb_on = aj.zumb_on, modo = aj.modo, tema = aj.tema, metro = aj.metro_on;
+    uint8_t brillo = aj.brillo_abajo, ab_off = aj.abajo_apagado;
     ee_leer(EE_MEMORIAS + m * MEM_TAM + 1, &aj, sizeof(aj));
+    aj.brillo_abajo = brillo;                          // v10.6: el brillo y el apagado de abajo tampoco viajan
+    aj.abajo_apagado = ab_off;
+    aj.marca106 = 0xA6;
     aj.led_on = led_on;
     aj.zumb_on = zumb_on;
     aj.modo = modo;                                    // el modo DAC/BLE/USB no viaja en las memorias
@@ -1319,6 +1359,9 @@ void midi_entrante(Lector &L, uint8_t b, bool de_esp) {
                 if (!multi) a_rp_cc(106, aj.canal - 1);  // al entrar: la RP sabe con qué canal se graba
             }
             multi = nuevo;
+        } else if (L.d[0] == 122) {                     // v10.6: brillo de los 8 LEDs de abajo (web de la RP)
+            uint8_t b = (uint8_t)(L.d[1] >= 127 ? 255 : L.d[1] * 2);
+            if (b != aj.brillo_abajo) { aj.brillo_abajo = b; guardar_pronto(); }
         } else if (L.d[0] == 121) {                     // v10.4: zumbador por orden de la RP
             if (L.d[1] == 10) pitido_largo();
             else if (L.d[1] >= 1 && L.d[1] <= 9) pitido(L.d[1]);
@@ -1439,14 +1482,35 @@ void extra_cambio(int i, bool abajo) {
         return;
     }
     if (i == 0) {                                      // v9.4: TEMA solo (al soltarlo) = siguiente tema
-        if (abajo) { tema_uso = false; return; }
-        if (!tema_uso) {
-            // v10.3: solo = siguiente animado (10-29); con CONFIG = siguiente fijo (0-9)
-            if (config_abajo) { config_uso = true; aj.tema = (aj.tema < 9) ? aj.tema + 1 : 0; }
-            else aj.tema = (aj.tema >= 10 && aj.tema < 29) ? aj.tema + 1 : 10;
-            progreso = (progreso >= 120) ? -1 : progreso;
-            pitido(1); guardar_pronto();
+        if (abajo) {
+            tema_uso = false; tema_abajo_t = now;
+            tema_doble = tema_solto_t && now - tema_solto_t < TEMA_DOBLE_MS;   // v10.6: segundo toque a tiempo
+            if (tema_doble) tema_solto_t = 0;
+            return;
         }
+        bool largo = tema_abajo_t && now - tema_abajo_t >= TEMA_LARGO_MS;
+        tema_abajo_t = 0;
+        if (tema_uso || largo) tema_doble = false;
+        if (tema_uso) return;                          // TEMA + tecla: ya eligió el tema
+        progreso = (progreso >= 120) ? -1 : progreso;
+        if (largo) {                                   // v10.6: mantenido 1 s (sin tocar tecla) = apagar los de abajo
+            aj.abajo_apagado = 1; tema_solto_t = 0; pitido(2); guardar_pronto();
+            return;
+        }
+        if (aj.abajo_apagado) {                        // v10.6: apagados: un toque los vuelve a prender
+            aj.abajo_apagado = 0; tema_solto_t = 0; pitido(1); guardar_pronto();
+            return;
+        }
+        if (config_abajo) {                            // v10.3: CONFIG + TEMA = siguiente fijo (0-9)
+            config_uso = true; aj.tema = (aj.tema < 9) ? aj.tema + 1 : 0;
+            pitido(1); guardar_pronto();
+            return;
+        }
+        if (tema_doble) {                              // v10.6: dos toques = «al tocar»
+            tema_doble = false; aj.tema = TEMA_TOCAR; pitido(2); guardar_pronto();
+            return;
+        }
+        tema_solto_t = now;                            // un toque: espera por si llega el segundo (atender_tema)
         return;
     }
     if (!abajo) return;
@@ -1501,6 +1565,15 @@ void atender_sistema(unsigned long now) {
     static unsigned long ult = 0;
     if (sistema == SIS_MANDO && now - ult > 2000) { ult = now; avisar_modo_rp(); }
     enviar_mandos();
+}
+
+// v10.6: un toque a TEMA sin segundo toque = siguiente tema animado (se espera TEMA_DOBLE_MS por el segundo).
+void atender_tema(unsigned long now) {
+    if (tema_solto_t && now - tema_solto_t >= TEMA_DOBLE_MS) {
+        tema_solto_t = 0;
+        aj.tema = (aj.tema >= 10 && aj.tema < 29) ? aj.tema + 1 : 10;   // v10.3: solo = siguiente animado
+        pitido(1); guardar_pronto();
+    }
 }
 
 // ---------------------------------------------------------------- arranque y ciclo
@@ -1649,14 +1722,16 @@ void loop() {
     if (sus_corriendo) {
         unsigned long dur = (unsigned long)aj.sustain * 400;
         unsigned long pas = now - sus_inicio;
-        if (dur == 0 || pas >= dur) sus_soltar_todo();
+        if (dur == 0 || pas >= dur) { expresion(0); sus_soltar(false); }   // v10.6: termina en silencio
         else {
             static unsigned long ult = 0;
             if (now - ult >= 40) { ult = now; expresion((uint8_t)(127 - (127UL * pas) / dur)); }
         }
     }
 
+    if (expr_pend && now - expr_t >= EXPR_VOLVER_MS) { expr_pend = false; expresion(127); }
     atender_arp(now);
+    atender_tema(now);
     atender_pitido(now);
     pintar_led(now);
 

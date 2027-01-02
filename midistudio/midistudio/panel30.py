@@ -23,6 +23,7 @@ el canal 16 del mismo USB MIDI:
                 CC 114 = 1-4       tiempo del compás (Multipistas grabando o sonando, tira del metrónomo)
                 CC 120             Multipistas (v10.4+): 0 normal, 1 las 18 de abajo son platos, 2 son el instrumento
                 CC 121             zumbador del panel (v10.4+): 1-9 pitidos, 10 pitido largo
+                CC 122 = 0-127     brillo de los 8 LEDs de abajo (v10.6+, desde la web, se ve al instante)
                 CC 117 (v10.4+)    además 4 = esperando el plato (naranja), 5 = Loop en el plato elegido (morado)
                 CC 115             barra de los 8 LEDs de abajo (0–100; 127 = nada): la RP la llena al recibir APAGAR
                 CC 118 = 127       0.34.0, solo por el UART, cada 2 s: «lista para tocar» (FluidSynth con SoundFont y
@@ -49,6 +50,7 @@ LATIDO_SEG = 2
 CC_MANDO, CC_SIG_MODO, CC_PROGRESO, CC_MODO = 104, 105, 115, 116
 CC_CANAL, CC_CLIC = 106, 107  # 0.36.0 (panel v10.4): canal del panel y Clic del Multipistas
 CC_TAP = 108                  # 0.37.0 (panel v10.5): golpe de TAP TEMPO
+CC_BRILLO = 122               # 0.38.0 (panel v10.6): brillo de los 8 LEDs de abajo (0-127)
 CC_GRABA = 117                # 0 nada, 1 listo para grabar, 2 grabando, 3 reproduciendo
 MODO_CAJA = 5                 # CC 116 para «Caja de ritmos» (Sintetizador con la caja sonando)
 MODOS_PANEL = ["synth", "styles", "looper", "sampler", "recorder"]   # orden del CC 116
@@ -166,6 +168,15 @@ class Panel30:
         mt = getattr(self.s, "mp_teclas", None)
         if mt:
             mt.enviar_rol(force=True)               # 0.36.0: Multipistas con las teclas (CC 120)
+        if force:
+            self.brillo()                           # 0.38.0: brillo de los LEDs de abajo (CC 122)
+
+    def brillo(self, valor=None):
+        """0.38.0: brillo de los 8 LEDs de abajo del panel (0-127). Con valor lo guarda y lo manda al instante."""
+        p = self.s.cfg.data.setdefault("panel30", {"brillo_abajo": 127})
+        if valor is not None:
+            p["brillo_abajo"] = max(0, min(127, int(valor)))
+        return self.cc(CC_BRILLO, int(p.get("brillo_abajo", 127)))
 
     def lista(self):
         """0.34.0: la RP puede sonar con el panel del UART: FluidSynth corre con un SoundFont cargado y el puerto del

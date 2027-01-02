@@ -738,7 +738,16 @@ def create_app(studio):
         ro = ro if isinstance(ro, int) else None
         d["audio_real"] = {"period": bo[0] if bo else cfg["audio"]["period"],
                            "periods": bo[1] if bo else cfg["audio"]["periods"],
-                           "rate": ro or cfg["audio"]["rate"], "auto": bool(bo or ro)}
+                           "rate": ro or cfg["audio"]["rate"], "auto": bool(bo or ro),
+                           "buf_auto": bool(bo), "rate_auto": bool(ro)}
+        # 0.38.0: lo que la tarjeta abrió de verdad (hw_params) y, si no abre, lo que dijo FluidSynth
+        running = studio.synth.running()
+        card = getattr(studio, "card", None)
+        running = running if isinstance(running, bool) else False
+        d["audio_real"]["running"] = running
+        d["audio_real"]["hw"] = hardware.pcm_hw_params(card["num"]) if (running and card and "num" in card) else None
+        le = getattr(studio.synth, "last_error", "")
+        d["audio_real"]["error"] = "" if running or not isinstance(le, str) else le[-300:]
         return jsonify(config=d, actions=ACTIONS, actions_with_channel=ACTIONS_WITH_CHANNEL,
                        cards=hardware.sound_cards(), soundfonts=list_sf())
 

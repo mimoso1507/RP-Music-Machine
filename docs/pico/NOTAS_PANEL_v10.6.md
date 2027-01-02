@@ -1,8 +1,23 @@
-# Panel de 30 teclas v10.5: MIDI a la RP por UART
+# Panel de 30 teclas v10.6: MIDI a la RP por UART
 
-Va con RP MIDI Studio **0.37.0**. Solo se graba la **Pico 1** (`Pico1_panel_v10.5.uf2`); la Pico 2 sigue con la v9.8.
+Va con RP MIDI Studio **0.38.0**. Solo se graba la **Pico 1** (`Pico1_panel_v10.6.uf2`); la Pico 2 sigue con la v9.8.
 
-## Qué cambia respecto a la v10.4
+## Qué cambia respecto a la v10.5
+- **TEMA mantenido 1 s** (y soltado sin tocar ninguna tecla): apaga por completo los 8 LEDs de abajo (2 pitidos).
+  Un toque a TEMA los vuelve a prender. TEMA + tecla sigue eligiendo el tema directo aunque lo mantengas.
+- **TEMA dos toques seguidos** (menos de 0,4 s entre uno y otro): tema «al tocar» (2 pitidos). Un solo toque sigue
+  pasando al siguiente tema animado (un instante después, por si llega el segundo). CONFIG + TEMA = siguiente fijo.
+- **Más brillo en los 8 LEDs de abajo**: tienen su brillo propio, de fábrica al máximo (antes usaban el brillo
+  general, más bajo). Se ajusta en la web de la RP (Panel → Panel de 30 teclas → Brillo de las luces de abajo) y se
+  ve al instante mientras mueves la barra (CC 122, 0–127). El panel lo guarda.
+- **Sin «eco» del sustain**: al terminar el desvanecido la expresión (CC 11) volvía a 127 cuando las notas seguían en
+  su cola y se oía otra vez medio segundo después. Ahora termina en silencio y vuelve con la próxima nota (o a los 5 s).
+
+- **Canal 10 en el split**: los toms de la mitad con batería ahora van de agudo a grave (48, 47, 43), como en las
+  30 teclas y en las 18 del Multipistas (tarola 2 y luego 50, 48, 47, 45, 43).
+
+# Lo anterior (v10.5)
+
 - **TAP TEMPO**: mantén **CONFIG** y golpea **METRÓNOMO** al ritmo, 4 veces. Cada golpe da un pitido y manda CC 108
   (canal 16); al cuarto, la RP pone ese tempo en todo (Estilos, metrónomo, arpegiador y la canción abierta del
   Multipistas) y contesta con 2 pitidos. Si sigues golpeando, lo va afinando. METRÓNOMO solo (sin CONFIG) sigue igual.

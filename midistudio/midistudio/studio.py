@@ -630,16 +630,19 @@ class Studio(V21Mixin, ModesMixin):
                         # Al encender la organeta la tarjeta USB tarda unos segundos en estar lista: se reintenta con el
                         # mismo buffer y solo después de varios fallos se prueban buffers más grandes, sin tocar el
                         # que elegiste en Ajustes (el temporal se olvida al reconectar la tarjeta).
+                        # 0.38.0: la RP ya NO cambia sola tu buffer ni tu frecuencia (Ilmer: «que no se ponga lo que le
+                        # da la gana»). Reintenta siempre con lo que elegiste en Ajustes y dice claro por qué no abre.
                         self.start_fails = getattr(self, "start_fails", 0) + 1
                         a = self.cfg["audio"]
-                        steps = [(a["period"], a["periods"])] * 3 + [(128, 3), (256, 3), (512, 4)]
-                        per, pers = steps[min(self.start_fails, len(steps) - 1)]
-                        self.synth.buf_override = None if (per, pers) == (a["period"], a["periods"]) else (per, pers)
+                        self.synth.buf_override = None
                         self.restart_wanted = True
                         n = self.start_fails
                         if n <= 6 or n % 10 == 0:
-                            self.note(f"FluidSynth no pudo abrir la tarjeta de audio; reintento con buffer {per} x {pers}"
-                                      + (f" (intento {n})" if n > 6 else ""))
+                            err = (getattr(self.synth, "last_error", "") or "").strip().splitlines()
+                            self.note(f"La tarjeta no abre con tu audio ({a['period']} x {a['periods']} a {a['rate']} Hz); "
+                                      f"reintento igual" + (f" (intento {n})" if n > 1 else "")
+                                      + (f". FluidSynth dice: {err[-1][:160]}" if err else "")
+                                      + (". Si sigue, sube el buffer en Ajustes → Audio." if n == 3 else ""))
                         # 0.31.2: antes reintentaba cada ~4 s para siempre y la RP se quedaba sin aire (carga 4, la web
                         # no cargaba). Después de 6 intentos se espera cada vez más, hasta 30 s.
                         time.sleep(1.5 if n <= 6 else min(30, 5 * (n - 6)))
@@ -656,11 +659,11 @@ class Studio(V21Mixin, ModesMixin):
                     self._stuck_times = [t for t in getattr(self, "_stuck_times", []) if time.time() - t < 90]
                     self._stuck_times.append(time.time())
                     if len(self._stuck_times) >= 2:
-                        # Se traba una y otra vez: en lugar de reiniciar en bucle se sube el buffer (y se recuerda)
-                        per, pers = self._bigger_buffer()
-                        self.synth.buf_override = (per, pers)
+                        # 0.38.0: antes subía el buffer solo (y lo recordaba). Ahora se reinicia con el tuyo y se avisa.
                         self._stuck_times = []
-                        self.note(f"La salida de audio se trababa: subo el buffer a {per} x {pers}")
+                        a = self.cfg["audio"]
+                        self.note(f"La salida de audio se traba con {a['period']} x {a['periods']}: reinicio el "
+                                  "sintetizador con tu buffer. Si se repite, súbelo en Ajustes → Audio.")
                     else:
                         self.note("La salida de audio se trabó: reinicio el sintetizador solo")
                     self.restart_wanted = True
@@ -680,23 +683,22 @@ class Studio(V21Mixin, ModesMixin):
         """Frecuencia y buffer para esta tarjeta: la que acepta (la Yamaha solo 44100) y el buffer que ya funcionó
         con ella la última vez, mientras no cambies el tuyo en Ajustes."""
         a = self.cfg["audio"]
-        rate = hardware.best_rate(int(a["rate"]), hardware.card_rates(card["num"]))
-        self.synth.rate_override = None if rate == int(a["rate"]) else rate
-        if self.synth.buf_override is None:
-            mem = (a.get("card_buf") or {}).get(card.get("id"))
-            if mem and list(mem.get("for", [])) == [a["period"], a["periods"]]:
-                self.synth.buf_override = tuple(mem["buf"])
+        rate = self._card_rate(card)
+        # 0.37.1: con plughw ALSA convierte la frecuencia, así que se abre con la que elegiste en Ajustes. Solo si la
+        # tarjeta no abre con ella (o se comparte con dmix, que no convierte) se usa la que la tarjeta dice aceptar.
+        shared = bool(self.cfg["modules"].get("player"))
+        use = rate if shared else int(a["rate"])
+        self.synth.rate_override = None if use == int(a["rate"]) else use
+        self.synth.buf_override = None              # 0.38.0: siempre tu buffer (ya no se recuerda otro por tarjeta)
+
+    def _card_rate(self, card):
+        """Frecuencia que la tarjeta dice aceptar (la elegida si la acepta)."""
+        return hardware.best_rate(int(self.cfg["audio"]["rate"]), hardware.card_rates(card["num"]))
 
     def _remember_buffer(self, card):
-        a = self.cfg["audio"]
-        bufs = self.cfg.data["audio"].setdefault("card_buf", {})
-        if self.synth.buf_override:
-            new = {"for": [a["period"], a["periods"]], "buf": list(self.synth.buf_override)}
-            if bufs.get(card["id"]) != new:
-                bufs[card["id"]] = new
-                self.cfg.save()
-        elif card.get("id") in bufs:
-            bufs.pop(card["id"])
+        """0.38.0: ya no se recuerda un buffer distinto por tarjeta; se borra el que hubieran dejado versiones viejas."""
+        if self.cfg.data["audio"].get("card_buf"):
+            self.cfg.data["audio"]["card_buf"] = {}
             self.cfg.save()
 
     def _bigger_buffer(self):

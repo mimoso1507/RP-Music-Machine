@@ -182,6 +182,19 @@ def card_rates(card_num, base="/proc/asound"):
     return rates
 
 
+def pcm_hw_params(card_num, base="/proc/asound"):
+    """0.38.0: lo que la tarjeta abrió DE VERDAD (no lo que se le pidió a FluidSynth): frecuencia, periodo y buffer en
+    muestras. None si la salida está cerrada o no se sabe."""
+    text = _read(f"{base}/card{card_num}/pcm0p/sub0/hw_params")
+    out = {}
+    for key in ("rate", "period_size", "buffer_size"):
+        m = re.search(rf"^{key}:\s*(\d+)", text, re.M)
+        if not m:
+            return None
+        out[key] = int(m.group(1))
+    return out
+
+
 def best_rate(wanted, rates):
     """La frecuencia elegida si la tarjeta la acepta; si no, la que sí acepta (48000 o 44100 primero).
     La Yamaha PSR solo acepta 44100: abrirla a 48000 la dejaba «sin audio» (0.28.0)."""

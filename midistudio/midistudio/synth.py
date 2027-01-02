@@ -160,12 +160,14 @@ class Synth:
                 if not self.running():
                     err = self.proc.stderr.read().decode(errors="replace")[-500:]
                     log.error("FluidSynth terminó al iniciar: %s", err)
+                    self.last_error = err                # 0.38.0: se muestra en Ajustes y en los avisos
                     self.proc = None
                     return False
                 try:
                     self.sock = socket.create_connection(("127.0.0.1", SHELL_PORT), timeout=1)
                     self.sock.settimeout(0.5)
                     self.started_at = time.time()
+                    self.last_error = ""
                     if self.has_echo is None:
                         self.cmd("", timeout=1.5)   # averigua si existe 'echo'
                     self._open_fast()
@@ -258,6 +260,10 @@ class Synth:
                     self.proc.wait(3)
                 except subprocess.TimeoutExpired:
                     self.proc.kill()
+                    try:
+                        self.proc.wait(3)               # 0.38.0: que suelte la tarjeta antes de volver a abrirla
+                    except (subprocess.TimeoutExpired, OSError):
+                        pass
                 except OSError:
                     pass
                 self.proc = None

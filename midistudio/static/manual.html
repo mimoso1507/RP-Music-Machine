@@ -65,25 +65,26 @@ code{background:#171a5a;padding:1px 5px;border-radius:4px;font-size:12.5px}
 <div class="box">Sin pantalla en el HDMI, todo queda en la pantallita. El tema de colores se elige en Ajustes → Pantallita y HDMI. <b>HDMI ligero (0.29.0):</b> la salida HDMI va a 640 × 480 y copia la pantallita al doble, así casi no gasta a la RP.</div></article>
 </section>
 
-<section id="panel-30"><h2>Panel de 30 teclas (firmware v10.5, versión cajón)</h2>
+<section id="panel-30"><h2>Panel de 30 teclas (firmware v10.6, versión cajón)</h2>
 <p class="lead">La RP va escondida dentro de la caja del panel. Las dos Pico van unidas: la Pico 2 (teclas de arriba y barra de 5 botones) manda todo por UART a la Pico 1, y la Pico 1 le pasa el MIDI a la RP por <b>UART</b> (sin el USB de datos). El panel siempre empieza en el canal 10 y en Do central (la tecla 1 es la nota 60). Todo se maneja con <b>CONFIG</b>: mantenlo apretado y toca una tecla.</p>
 <article><h3>Instalar el firmware</h3><ol>
-<li>Solo se graba la <b>Pico 1</b>: <code>Pico1_panel_v10.5.uf2</code>. La Pico 2 se queda con la v9.8 (<code>Pico2_panel_v9.9.uf2</code> es idéntica).</li>
+<li>Solo se graba la <b>Pico 1</b>: <code>Pico1_panel_v10.6.uf2</code>. La Pico 2 se queda con la v9.8 (<code>Pico2_panel_v9.9.uf2</code> es idéntica).</li>
 <li>Mantén BOOTSEL de la Pico 1 y conéctala a la PC: aparece el disco RPI-RP2. Arrastra el .uf2; el disco se cierra solo.</li>
-<li>La v10.5 va con RP MIDI Studio <b>0.37.0</b> o más nueva (las luces de «lista», «apagada», del modo y de grabación las manda la RP).</li></ol>
+<li>La v10.6 va con RP MIDI Studio <b>0.38.0</b> o más nueva (las luces de «lista», «apagada», del modo y de grabación las manda la RP).</li></ol>
 <div class="scroll"><table><tr><th>Pico 1</th><th>RP Zero 2 W</th></tr>
 <tr><td>GP22 (TX)</td><td>GPIO15 (RX): todo el MIDI del panel, también APAGAR y el volumen (canal 16)</td></tr>
 <tr><td>GP18 (RX)</td><td>GPIO14 (TX): luces y avisos de la RP (modo, metrónomo, Estilos, «lista», «apagada»)</td></tr>
 <tr><td>GND</td><td>GND</td></tr>
 <tr><td>VSYS</td><td>5 V de la fuente (el panel no se alimenta del USB)</td></tr></table></div>
 <p>El USB de la Pico 1 <b>no</b> va al hub de la RP (cada nota llegaría dos veces). Sí puedes conectarlo a una PC o al celular: sale el mismo MIDI a la vez. Después de actualizar la RP, apágala y enciéndela una vez.</p>
+<p><b>LED verde de la RP afuera del cajón (0.38.0):</b> suelda <b>GPIO24</b> (pin 18) → resistencia de <b>330 Ω</b> → pata larga (+) de un LED, y la pata corta (−) → <b>GND</b> (pin 20, justo al lado). Desde la 0.38.0 la RP pasa ahí su LED verde (el de la placa se queda apagado): fijo = lista, rápido = sin tarjeta de audio, lento = CONFIG. Se activa solo al actualizar: después apaga y enciende la RP una vez.</p>
 <div class="scroll"><table><tr><th>Pico 1</th><th>Uso</th></tr>
 <tr><td>GP0–GP14</td><td>teclas 1–15</td></tr>
 <tr><td>GP19 / GP20 / GP21 / GP26</td><td>teclas 17 / 28 / 29 / 30 (pasadas desde la Pico 2)</td></tr>
 <tr><td>GP15</td><td>GIRAR</td></tr><tr><td>GP16</td><td>16 LEDs WS2812B (330 Ω en DIN, 1000 µF en 5 V)</td></tr>
 <tr><td>GP17</td><td>zumbador activo</td></tr><tr><td>GP27 / GP28</td><td>TX / RX con la Pico 2</td></tr></table></div>
 <div class="scroll"><table><tr><th>Barra de 5 botones (Pico 2)</th><th>Qué hace</th></tr>
-<tr><td>TEMA (GP28)</td><td>Solo = siguiente tema <b>animado</b> (11–30). CONFIG + TEMA = siguiente tema <b>fijo</b> (1–10). TEMA + tecla 1–30 = ese tema (14 = «al tocar»: se prenden los LEDs de abajo más cerca de la tecla).</td></tr>
+<tr><td>TEMA (GP28)</td><td>Solo = siguiente tema <b>animado</b> (11–30). CONFIG + TEMA = siguiente tema <b>fijo</b> (1–10). TEMA + tecla 1–30 = ese tema (14 = «al tocar»: se prenden los LEDs de abajo más cerca de la tecla). <b>Dos toques seguidos</b> = «al tocar». <b>Mantenido 1 s</b> = apaga los 8 de abajo (un toque los prende). Su brillo se ajusta en la web: Panel → Panel de 30 teclas (v10.6).</td></tr>
 <tr><td>GIRAR (GP21, el antiguo BATOCERA)</td><td>Gira el panel 90°; con CONFIG apretado = 2 jugadores. Hace lo mismo que el GIRAR de la Pico 1 (GP15).</td></tr>
 <tr><td>CONFIG (GP17)</td><td>Mantener + tecla = función (mapa abajo).</td></tr>
 <tr><td>METRÓNOMO (GP15)</td><td>Prende o apaga las luces del metrónomo. En Multipistas: Clic sí/no. <b>CONFIG + METRÓNOMO</b> golpeado 4 veces al ritmo = <b>TAP TEMPO</b> (tempo general; 2 pitidos al ponerlo).</td></tr>

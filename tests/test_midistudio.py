@@ -1042,3 +1042,33 @@ def test_panel_quita_la_octava_de_la_yamaha_una_vez(studio):
     assert studio.panel30.octava_panel() is True and studio.cfg["transpose"] == 0
     studio.set_transpose(-12)
     assert studio.panel30.octava_panel() is False and studio.cfg["transpose"] == -12
+
+
+def test_0381_respeta_lo_elegido(studio, monkeypatch):
+    """0.38.0: la RP abre la tarjeta con tu frecuencia y tu buffer aunque la tarjeta diga que solo acepta 48000 (con
+    plughw ALSA convierte) y aunque una versión vieja hubiera recordado otro buffer. Solo con dmix usa la de la tarjeta."""
+    from midistudio import hardware as hw
+    monkeypatch.setattr(hw, "card_rates", lambda n: [48000])
+    studio.cfg.data["audio"].update(rate=44100, period=128, periods=2, card_buf={"AB13X": {"for": [128, 2], "buf": [512, 4]}})
+    studio.cfg.data["modules"]["player"] = False
+    card = {"num": 1, "id": "AB13X"}
+    studio._prepare_card(card)
+    assert studio.synth.rate_override is None and studio.synth.buf_override is None
+    assert studio.synth.command_line("plughw:CARD=AB13X,DEV=0")[studio.synth.command_line("x").index("-r") + 1] == "44100"
+    studio._remember_buffer(card)
+    assert studio.cfg["audio"]["card_buf"] == {}
+    studio.cfg.data["modules"]["player"] = True               # dmix no convierte: la de la tarjeta
+    studio._prepare_card(card)
+    assert studio.synth.rate_override == 48000
+
+
+def test_0381_hw_params_reales(tmp_path):
+    """0.38.0: lo que de verdad abrió la tarjeta se lee de /proc/asound/cardN/pcm0p/sub0/hw_params."""
+    from midistudio import hardware as hw
+    d = tmp_path / "card1" / "pcm0p" / "sub0"
+    d.mkdir(parents=True)
+    (d / "hw_params").write_text("access: MMAP_INTERLEAVED\nformat: S16_LE\nsubformat: STD\nchannels: 2\n"
+                                 "rate: 48000 (48000/1)\nperiod_size: 128\nbuffer_size: 256\n")
+    assert hw.pcm_hw_params(1, base=str(tmp_path)) == {"rate": 48000, "period_size": 128, "buffer_size": 256}
+    (d / "hw_params").write_text("closed\n")
+    assert hw.pcm_hw_params(1, base=str(tmp_path)) is None
